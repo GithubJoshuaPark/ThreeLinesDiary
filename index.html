@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="세 줄 일기">
+<meta name="description" content="유리판 위에 매일 세 줄을 남기는 극단적 단순 일기 — 오늘 마음에 남은 것, 감사한 것, 내일의 우선순위.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="세 줄 일기 · Three Lines Diary">
+<meta property="og:description" content="유리판 위에 매일 세 줄을 남기는 극단적 단순 일기 — 오늘 마음에 남은 것, 감사한 것, 내일의 우선순위.">
+<meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/">
+<meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="세 줄 일기 · Three Lines Diary">
+<meta name="twitter:description" content="유리판 위에 매일 세 줄을 남기는 극단적 단순 일기.">
+<meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)">
+<title>세 줄 일기</title>
+<style>
+/*
+  What this page could be, three things no two alike:
+  1. a fogged window pane in morning light — cool green glass turning violet toward the edge
+  2. a sheet of tracing paper floating over still water — white, thin, almost weightless
+  3. a dew drop on a leaf — clear, round, holding the sky
+  What it is: a single pane of frosted glass floating over slowly drifting morning mist —
+  pale mint (#e3f6ee) turning to lavender (#eae7fb), a few out-of-focus light orbs drifting
+  behind it (dark mode: the same pane at night, deep navy #0a0f2c to purple #231442).
+  Everything sits on that one pane: three thin underlines of text, nothing around them.
+*/
+/* Step 1: 화면 뼈대 / Step 2: 저장(날짜·줄별 키) + 자동 높이 / Step 3: 유리판 룩·빛망울·다크모드 / Step 4: 지난 일기 펼침 / Step 5: 몽글이에게 보여 주기 링크 */
+:root {
+  --bg1: #e3f6ee;
+  --bg2: #eae7fb;
+  --orb1: #9ff0cf;
+  --orb2: #c4b2ff;
+  --orb3: #ffffff;
+  --orb-a: .78;
+  --orb-b: .62;
+  --orb-c: .70;
+  --ink: #1b2233;
+  --soft: #47516a;
+  --hint: #5a6376;
+  --glass: rgba(255, 255, 255, .40);
+  --glass-border: rgba(255, 255, 255, .92);
+  --glass-shadow: 0 18px 48px rgba(86, 104, 160, .18), inset 0 1px 0 rgba(255, 255, 255, .85);
+  --line: rgba(27, 34, 51, .22);
+  --accent: #5b76d8;
+  --press: rgba(255, 255, 255, .48);
+  --past-bg: rgba(255, 255, 255, .30);
+  --past-border: rgba(255, 255, 255, .78);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg1: #0a0f2c;
+    --bg2: #231442;
+    --orb1: #3e2d9e;
+    --orb2: #6a3fc8;
+    --orb3: #1f4a8a;
+    --orb-a: .58;
+    --orb-b: .48;
+    --orb-c: .48;
+    --ink: #f2efff;
+    --soft: #c4bfe2;
+    --hint: #aaa5cf;
+    --glass: rgba(255, 255, 255, .07);
+    --glass-border: rgba(255, 255, 255, .08);
+    --glass-shadow: 0 18px 48px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .20);
+    --accent: #b0a4ff;
+    --press: rgba(255, 255, 255, .10);
+    --past-bg: rgba(255, 255, 255, .05);
+    --past-border: rgba(255, 255, 255, .08);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--bg1);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--bg1) 0%, var(--bg2) 100%);
+}
+.orb {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform;
+  pointer-events: none;
+}
+.orb-1 {
+  width: 300px; height: 300px; left: -70px; top: -50px;
+  background: radial-gradient(circle at 40% 40%, var(--orb1), transparent 70%);
+  opacity: var(--orb-a);
+  animation: drift-1 28s ease-in-out infinite;
+}
+.orb-2 {
+  width: 320px; height: 320px; right: -100px; top: 24%;
+  background: radial-gradient(circle at 45% 45%, var(--orb2), transparent 70%);
+  opacity: var(--orb-b);
+  animation: drift-2 34s ease-in-out infinite;
+}
+.orb-3 {
+  width: 280px; height: 280px; left: 14%; bottom: -70px;
+  background: radial-gradient(circle at 50% 50%, var(--orb3), transparent 70%);
+  opacity: var(--orb-c);
+  animation: drift-3 42s ease-in-out infinite;
+}
+@keyframes drift-1 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(28px, 36px, 0) scale(1.07); }
+}
+@keyframes drift-2 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-34px, -28px, 0) scale(1.05); }
+}
+@keyframes drift-3 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -34px, 0) scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb { animation: none; }
+}
+
+main {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: max(env(safe-area-inset-top, 0px), 18px) 22px calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+}
+.head { padding: 6px 4px 0; }
+.date {
+  margin: 0;
+  font-family: 'Jua', 'Pretendard', sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  color: var(--soft);
+}
+.title {
+  margin: 2px 0 0;
+  font-family: 'Jua', 'Pretendard', sans-serif;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: .02em;
+  color: var(--ink);
+}
+.today { margin-top: clamp(64px, 22vh, 200px); }
+.glass {
+  padding: 20px 22px 18px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  box-shadow: var(--glass-shadow);
+}
+.line {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 2px 2px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.9;
+  letter-spacing: -.005em;
+  resize: none;
+  overflow-y: hidden;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color .2s ease;
+}
+.line + .line { margin-top: 12px; }
+.line::placeholder { color: var(--hint); opacity: 1; }
+.line:focus { border-bottom-color: var(--accent); }
+
+.tap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--soft);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, transform .12s ease, color .15s ease;
+}
+.tap:active {
+  background: var(--press);
+  transform: scale(.97);
+}
+.tap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.show {
+  display: flex;
+  width: fit-content;
+  margin: 6px auto 0;
+}
+
+.past {
+  margin-top: auto;
+  padding-top: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.past-toggle {
+  color: var(--soft);
+}
+.past-list {
+  list-style: none;
+  width: 100%;
+  max-height: min(46dvh, 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 6px 0 0;
+  padding: 14px 20px;
+  text-align: left;
+  background: var(--past-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--past-border);
+  border-radius: 20px;
+}
+.past-list[hidden] {
+  display: none;
+}
+.past-item + .past-item {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.past-date {
+  margin: 0 0 2px;
+  font-family: 'Jua', 'Pretendard', sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--soft);
+}
+.past-line {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.past-empty {
+  margin: 0;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--soft);
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <span class="orb orb-1"></span>
+  <span class="orb orb-2"></span>
+  <span class="orb orb-3"></span>
+</div>
+<main>
+  <header class="head">
+    <p class="date" id="dateLabel"></p>
+    <h1 class="title">세 줄</h1>
+  </header>
+
+  <div class="today">
+    <section class="glass" aria-label="오늘의 세 줄 일기">
+      <textarea class="line" data-line="1" rows="1" placeholder="오늘 마음에 남은 것" aria-label="오늘 마음에 남은 것" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
+      <textarea class="line" data-line="2" rows="1" placeholder="감사한 것 하나" aria-label="감사한 것 하나" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
+      <textarea class="line" data-line="3" rows="1" placeholder="내일의 우선순위 하나" aria-label="내일의 우선순위 하나" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
+    </section>
+    <a class="tap show" href="prompt:오늘 세 줄 일기 보여 줘">몽글이에게 보여 주기</a>
+  </div>
+
+  <div class="past">
+    <button class="tap past-toggle" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
+    <ol class="past-list" id="pastList" hidden></ol>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+
+  var WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+  var lines = Array.prototype.slice.call(document.querySelectorAll('.line'));
+  var dateLabel = document.getElementById('dateLabel');
+  var pastToggle = document.getElementById('pastToggle');
+  var pastList = document.getElementById('pastList');
+  var timers = {};
+  var pending = {};
+  var todayKey = '';
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function keyOfDate(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function labelOfDate(d) {
+    return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WEEKDAYS[d.getDay()];
+  }
+  function storageKey(dateKey, n) { return 'j|' + dateKey + '|' + n; }
+
+  function read(k) {
+    try { return localStorage.getItem(k); } catch (e) { return null; }
+  }
+  function write(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) {}
+  }
+
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    var cs = window.getComputedStyle(el);
+    var lh = parseFloat(cs.lineHeight) || 34.2;
+    var pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    var max = Math.round(lh * 3 + pad);
+    var full = el.scrollHeight;
+    el.style.height = Math.min(full, max) + 'px';
+    el.style.overflowY = full > max ? 'auto' : 'hidden';
+  }
+
+  function flush() {
+    Object.keys(pending).forEach(function (k) {
+      clearTimeout(timers[k]);
+      write(k, pending[k]);
+      delete pending[k];
+      delete timers[k];
+    });
+  }
+
+  function saveLine(k, v) {
+    pending[k] = v;
+    clearTimeout(timers[k]);
+    timers[k] = setTimeout(function () {
+      if (Object.prototype.hasOwnProperty.call(pending, k)) {
+        write(k, pending[k]);
+        delete pending[k];
+        delete timers[k];
+      }
+    }, 300);
+  }
+
+  function loadToday() {
+    lines.forEach(function (el, i) {
+      var v = read(storageKey(todayKey, i + 1));
+      el.value = v == null ? '' : v;
+      autoGrow(el);
+    });
+  }
+
+  function formatPastDate(dateKey) {
+    var p = dateKey.split('-');
+    if (p.length !== 3) return dateKey;
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    if (isNaN(d.getTime())) return dateKey;
+    return labelOfDate(d);
+  }
+
+  function collectPast() {
+    var dates = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('j|') !== 0) continue;
+        var parts = k.split('|');
+        if (parts.length !== 3) continue;
+        var dk = parts[1];
+        var n = Number(parts[2]);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || n < 1 || n > 3) continue;
+        if (dk >= todayKey) continue;
+        var v = localStorage.getItem(k);
+        if (!v || !v.trim()) continue;
+        if (!dates[dk]) dates[dk] = {};
+        dates[dk][n] = v;
+      }
+    } catch (e) {}
+    return Object.keys(dates).sort().reverse().map(function (dk) {
+      return { date: dk, lines: dates[dk] };
+    });
+  }
+
+  function renderPast() {
+    var items = collectPast();
+    pastList.textContent = '';
+    if (!items.length) {
+      var li0 = document.createElement('li');
+      li0.className = 'past-empty';
+      li0.textContent = '아직 지난 일기가 없어요.';
+      pastList.appendChild(li0);
+      return;
+    }
+    items.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'past-item';
+      var dt = document.createElement('p');
+      dt.className = 'past-date';
+      dt.textContent = formatPastDate(item.date);
+      li.appendChild(dt);
+      [1, 2, 3].forEach(function (n) {
+        if (item.lines[n] && item.lines[n].trim()) {
+          var p = document.createElement('p');
+          p.className = 'past-line';
+          p.textContent = item.lines[n];
+          li.appendChild(p);
+        }
+      });
+      pastList.appendChild(li);
+    });
+  }
+
+  function setPastOpen(open) {
+    if (open) {
+      flush();
+      renderPast();
+      pastList.hidden = false;
+      pastToggle.setAttribute('aria-expanded', 'true');
+    } else {
+      pastList.hidden = true;
+      pastToggle.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  pastToggle.addEventListener('click', function () {
+    setPastOpen(pastList.hidden);
+  });
+
+  lines.forEach(function (el, i) {
+    var n = i + 1;
+    el.addEventListener('input', function () {
+      autoGrow(el);
+      saveLine(storageKey(todayKey, n), el.value);
+    });
+    el.addEventListener('focus', function () {
+      window.setTimeout(function () {
+        try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        catch (e) { el.scrollIntoView(); }
+      }, 280);
+    });
+  });
+
+  function checkDate() {
+    var now = new Date();
+    var nowKey = keyOfDate(now);
+    if (nowKey === todayKey) return;
+    flush();
+    todayKey = nowKey;
+    dateLabel.textContent = labelOfDate(now);
+    loadToday();
+    if (!pastList.hidden) renderPast();
+  }
+
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flush();
+    else checkDate();
+  });
+  window.addEventListener('focus', checkDate);
+
+  todayKey = keyOfDate(new Date());
+  dateLabel.textContent = labelOfDate(new Date());
+  loadToday();
+})();
+</script>
+</body>
+</html>
