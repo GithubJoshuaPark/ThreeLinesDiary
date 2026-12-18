@@ -88,7 +88,9 @@
       "@font-face { font-family: 'KyoboHandwriting2022khn'; src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2304-2@1.0/KyoboHandwriting2022khn.woff2') format('woff2'); font-weight: normal; font-display: swap; }",
       ".fs-backdrop { position: fixed; inset: 0; z-index: 9998; background: rgba(15, 18, 24, .34); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px)); opacity: 0; pointer-events: none; transition: opacity .18s ease; }",
       ".fs-backdrop.open { opacity: 1; pointer-events: auto; }",
-      ".fs-sheet { width: 100%; max-width: 420px; max-height: 78dvh; overflow-y: auto; border-radius: 24px; padding: 16px 14px 14px; background: var(--glass, rgba(255,255,255,.92)); border: 1px solid var(--glass-border, rgba(255,255,255,.95)); box-shadow: 0 24px 60px rgba(0,0,0,.22); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); color: var(--ink, #161a22); transform: translateY(16px); transition: transform .2s ease; }",
+      ".fs-sheet { width: 100%; max-width: 420px; max-height: 78dvh; overflow-y: auto; border-radius: 24px; padding: 16px 14px 14px; background: var(--glass, var(--sheet-bg, var(--surface, rgba(255,255,255,.94)))); border: 1px solid var(--glass-border, var(--sheet-border, var(--line, rgba(22,26,34,.12)))); box-shadow: 0 24px 60px rgba(0,0,0,.22); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); color: var(--ink, #161a22); transform: translateY(16px); transition: transform .2s ease; }",
+      "html[data-theme='dark'] .fs-sheet { background: var(--glass, var(--sheet-bg, var(--surface, rgba(23,28,36,.95)))); border-color: var(--glass-border, var(--sheet-border, var(--line, rgba(255,255,255,.12)))); color: var(--ink, #eef1f6); }",
+      "html[data-theme='dark'] .fs-item { background: var(--past-bg, var(--surface-soft, var(--surface2, rgba(255,255,255,.06)))); border-color: var(--line, rgba(255,255,255,.12)); color: var(--ink, #eef1f6); }",
       ".fs-backdrop.open .fs-sheet { transform: translateY(0); }",
       ".fs-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 12px; }",
       ".fs-title { font-size: 15px; font-weight: 700; color: var(--ink, #161a22); margin: 0; }",
@@ -117,7 +119,7 @@
     injectAssets();
 
     var storageKey = opts.storageKey || 'app_font_select';
-    var defaultId = opts.defaultFontId || 'ryuryu';
+    var defaultId = opts.defaultFontId || 'gaegu';
     var cssVar = opts.cssVar || '--app-font';
     var scaleVar = opts.scaleVar || '--font-scale';
     var button = opts.button || null;
