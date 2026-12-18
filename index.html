@@ -340,7 +340,7 @@ main {
   justify-content: center;
   min-height: 44px;
   padding: 0 14px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 14px;
   background: transparent;
   color: var(--soft);
@@ -461,7 +461,7 @@ main {
 <main>
   <header class="head">
     <div class="head-left">
-      <button class="face-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" title="얼굴 바꾸기">
+      <button class="face-btn prj-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" title="얼굴 바꾸기">
         <img id="headerFaceImg" src="./icon-192.png" alt="내 얼굴" />
       </button>
       <div>
@@ -470,9 +470,9 @@ main {
       </div>
     </div>
     <div class="head-actions">
-      <button class="btn-theme" id="shareAppBtn" type="button" aria-label="앱 링크 공유하기" title="공유하기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button>
-      <button class="btn-theme btn-font" id="fontSelectBtn" type="button" aria-label="글씨체 고르기">가</button>
-      <button class="btn-theme" id="themeToggleBtn" type="button" aria-label="화이트/다크 테마 전환" aria-pressed="false">☀️</button>
+      <button class="btn-theme prj-btn" id="shareAppBtn" type="button" aria-label="앱 링크 공유하기" title="공유하기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button>
+      <button class="btn-theme btn-font prj-btn" id="fontSelectBtn" type="button" aria-label="글씨체 고르기">가</button>
+      <button class="btn-theme prj-btn" id="themeToggleBtn" type="button" aria-label="화이트/다크 테마 전환" aria-pressed="false">☀️</button>
     </div>
   </header>
 
@@ -486,9 +486,9 @@ main {
 
   <div class="past">
     <div class="bottom-links">
-      <button class="tap past-toggle" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
+      <button class="tap past-toggle prj-btn" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
       <span class="bottom-dot" aria-hidden="true">·</span>
-      <button class="tap past-toggle" id="exportOpenBtn" type="button">내보내기</button>
+      <button class="tap past-toggle prj-btn" id="exportOpenBtn" type="button">내보내기</button>
     </div>
     <p class="privacy-footer">*사용자 기기에만 보관되어요</p>
     <ol class="past-list" id="pastList" hidden></ol>
@@ -498,22 +498,22 @@ main {
   <div class="fs-sheet">
     <div class="fs-head">
       <h2 class="fs-title">일기 내보내기</h2>
-      <button type="button" class="fs-close" id="exportCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="exportCloseBtn" aria-label="닫기">닫기</button>
     </div>
     <div class="fs-list">
-      <button type="button" class="fs-item" id="exportCopyBtn">
+      <button type="button" class="fs-item prj-btn" id="exportCopyBtn">
         <span class="fs-item-main">
           <span class="fs-sample" style="font-size:17px;">📝 전체 텍스트 복사</span>
           <span class="fs-desc">저장된 모든 날짜의 세 줄을 클립보드에 복사해요</span>
         </span>
       </button>
-      <button type="button" class="fs-item" id="exportTxtBtn">
+      <button type="button" class="fs-item prj-btn" id="exportTxtBtn">
         <span class="fs-item-main">
           <span class="fs-sample" style="font-size:17px;">📄 텍스트 파일 저장 (.txt)</span>
           <span class="fs-desc">날짜별로 정리된 읽기 좋은 문서로 내려받아요</span>
         </span>
       </button>
-      <button type="button" class="fs-item" id="exportJsonBtn">
+      <button type="button" class="fs-item prj-btn" id="exportJsonBtn">
         <span class="fs-item-main">
           <span class="fs-sample" style="font-size:17px;">💾 JSON 백업 저장 (.json)</span>
           <span class="fs-desc">전체 일기 데이터를 구조화된 백업 파일로 보관해요</span>
@@ -527,7 +527,7 @@ main {
   <div class="fs-sheet">
     <div class="fs-head">
       <h2 class="fs-title">얼굴 갈아 끼우기</h2>
-      <button type="button" class="fs-close" id="faceCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="faceCloseBtn" aria-label="닫기">닫기</button>
     </div>
     <div class="face-preview-box">
       <img id="modalFaceImg" src="./icon-192.png" alt="현재 얼굴 미리보기" />
@@ -537,13 +537,13 @@ main {
       </div>
     </div>
     <div class="fs-list">
-      <button type="button" class="fs-item" id="faceChangeBtn">
+      <button type="button" class="fs-item prj-btn" id="faceChangeBtn">
         <span class="fs-item-main">
           <span class="fs-sample" style="font-size:17px;">📷 사진으로 얼굴 바꾸기</span>
           <span class="fs-desc">정사각형으로 자동 맞춤 · 기기에만 저장돼요</span>
         </span>
       </button>
-      <button type="button" class="fs-item" id="faceResetBtn" hidden>
+      <button type="button" class="fs-item prj-btn" id="faceResetBtn" hidden>
         <span class="fs-item-main">
           <span class="fs-sample" style="font-size:17px;">↩️ 기본 캐릭터로 되돌리기</span>
           <span class="fs-desc">세 줄 일기 3D 캐릭터 얼굴로 돌아가요</span>
@@ -974,6 +974,17 @@ main {
   }
 </script>
 <script src="assets/share-card.js"></script>
+<script src="assets/prj-btn-style.js"></script>
+<script>
+  if (window.PrjBtnStyle) {
+    window.PrjBtnStyle.init({
+      selector: 'button',
+      primarySelector: '.sc-btn-primary',
+      iconSelector: '.btn-theme, .sc-close',
+      soundEnabled: function () { return true; }
+    });
+  }
+</script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }</script>
 </body>
 </html>
