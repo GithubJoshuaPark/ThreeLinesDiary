@@ -2,7 +2,7 @@
   "id": "./",
   "name": "세 줄 일기 · Three Lines Diary",
   "short_name": "세 줄 일기",
-  "description": "유리판 위에 매일 세 줄을 남기는 극단적 단순 일기",
+  "description": "내 마음의 떠 오르는 세 줄 읽기",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
