@@ -26,6 +26,12 @@
 <meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)">
 <title>세 줄 일기</title>
+<script>
+  try {
+    var t = localStorage.getItem('tld_theme');
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+  } catch (_e) {}
+</script>
 <style>
 /*
   What this page could be, three things no two alike:
@@ -39,48 +45,75 @@
 */
 /* Step 1: 화면 뼈대 / Step 2: 저장(날짜·줄별 키) + 자동 높이 / Step 3: 유리판 룩·빛망울·다크모드 / Step 4: 지난 일기 펼침 / Step 5: 몽글이에게 보여 주기 링크 */
 :root {
-  --bg1: #e3f6ee;
-  --bg2: #eae7fb;
-  --orb1: #9ff0cf;
-  --orb2: #c4b2ff;
-  --orb3: #ffffff;
-  --orb-a: .78;
-  --orb-b: .62;
-  --orb-c: .70;
-  --ink: #1b2233;
-  --soft: #47516a;
-  --hint: #5a6376;
-  --glass: rgba(255, 255, 255, .40);
-  --glass-border: rgba(255, 255, 255, .92);
-  --glass-shadow: 0 18px 48px rgba(86, 104, 160, .18), inset 0 1px 0 rgba(255, 255, 255, .85);
-  --line: rgba(27, 34, 51, .22);
-  --accent: #5b76d8;
-  --press: rgba(255, 255, 255, .48);
-  --past-bg: rgba(255, 255, 255, .30);
-  --past-border: rgba(255, 255, 255, .78);
+  --bg1: #f5fbf8;
+  --bg2: #f4f2fe;
+  --orb1: #b9f6df;
+  --orb2: #dcd2ff;
+  --orb3: #fff2cc;
+  --orb-a: .82;
+  --orb-b: .72;
+  --orb-c: .85;
+  --ink: #161a22;
+  --soft: #5c6575;
+  --hint: #6a7280;
+  --glass: rgba(255, 255, 255, .82);
+  --glass-border: rgba(255, 255, 255, .98);
+  --glass-shadow: 0 18px 42px rgba(22, 26, 34, .08), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --line: rgba(22, 26, 34, .12);
+  --accent: #0b8f7a;
+  --press: rgba(11, 143, 122, .10);
+  --past-bg: rgba(255, 255, 255, .74);
+  --past-border: rgba(227, 230, 235, .95);
+  --btn-bg: rgba(255, 255, 255, .88);
+  --btn-border: #e3e6eb;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg1: #0a0f2c;
-    --bg2: #231442;
-    --orb1: #3e2d9e;
-    --orb2: #6a3fc8;
-    --orb3: #1f4a8a;
-    --orb-a: .58;
+  :root:not([data-theme="light"]) {
+    --bg1: #0f1218;
+    --bg2: #191633;
+    --orb1: #1f4f4b;
+    --orb2: #3d2c7a;
+    --orb3: #1b2d56;
+    --orb-a: .52;
     --orb-b: .48;
-    --orb-c: .48;
-    --ink: #f2efff;
-    --soft: #c4bfe2;
-    --hint: #aaa5cf;
-    --glass: rgba(255, 255, 255, .07);
-    --glass-border: rgba(255, 255, 255, .08);
-    --glass-shadow: 0 18px 48px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
-    --line: rgba(255, 255, 255, .20);
-    --accent: #b0a4ff;
-    --press: rgba(255, 255, 255, .10);
-    --past-bg: rgba(255, 255, 255, .05);
-    --past-border: rgba(255, 255, 255, .08);
+    --orb-c: .45;
+    --ink: #eef1f6;
+    --soft: #9aa3b2;
+    --hint: #9aa3b2;
+    --glass: rgba(23, 28, 36, .78);
+    --glass-border: rgba(255, 255, 255, .10);
+    --glass-shadow: 0 18px 48px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .16);
+    --accent: #3ec9ae;
+    --press: rgba(62, 201, 174, .14);
+    --past-bg: rgba(23, 28, 36, .72);
+    --past-border: rgba(255, 255, 255, .10);
+    --btn-bg: rgba(30, 36, 47, .88);
+    --btn-border: #2a313d;
   }
+}
+html[data-theme="dark"] {
+  --bg1: #0f1218;
+  --bg2: #191633;
+  --orb1: #1f4f4b;
+  --orb2: #3d2c7a;
+  --orb3: #1b2d56;
+  --orb-a: .52;
+  --orb-b: .48;
+  --orb-c: .45;
+  --ink: #eef1f6;
+  --soft: #9aa3b2;
+  --hint: #9aa3b2;
+  --glass: rgba(23, 28, 36, .78);
+  --glass-border: rgba(255, 255, 255, .10);
+  --glass-shadow: 0 18px 48px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .16);
+  --accent: #3ec9ae;
+  --press: rgba(62, 201, 174, .14);
+  --past-bg: rgba(23, 28, 36, .72);
+  --past-border: rgba(255, 255, 255, .10);
+  --btn-bg: rgba(30, 36, 47, .88);
+  --btn-border: #2a313d;
 }
 
 * { box-sizing: border-box; }
@@ -154,7 +187,36 @@ main {
   display: flex;
   flex-direction: column;
 }
-.head { padding: 6px 4px 0; }
+.head {
+  padding: 6px 4px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.btn-theme {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  user-select: none;
+  box-shadow: 0 4px 12px rgba(22, 26, 34, .06);
+  transition: transform .14s ease, background .16s ease, border-color .16s ease;
+}
+.btn-theme:active { transform: scale(.92); }
 .date {
   margin: 0;
   font-family: 'Jua', 'Pretendard', sans-serif;
@@ -311,8 +373,11 @@ main {
 </div>
 <main>
   <header class="head">
-    <p class="date" id="dateLabel"></p>
-    <h1 class="title">세 줄</h1>
+    <div>
+      <p class="date" id="dateLabel"></p>
+      <h1 class="title">세 줄</h1>
+    </div>
+    <button class="btn-theme" id="themeToggleBtn" type="button" aria-label="화이트/다크 테마 전환" aria-pressed="false">☀️</button>
   </header>
 
   <div class="today">
@@ -509,6 +574,36 @@ main {
   todayKey = keyOfDate(new Date());
   dateLabel.textContent = labelOfDate(new Date());
   loadToday();
+
+  var themeBtn = document.getElementById('themeToggleBtn');
+  function applyTheme(next) {
+    var mode = next === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', mode);
+    if (themeBtn) {
+      themeBtn.textContent = mode === 'dark' ? '🌙' : '☀️';
+      themeBtn.setAttribute('aria-pressed', mode === 'dark' ? 'true' : 'false');
+    }
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    metas.forEach(function (m) { m.setAttribute('content', mode === 'dark' ? '#0f1218' : '#f5fbf8'); });
+  }
+  (function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem('tld_theme'); } catch (_e) {}
+    if (saved === 'dark' || saved === 'light') {
+      applyTheme(saved);
+    } else {
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      applyTheme(prefersDark ? 'dark' : 'light');
+    }
+  })();
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      var next = cur === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try { localStorage.setItem('tld_theme', next); } catch (_e) {}
+    });
+  }
 })();
 </script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }</script>
