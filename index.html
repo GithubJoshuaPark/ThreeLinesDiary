@@ -213,7 +213,75 @@ main {
   gap: 11px;
   min-width: 0;
 }
+.face-stage {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.face-backlight {
+  position: absolute;
+  inset: -11px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: scale(.9);
+  background: radial-gradient(circle,
+    rgba(248, 188, 28, .86) 0%,
+    rgba(245, 168, 15, .44) 48%,
+    rgba(245, 168, 15, 0) 76%);
+  filter: blur(5px);
+  transition: opacity .36s ease, transform .36s ease;
+}
+html[data-theme="dark"] .face-backlight {
+  background: radial-gradient(circle,
+    rgba(255, 222, 108, .88) 0%,
+    rgba(255, 198, 56, .48) 50%,
+    rgba(255, 198, 56, 0) 78%);
+  filter: blur(6px);
+}
+.face-stage.is-glowing .face-backlight {
+  opacity: 1;
+  transform: scale(1.06);
+  transition: opacity .08s ease, transform .08s ease;
+}
+.face-ripple {
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 1;
+  border: 1.6px solid rgba(235, 164, 14, .72);
+  box-shadow: 0 0 10px rgba(245, 178, 22, .38);
+  animation: faceGoldRipple 1.05s cubic-bezier(.22, .61, .36, 1) forwards;
+}
+.face-ripple.is-echo {
+  border-width: 1.2px;
+  border-color: rgba(245, 185, 36, .48);
+  box-shadow: 0 0 8px rgba(245, 185, 36, .24);
+  animation-duration: 1.22s;
+}
+html[data-theme="dark"] .face-ripple {
+  border-color: rgba(255, 224, 118, .78);
+  box-shadow: 0 0 14px rgba(255, 208, 72, .45);
+}
+html[data-theme="dark"] .face-ripple.is-echo {
+  border-color: rgba(255, 232, 148, .5);
+  box-shadow: 0 0 10px rgba(255, 214, 88, .28);
+}
+@keyframes faceGoldRipple {
+  0%   { transform: scale(1); opacity: .82; }
+  60%  { opacity: .34; }
+  100% { transform: scale(2.25); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .face-ripple { animation: none; opacity: 0; }
+}
 .face-btn {
+  position: relative;
+  z-index: 2;
   appearance: none;
   width: 46px;
   height: 46px;
@@ -228,7 +296,15 @@ main {
   flex-shrink: 0;
   overflow: hidden;
   touch-action: manipulation;
-  transition: transform .14s ease, border-color .16s ease;
+  transition: transform .14s ease, border-color .2s ease, box-shadow .28s ease;
+}
+.face-stage.is-glowing .face-btn {
+  border-color: rgba(235, 170, 22, .78);
+  box-shadow: 0 0 16px rgba(245, 182, 24, .52), 0 4px 12px rgba(22, 26, 34, .08);
+}
+html[data-theme="dark"] .face-stage.is-glowing .face-btn {
+  border-color: rgba(255, 224, 118, .85);
+  box-shadow: 0 0 20px rgba(255, 210, 68, .58), 0 4px 12px rgba(0, 0, 0, .28);
 }
 .face-btn:active { transform: scale(.94); }
 .face-btn img {
@@ -595,9 +671,12 @@ html[data-theme="dark"] .pwa-splash-title {
 <main>
   <header class="head">
     <div class="head-left">
-      <button class="face-btn prj-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" title="얼굴 바꾸기">
-        <img id="headerFaceImg" src="./icon-192.png" alt="내 얼굴" />
-      </button>
+      <div class="face-stage" id="faceStage">
+        <span class="face-backlight" aria-hidden="true"></span>
+        <button class="face-btn prj-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" title="얼굴 바꾸기">
+          <img id="headerFaceImg" src="./icon-192.png" alt="내 얼굴" />
+        </button>
+      </div>
       <div>
         <p class="date" id="dateLabel"></p>
         <h1 class="title">세 줄</h1>
@@ -833,11 +912,108 @@ html[data-theme="dark"] .pwa-splash-title {
     setPastOpen(pastList.hidden);
   });
 
+  var faceStage = document.getElementById('faceStage');
+  var SCALE_NOTES = [523.25, 587.33, 659.25, 698.46, 783.99, 698.46, 659.25, 587.33]; // 도-레-미-파-솔-파-미-레-(도)
+  var scaleStep = 0;
+  var audioCtx = null;
+  var lastNoteAt = 0;
+  var glowTimer = null;
+
+  function ensureAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) {
+      try { audioCtx = new AC(); } catch (e) { return null; }
+    }
+    if (audioCtx.state === 'suspended') {
+      try { audioCtx.resume(); } catch (e) {}
+    }
+    return audioCtx;
+  }
+
+  function playScaleTone() {
+    var ctx = ensureAudio();
+    if (!ctx) return;
+    var freq = SCALE_NOTES[scaleStep % SCALE_NOTES.length];
+    scaleStep = (scaleStep + 1) % SCALE_NOTES.length;
+
+    var t0 = ctx.currentTime;
+    var osc = ctx.createOscillator();
+    var overtone = ctx.createOscillator();
+    var gain = ctx.createGain();
+    var overGain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t0);
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(freq * 2, t0);
+
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.13, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+
+    overGain.gain.setValueAtTime(0.0001, t0);
+    overGain.gain.linearRampToValueAtTime(0.028, t0 + 0.008);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    gain.connect(ctx.destination);
+    overGain.connect(ctx.destination);
+
+    osc.start(t0);
+    overtone.start(t0);
+    osc.stop(t0 + 0.3);
+    overtone.stop(t0 + 0.16);
+  }
+
+  function spawnRipple(isEcho) {
+    if (!faceStage) return;
+    var r = document.createElement('span');
+    r.className = isEcho ? 'face-ripple is-echo' : 'face-ripple';
+    r.setAttribute('aria-hidden', 'true');
+    faceStage.appendChild(r);
+    var active = faceStage.querySelectorAll('.face-ripple');
+    if (active.length > 6) {
+      try { active[0].remove(); } catch (e) {}
+    }
+    window.setTimeout(function () {
+      try { r.remove(); } catch (e) {}
+    }, isEcho ? 1280 : 1100);
+  }
+
+  function triggerFaceAura() {
+    if (!faceStage) return;
+    faceStage.classList.add('is-glowing');
+    if (glowTimer) window.clearTimeout(glowTimer);
+    glowTimer = window.setTimeout(function () {
+      faceStage.classList.remove('is-glowing');
+    }, 520);
+    spawnRipple(false);
+    window.setTimeout(function () { spawnRipple(true); }, 130);
+  }
+
+  function onUserTypePulse() {
+    var now = Date.now();
+    if (now - lastNoteAt < 35) return;
+    lastNoteAt = now;
+    playScaleTone();
+    triggerFaceAura();
+  }
+
+  document.addEventListener('pointerdown', ensureAudio, { passive: true, once: true });
+
   lines.forEach(function (el, i) {
     var n = i + 1;
-    el.addEventListener('input', function () {
+    el.addEventListener('input', function (ev) {
       autoGrow(el);
       saveLine(storageKey(todayKey, n), el.value);
+      if (ev && ev.isTrusted) {
+        var it = ev.inputType || '';
+        if (it.indexOf('delete') !== 0) {
+          onUserTypePulse();
+        }
+      }
     });
     el.addEventListener('focus', function () {
       window.setTimeout(function () {
