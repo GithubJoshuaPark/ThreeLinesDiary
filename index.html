@@ -194,6 +194,58 @@ main {
   justify-content: space-between;
   gap: 12px;
 }
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.face-btn {
+  appearance: none;
+  width: 46px;
+  height: 46px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1.5px solid var(--btn-border);
+  background: var(--btn-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 12px rgba(22, 26, 34, .08);
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: hidden;
+  touch-action: manipulation;
+  transition: transform .14s ease, border-color .16s ease;
+}
+.face-btn:active { transform: scale(.94); }
+.face-btn img {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  display: block;
+}
+.face-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 4px 14px;
+}
+.face-preview-box img {
+  width: 60px;
+  height: 60px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid var(--accent);
+  flex-shrink: 0;
+}
+.face-privacy {
+  margin: 10px 6px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
+  text-align: center;
+}
 .head-actions {
   display: flex;
   align-items: center;
@@ -327,6 +379,30 @@ main {
 .past-toggle {
   color: var(--soft);
 }
+.bottom-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.bottom-dot {
+  color: var(--hint);
+  font-size: 14px;
+  user-select: none;
+}
+.export-status {
+  margin: 10px 4px 0;
+  font-size: 13px;
+  color: var(--accent);
+  text-align: center;
+  min-height: 18px;
+}
+.privacy-footer {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--hint);
+  text-align: center;
+}
 .past-list {
   list-style: none;
   width: 100%;
@@ -384,9 +460,14 @@ main {
 </div>
 <main>
   <header class="head">
-    <div>
-      <p class="date" id="dateLabel"></p>
-      <h1 class="title">세 줄</h1>
+    <div class="head-left">
+      <button class="face-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" title="얼굴 바꾸기">
+        <img id="headerFaceImg" src="./icon-192.png" alt="내 얼굴" />
+      </button>
+      <div>
+        <p class="date" id="dateLabel"></p>
+        <h1 class="title">세 줄</h1>
+      </div>
     </div>
     <div class="head-actions">
       <button class="btn-theme" id="shareAppBtn" type="button" aria-label="앱 링크 공유하기" title="공유하기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button>
@@ -404,10 +485,75 @@ main {
   </div>
 
   <div class="past">
-    <button class="tap past-toggle" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
+    <div class="bottom-links">
+      <button class="tap past-toggle" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
+      <span class="bottom-dot" aria-hidden="true">·</span>
+      <button class="tap past-toggle" id="exportOpenBtn" type="button">내보내기</button>
+    </div>
+    <p class="privacy-footer">*사용자 기기에만 보관되어요</p>
     <ol class="past-list" id="pastList" hidden></ol>
   </div>
 </main>
+<div class="fs-backdrop" id="exportBackdrop" role="dialog" aria-modal="true" aria-label="일기 내보내기">
+  <div class="fs-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title">일기 내보내기</h2>
+      <button type="button" class="fs-close" id="exportCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <div class="fs-list">
+      <button type="button" class="fs-item" id="exportCopyBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">📝 전체 텍스트 복사</span>
+          <span class="fs-desc">저장된 모든 날짜의 세 줄을 클립보드에 복사해요</span>
+        </span>
+      </button>
+      <button type="button" class="fs-item" id="exportTxtBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">📄 텍스트 파일 저장 (.txt)</span>
+          <span class="fs-desc">날짜별로 정리된 읽기 좋은 문서로 내려받아요</span>
+        </span>
+      </button>
+      <button type="button" class="fs-item" id="exportJsonBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">💾 JSON 백업 저장 (.json)</span>
+          <span class="fs-desc">전체 일기 데이터를 구조화된 백업 파일로 보관해요</span>
+        </span>
+      </button>
+    </div>
+    <p class="export-status" id="exportStatus" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<div class="fs-backdrop" id="faceBackdrop" role="dialog" aria-modal="true" aria-label="얼굴 갈아 끼우기">
+  <div class="fs-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title">얼굴 갈아 끼우기</h2>
+      <button type="button" class="fs-close" id="faceCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <div class="face-preview-box">
+      <img id="modalFaceImg" src="./icon-192.png" alt="현재 얼굴 미리보기" />
+      <div style="min-width:0;">
+        <div style="font-size:15px;font-weight:700;color:var(--ink);">내 일기장 대표 얼굴</div>
+        <div style="font-size:12px;color:var(--soft);margin-top:2px;">상단 동그라미를 눌러 언제든 바꿀 수 있어요</div>
+      </div>
+    </div>
+    <div class="fs-list">
+      <button type="button" class="fs-item" id="faceChangeBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">📷 사진으로 얼굴 바꾸기</span>
+          <span class="fs-desc">정사각형으로 자동 맞춤 · 기기에만 저장돼요</span>
+        </span>
+      </button>
+      <button type="button" class="fs-item" id="faceResetBtn" hidden>
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">↩️ 기본 캐릭터로 되돌리기</span>
+          <span class="fs-desc">세 줄 일기 3D 캐릭터 얼굴로 돌아가요</span>
+        </span>
+      </button>
+    </div>
+    <p class="face-privacy">사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.</p>
+    <input type="file" id="faceFileInput" accept="image/*" hidden />
+  </div>
+</div>
 <script>
 (function () {
   'use strict';
@@ -619,6 +765,200 @@ main {
     });
   }
 
+  function collectAllEntries() {
+    flush();
+    var dates = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('j|') !== 0) continue;
+        var parts = k.split('|');
+        if (parts.length !== 3) continue;
+        var dk = parts[1];
+        var n = Number(parts[2]);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || n < 1 || n > 3) continue;
+        var v = localStorage.getItem(k);
+        if (!v || !v.trim()) continue;
+        if (!dates[dk]) dates[dk] = {};
+        dates[dk][n] = v.trim();
+      }
+    } catch (e) {}
+    return Object.keys(dates).sort().reverse().map(function (dk) {
+      return { date: dk, label: formatPastDate(dk), lines: [dates[dk][1] || '', dates[dk][2] || '', dates[dk][3] || ''] };
+    });
+  }
+
+  function buildTextExport(entries) {
+    if (!entries.length) return '';
+    return entries.map(function (item) {
+      var body = item.lines.filter(Boolean).map(function (ln, idx) {
+        return (idx + 1) + '. ' + ln;
+      }).join('\n');
+      return '■ ' + item.label + '\n' + body;
+    }).join('\n\n');
+  }
+
+  function triggerDownload(filename, content, mime) {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  var exportBackdrop = document.getElementById('exportBackdrop');
+  var exportOpenBtn = document.getElementById('exportOpenBtn');
+  var exportCloseBtn = document.getElementById('exportCloseBtn');
+  var exportCopyBtn = document.getElementById('exportCopyBtn');
+  var exportTxtBtn = document.getElementById('exportTxtBtn');
+  var exportJsonBtn = document.getElementById('exportJsonBtn');
+  var exportStatus = document.getElementById('exportStatus');
+
+  function closeExport() {
+    if (exportBackdrop) exportBackdrop.classList.remove('open');
+  }
+  if (exportOpenBtn && exportBackdrop) {
+    exportOpenBtn.addEventListener('click', function () {
+      if (exportStatus) exportStatus.textContent = '';
+      exportBackdrop.classList.add('open');
+    });
+  }
+  if (exportCloseBtn) exportCloseBtn.addEventListener('click', closeExport);
+  if (exportBackdrop) {
+    exportBackdrop.addEventListener('click', function (e) {
+      if (e.target === exportBackdrop) closeExport();
+    });
+  }
+  if (exportCopyBtn) {
+    exportCopyBtn.addEventListener('click', function () {
+      var entries = collectAllEntries();
+      if (!entries.length) {
+        exportStatus.textContent = '아직 저장된 일기가 없어요.';
+        return;
+      }
+      var text = buildTextExport(entries);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          exportStatus.textContent = entries.length + '일치 일기를 복사했어요 ✓';
+        }).catch(function () {
+          exportStatus.textContent = '복사에 실패했어요. 파일 저장을 이용해 주세요.';
+        });
+      }
+    });
+  }
+  if (exportTxtBtn) {
+    exportTxtBtn.addEventListener('click', function () {
+      var entries = collectAllEntries();
+      if (!entries.length) {
+        exportStatus.textContent = '아직 저장된 일기가 없어요.';
+        return;
+      }
+      var text = buildTextExport(entries);
+      triggerDownload('three-lines-diary-' + todayKey + '.txt', text, 'text/plain;charset=utf-8');
+      exportStatus.textContent = entries.length + '일치 텍스트 파일을 저장했어요 ✓';
+    });
+  }
+  if (exportJsonBtn) {
+    exportJsonBtn.addEventListener('click', function () {
+      var entries = collectAllEntries();
+      if (!entries.length) {
+        exportStatus.textContent = '아직 저장된 일기가 없어요.';
+        return;
+      }
+      var payload = JSON.stringify({ exportedAt: new Date().toISOString(), count: entries.length, entries: entries }, null, 2);
+      triggerDownload('three-lines-diary-backup-' + todayKey + '.json', payload, 'application/json;charset=utf-8');
+      exportStatus.textContent = entries.length + '일치 JSON 백업을 저장했어요 ✓';
+    });
+  }
+
+  var FACE_KEY = 'tld_face_v1';
+  var DEFAULT_FACE = './icon-192.png';
+  var faceBackdrop = document.getElementById('faceBackdrop');
+  var faceOpenBtn = document.getElementById('faceOpenBtn');
+  var faceCloseBtn = document.getElementById('faceCloseBtn');
+  var faceChangeBtn = document.getElementById('faceChangeBtn');
+  var faceResetBtn = document.getElementById('faceResetBtn');
+  var faceFileInput = document.getElementById('faceFileInput');
+  var headerFaceImg = document.getElementById('headerFaceImg');
+  var modalFaceImg = document.getElementById('modalFaceImg');
+
+  function applyFace(src) {
+    var finalSrc = src || DEFAULT_FACE;
+    if (headerFaceImg) headerFaceImg.src = finalSrc;
+    if (modalFaceImg) modalFaceImg.src = finalSrc;
+    if (faceResetBtn) faceResetBtn.hidden = (finalSrc === DEFAULT_FACE);
+  }
+  (function initFace() {
+    var savedFace = read(FACE_KEY);
+    applyFace(savedFace || DEFAULT_FACE);
+  })();
+  function compressFaceImage(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var size = Math.min(img.width, img.height);
+          var sx = (img.width - size) / 2;
+          var sy = 0;
+          var outSize = Math.min(512, size);
+          var canvas = document.createElement('canvas');
+          canvas.width = outSize;
+          canvas.height = outSize;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, outSize, outSize);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+  function closeFace() {
+    if (faceBackdrop) faceBackdrop.classList.remove('open');
+  }
+  if (faceOpenBtn && faceBackdrop) {
+    faceOpenBtn.addEventListener('click', function () {
+      faceBackdrop.classList.add('open');
+    });
+  }
+  if (faceCloseBtn) faceCloseBtn.addEventListener('click', closeFace);
+  if (faceBackdrop) {
+    faceBackdrop.addEventListener('click', function (e) {
+      if (e.target === faceBackdrop) closeFace();
+    });
+  }
+  if (faceChangeBtn && faceFileInput) {
+    faceChangeBtn.addEventListener('click', function () {
+      faceFileInput.value = '';
+      faceFileInput.click();
+    });
+  }
+  if (faceFileInput) {
+    faceFileInput.addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      compressFaceImage(file).then(function (dataUrl) {
+        write(FACE_KEY, dataUrl);
+        applyFace(dataUrl);
+        closeFace();
+      }).catch(function () {});
+    });
+  }
+  if (faceResetBtn) {
+    faceResetBtn.addEventListener('click', function () {
+      try { localStorage.removeItem(FACE_KEY); } catch (_e) {}
+      applyFace(DEFAULT_FACE);
+      closeFace();
+    });
+  }
+
   var shareBtn = document.getElementById('shareAppBtn');
   if (shareBtn) {
     shareBtn.addEventListener('click', function () {
@@ -649,7 +989,7 @@ main {
     window.FontSelect.init({
       button: document.getElementById('fontSelectBtn'),
       storageKey: 'tld_font',
-      defaultFontId: 'ryuryu',
+      defaultFontId: 'gaegu',
       cssVar: '--app-font',
       scaleVar: '--font-scale',
       onChange: function () {
