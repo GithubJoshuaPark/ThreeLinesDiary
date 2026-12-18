@@ -1113,6 +1113,159 @@ html[data-theme="dark"] .cal-dot.cancel { background: #6b7482; }
 .cal-legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .fs-item[disabled] { opacity: .5; cursor: default; }
 
+/* 월간 회고 Step 1 — 연속 기록 마일스톤 배지 스트립 (달력 시트) */
+.streak-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px 8px;
+  padding: 6px 7px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .82);
+  background: rgba(255, 255, 255, .46);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 4px 12px rgba(22, 26, 34, .05);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  flex-wrap: nowrap;
+}
+html[data-theme="dark"] .streak-badges {
+  border-color: rgba(255, 255, 255, .13);
+  background: rgba(23, 28, 36, .56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 4px 14px rgba(0, 0, 0, .28);
+}
+.streak-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .34);
+  color: var(--hint);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  opacity: .52;
+  filter: grayscale(.55);
+  transition: opacity .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+html[data-theme="dark"] .streak-pill { background: rgba(255, 255, 255, .05); }
+.streak-pill .sp-emo { font-size: 11px; line-height: 1; }
+.streak-pill.is-on {
+  opacity: 1;
+  filter: none;
+  color: var(--ink);
+  border-color: rgba(11, 143, 122, .42);
+  background: linear-gradient(135deg, rgba(16, 168, 144, .26) 0%, rgba(255, 255, 255, .42) 100%);
+  box-shadow: 0 0 9px rgba(11, 143, 122, .30), inset 0 1px 0 rgba(255, 255, 255, .92);
+}
+html[data-theme="dark"] .streak-pill.is-on {
+  border-color: rgba(62, 201, 174, .52);
+  background: linear-gradient(135deg, rgba(62, 201, 174, .26) 0%, rgba(255, 255, 255, .06) 100%);
+  box-shadow: 0 0 12px rgba(62, 201, 174, .34), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+.streak-best {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding-left: 2px;
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  color: var(--soft);
+  white-space: nowrap;
+}
+/* 월간 회고 Step 3 — 달력 하단 회고 카드 버튼 */
+#monthlyReviewBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 46px;
+  margin: 12px 0 0;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, .78);
+  border-radius: 16px;
+  color: var(--ink);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#monthlyReviewBackdrop { z-index: 10002; }
+#monthlyReviewBackdrop .mr-sheet { padding: 14px 14px 12px; }
+.mr-preview-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .32);
+  box-shadow: 0 10px 30px rgba(22, 26, 34, .14);
+  border: 1px solid rgba(255, 255, 255, .7);
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+html[data-theme="dark"] .mr-preview-wrap {
+  background: rgba(255, 255, 255, .05);
+  border-color: rgba(255, 255, 255, .12);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .34);
+}
+.mr-preview-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+  background: transparent;
+}
+.mr-loading {
+  padding: 28px 10px;
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 13px;
+  color: var(--soft);
+  text-align: center;
+}
+.mr-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.mr-action {
+  flex: 1 1 0;
+  min-height: 46px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .78);
+  border-radius: 16px;
+  color: var(--ink);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.mr-action:disabled { opacity: .45; cursor: default; }
+.mr-status {
+  margin: 8px 2px 0;
+  min-height: 16px;
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--accent);
+  text-align: center;
+}
+
 /* Step 3 — 캘린더 선택 시트 (내일 캘린더에 넣기 단일 버튼 → Apple/.ics 또는 Google 캘린더) */
 #calPickBackdrop { z-index: 10000; }
 .cal-pick-desc {
@@ -1410,6 +1563,7 @@ html[data-theme="dark"] .pwa-splash-title {
     </button>
     <p class="cal-summary" id="calSummary"></p>
     <p class="cal-week-summary" id="calWeekSummary"></p>
+    <div class="streak-badges" id="streakBadges" aria-label="연속 기록 배지"></div>
     <div class="cal-nav">
       <button type="button" class="cal-nav-btn prj-btn" id="calPrevBtn" aria-label="이전 달">‹</button>
       <span class="cal-month" id="calMonthLabel"></span>
@@ -1423,6 +1577,24 @@ html[data-theme="dark"] .pwa-splash-title {
       <span class="cal-legend-item"><span class="cal-dot emerald"></span> 진행</span>
       <span class="cal-legend-item"><span class="cal-dot lavender"></span> 이월</span>
     </div>
+    <button type="button" class="prj-btn" id="monthlyReviewBtn">✨ 이 달 회고 카드</button>
+  </div>
+</div>
+<div class="fs-backdrop" id="monthlyReviewBackdrop" role="dialog" aria-modal="true" aria-label="이 달 회고 카드">
+  <div class="fs-sheet mr-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title" id="monthlyReviewTitle">✨ 이 달 회고 카드</h2>
+      <button type="button" class="fs-close prj-btn" id="monthlyReviewCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <div class="mr-preview-wrap" id="monthlyReviewPreviewWrap">
+      <img id="monthlyReviewImg" class="mr-preview-img" alt="이 달 회고 카드 미리보기" hidden />
+      <div id="monthlyReviewLoading" class="mr-loading">카드를 만드는 중…</div>
+    </div>
+    <div class="mr-actions">
+      <button type="button" class="mr-action prj-btn prj-btn-primary" id="monthlyReviewShareBtn" disabled>공유하기</button>
+      <button type="button" class="mr-action prj-btn" id="monthlyReviewSaveBtn" disabled>PNG 저장</button>
+    </div>
+    <p class="mr-status" id="monthlyReviewStatus" role="status" aria-live="polite"></p>
   </div>
 </div>
 <div class="fs-backdrop" id="missionBackdrop" role="dialog" aria-modal="true" aria-label="내 가치관(사명)">
@@ -1488,6 +1660,25 @@ html[data-theme="dark"] .pwa-splash-title {
   var missionSaveBtn = document.getElementById('missionSaveBtn');
   var missionDeleteBtn = document.getElementById('missionDeleteBtn');
   var tldToast = document.getElementById('tldToast');
+  var streakBadges = document.getElementById('streakBadges');
+  var monthlyReviewBtn = document.getElementById('monthlyReviewBtn');
+  var monthlyReviewBackdrop = document.getElementById('monthlyReviewBackdrop');
+  var monthlyReviewCloseBtn = document.getElementById('monthlyReviewCloseBtn');
+  var monthlyReviewImg = document.getElementById('monthlyReviewImg');
+  var monthlyReviewLoading = document.getElementById('monthlyReviewLoading');
+  var monthlyReviewShareBtn = document.getElementById('monthlyReviewShareBtn');
+  var monthlyReviewSaveBtn = document.getElementById('monthlyReviewSaveBtn');
+  var monthlyReviewStatus = document.getElementById('monthlyReviewStatus');
+  var monthlyReviewTitle = document.getElementById('monthlyReviewTitle');
+  var MILESTONES = [
+    { emoji: '🌱', days: 3 },
+    { emoji: '🔥', days: 7 },
+    { emoji: '💎', days: 14 },
+    { emoji: '👑', days: 30 },
+    { emoji: '🏆', days: 60 }
+  ];
+  var monthlyCard = null;
+  var monthlyRenderSeq = 0;
   var MISSION_KEY = 'tld_mission_v1';
   var RANKS = ['A', 'B', 'C'];
   var STATUS_ORDER = ['', 'done', 'doing', 'carry', 'cancel'];
@@ -2454,6 +2645,47 @@ html[data-theme="dark"] .pwa-splash-title {
     return count;
   }
 
+  /* 월간 회고 Step 1 — 저장된 모든 날짜의 최고 연속 기록 */
+  function calcBestStreak(marks) {
+    var keys = Object.keys(marks).filter(function (k) {
+      return marks[k] && marks[k].diary;
+    }).sort();
+    var best = 0, run = 0, prev = '';
+    for (var i = 0; i < keys.length; i++) {
+      var dk = keys[i];
+      run = (prev && addDaysKey(prev, 1) === dk) ? run + 1 : 1;
+      if (run > best) best = run;
+      prev = dk;
+    }
+    return best;
+  }
+
+  function renderStreakBadges(best) {
+    if (!streakBadges) return;
+    streakBadges.textContent = '';
+    MILESTONES.forEach(function (ms) {
+      var on = best >= ms.days;
+      var pill = document.createElement('span');
+      pill.className = 'streak-pill' + (on ? ' is-on' : '');
+      pill.setAttribute('data-days', String(ms.days));
+      pill.setAttribute('data-unlocked', on ? 'true' : 'false');
+      pill.setAttribute('aria-label', ms.emoji + ' ' + ms.days + '일 연속 ' + (on ? '달성' : '잠김'));
+      var emo = document.createElement('span');
+      emo.className = 'sp-emo';
+      emo.setAttribute('aria-hidden', 'true');
+      emo.textContent = ms.emoji;
+      var txt = document.createElement('span');
+      txt.textContent = ms.days + '일';
+      pill.appendChild(emo);
+      pill.appendChild(txt);
+      streakBadges.appendChild(pill);
+    });
+    var bestEl = document.createElement('span');
+    bestEl.className = 'streak-best';
+    bestEl.textContent = '최고 ' + best + '일';
+    streakBadges.appendChild(bestEl);
+  }
+
   function renderCalendar() {
     if (!calGrid) return;
     if (calMonthLabel) calMonthLabel.textContent = calY + '.' + pad2(calM + 1);
@@ -2463,10 +2695,12 @@ html[data-theme="dark"] .pwa-splash-title {
     Object.keys(marks).forEach(function (dk) {
       if (dk.indexOf(monthPrefix) === 0 && marks[dk].diary) written++;
     });
+    var bestStreak = calcBestStreak(marks);
     if (calSummary) {
       calSummary.textContent = (calM + 1) + '월 ' + written + '일 작성 · 연속 ' + calcStreak(marks) + '일';
     }
     renderWeekSummary(marks);
+    renderStreakBadges(bestStreak);
     var firstDow = new Date(calY, calM, 1).getDay();
     var daysIn = new Date(calY, calM + 1, 0).getDate();
     var total = Math.ceil((firstDow + daysIn) / 7) * 7;
@@ -2565,6 +2799,680 @@ html[data-theme="dark"] .pwa-splash-title {
       renderCalendar();
     });
   }
+  /* ===== 월간 회고 Step 2~3 — 이 달 집계 + 1080×1350 유리 카드 ===== */
+  function collectMonthStats(year, month) {
+    var marks = collectDayMarks();
+    var monthPrefix = year + '-' + pad2(month + 1) + '-';
+    var daysIn = new Date(year, month + 1, 0).getDate();
+    var writtenDays = 0, done = 0, doing = 0, carry = 0, aRank = 0;
+    var preferred = null, fallback = null;
+    for (var d = 1; d <= daysIn; d++) {
+      var dk = monthPrefix + pad2(d);
+      var m = marks[dk];
+      if (!m) continue;
+      if (m.diary) writtenDays++;
+      if (m.status === 'done') done++;
+      else if (m.status === 'doing') doing++;
+      else if (m.status === 'carry') carry++;
+      if ((m.diary || m.status) && getRank(dk) === 'A') aRank++;
+      if (m.diary) {
+        var entryLines = [];
+        for (var n = 1; n <= 3; n++) {
+          var v = (read(storageKey(dk, n)) || '').trim();
+          if (v) entryLines.push(v);
+        }
+        var entry = { date: dk, label: labelOfDate(dateFromKey(dk)), rank: getRank(dk), lines: entryLines };
+        fallback = entry;
+        if (entry.rank === 'A') preferred = entry;
+      }
+    }
+    var best = calcBestStreak(marks);
+    var earned = MILESTONES.filter(function (ms) { return best >= ms.days; });
+    return {
+      year: year, month: month, daysIn: daysIn, writtenDays: writtenDays,
+      bestStreak: best, currentStreak: calcStreak(marks),
+      done: done, doing: doing, carry: carry, aRank: aRank,
+      mission: getMission(), earned: earned, highlight: preferred || fallback
+    };
+  }
+
+  function mrRoundRect(ctx, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+  function mrSoftOrb(ctx, cx, cy, r, cr, cg, cb, ca) {
+    var grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    grad.addColorStop(0, 'rgba(' + cr + ',' + cg + ',' + cb + ',' + ca + ')');
+    grad.addColorStop(0.55, 'rgba(' + cr + ',' + cg + ',' + cb + ',' + (ca * 0.45).toFixed(3) + ')');
+    grad.addColorStop(1, 'rgba(' + cr + ',' + cg + ',' + cb + ',0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function mrLoadImage(src) {
+    return new Promise(function (resolve) {
+      if (!src) { resolve(null); return; }
+      var img = new Image();
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(null); } }, 4500);
+      img.onload = function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null);
+      };
+      img.onerror = function () { if (!done) { done = true; clearTimeout(timer); resolve(null); } };
+      img.src = src;
+    });
+  }
+  function mrReadLatestBg() {
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function (v) { if (done) return; done = true; resolve(v || null); };
+      var timer = setTimeout(function () { finish(null); }, 2500);
+      var fromLs = function () {
+        clearTimeout(timer);
+        try {
+          var arr = JSON.parse(read('tld_share_bg_ls') || '[]');
+          if (Array.isArray(arr) && arr.length) {
+            arr.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+            if (arr[0] && arr[0].dataUrl) { finish(arr[0].dataUrl); return; }
+          }
+        } catch (e) {}
+        finish(null);
+      };
+      try {
+        if (!window.indexedDB) { fromLs(); return; }
+        var req = window.indexedDB.open('tld_share_bg_db', 1);
+        req.onupgradeneeded = function (ev) {
+          var db = ev.target.result;
+          if (!db.objectStoreNames.contains('backgrounds')) {
+            db.createObjectStore('backgrounds', { keyPath: 'id' });
+          }
+        };
+        req.onerror = function () { fromLs(); };
+        req.onblocked = function () { fromLs(); };
+        req.onsuccess = function () {
+          var db = req.result;
+          try {
+            if (!db.objectStoreNames.contains('backgrounds')) { try { db.close(); } catch (e) {} fromLs(); return; }
+            var tx = db.transaction('backgrounds', 'readonly');
+            var getAll = tx.objectStore('backgrounds').getAll();
+            getAll.onsuccess = function () {
+              var rows = getAll.result || [];
+              try { db.close(); } catch (e) {}
+              if (rows.length) {
+                rows.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+                if (rows[0] && rows[0].dataUrl) { clearTimeout(timer); finish(rows[0].dataUrl); return; }
+              }
+              fromLs();
+            };
+            getAll.onerror = function () { try { db.close(); } catch (e) {} fromLs(); };
+          } catch (e) { fromLs(); }
+        };
+      } catch (e) { fromLs(); }
+    });
+  }
+  function mrFontStack() {
+    var stack = '';
+    try { stack = window.getComputedStyle(document.body).fontFamily || ''; } catch (e) {}
+    stack = (stack || '').trim();
+    if (!stack || stack === 'initial' || stack === 'inherit' || stack === 'none') {
+      stack = "'Gaegu', 'Pretendard', -apple-system, sans-serif";
+    }
+    return stack;
+  }
+  function mrEnsureFontLoaded(stack, sampleText) {
+    return new Promise(function (resolve) {
+      try {
+        var fonts = document.fonts;
+        if (!fonts || typeof fonts.load !== 'function') { resolve(); return; }
+        var primary = String(stack || '').split(',')[0].trim().replace(/^['\"]|['\"]$/g, '');
+        if (!primary) { resolve(); return; }
+        var sample = String(sampleText || '').replace(/\s+/g, ' ').trim().slice(0, 400) || '가나다 ABC 123';
+        var jobs = [];
+        [700, 400].forEach(function (w) {
+          try { jobs.push(fonts.load(w + ' 48px "' + primary + '"', sample)); } catch (e) {}
+        });
+        if (!jobs.length) { resolve(); return; }
+        var done = false;
+        var timer = setTimeout(function () { if (!done) { done = true; resolve(); } }, 1800);
+        Promise.all(jobs.map(function (p) { return p.then(function () {}, function () {}); })).then(function () {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        });
+      } catch (e) { resolve(); }
+    });
+  }
+  function mrWrapText(ctx, text, maxW, maxRows) {
+    var s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!s) return [];
+    var chars = Array.from ? Array.from(s) : s.split('');
+    var rows = [], cur = '', truncated = false;
+    for (var i = 0; i < chars.length; i++) {
+      var test = cur + chars[i];
+      if (cur && ctx.measureText(test).width > maxW) {
+        rows.push(cur);
+        cur = chars[i];
+        if (maxRows && rows.length >= maxRows) { truncated = true; break; }
+      } else {
+        cur = test;
+      }
+    }
+    if (!truncated && cur) rows.push(cur);
+    if (maxRows) {
+      if (rows.length > maxRows) { rows.length = maxRows; truncated = true; }
+      if (truncated && rows.length) {
+        var last = rows[rows.length - 1];
+        while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+        rows[rows.length - 1] = last.replace(/…+$/, '') + '…';
+      }
+    }
+    return rows;
+  }
+  function mrDrawAvatar(ctx, img, cx, cy, r, dark) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.shadowColor = 'rgba(16,24,40,0.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = dark ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.95)';
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    if (img) {
+      var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      var s = Math.min(iw, ih);
+      try { ctx.drawImage(img, (iw - s) / 2, (ih - s) / 2, s, s, cx - r, cy - r, r * 2, r * 2); } catch (e) {}
+    } else {
+      ctx.fillStyle = dark ? '#3d2c7a' : '#b9f6df';
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  function drawMonthlyCard(opts) {
+    var W = 1080, H = 1350;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    var dark = !!opts.dark;
+    var stack = opts.fontStack;
+    var stats = opts.stats;
+
+    // ① 배경 — 최근 배경 사진(있으면) 또는 테마별 파스텔/다크 글래스 그라데이션
+    if (opts.bgImg) {
+      var iw = opts.bgImg.naturalWidth || opts.bgImg.width;
+      var ih = opts.bgImg.naturalHeight || opts.bgImg.height;
+      if (iw && ih) {
+        var sc = Math.max(W / iw, H / ih);
+        var sw = W / sc, sh = H / sc;
+        ctx.drawImage(opts.bgImg, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, W, H);
+      }
+      ctx.fillStyle = dark ? 'rgba(6,10,22,0.46)' : 'rgba(12,18,28,0.22)';
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      var bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      if (dark) {
+        bgGrad.addColorStop(0, '#0f1218');
+        bgGrad.addColorStop(0.55, '#191633');
+        bgGrad.addColorStop(1, '#241a4d');
+      } else {
+        bgGrad.addColorStop(0, '#e1f6ee');
+        bgGrad.addColorStop(0.52, '#e9e6fb');
+        bgGrad.addColorStop(1, '#fdf2dd');
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+      if (dark) {
+        mrSoftOrb(ctx, 200, 220, 420, 46, 120, 112, 0.75);
+        mrSoftOrb(ctx, 930, 380, 480, 110, 82, 190, 0.60);
+        mrSoftOrb(ctx, 260, 1180, 440, 58, 78, 150, 0.60);
+        mrSoftOrb(ctx, 880, 1120, 380, 70, 140, 170, 0.38);
+      } else {
+        mrSoftOrb(ctx, 190, 210, 400, 150, 238, 205, 0.88);
+        mrSoftOrb(ctx, 940, 360, 480, 193, 177, 255, 0.78);
+        mrSoftOrb(ctx, 250, 1190, 440, 255, 240, 196, 0.92);
+        mrSoftOrb(ctx, 880, 1120, 360, 178, 236, 246, 0.62);
+        mrSoftOrb(ctx, 520, 640, 540, 255, 255, 255, 0.45);
+      }
+    }
+    // ② 은은한 블러 공기감 + 글로우
+    try {
+      var mini = document.createElement('canvas');
+      mini.width = 45;
+      mini.height = Math.round(45 * H / W);
+      var mctx = mini.getContext('2d');
+      mctx.imageSmoothingEnabled = true;
+      mctx.drawImage(canvas, 0, 0, W, H, 0, 0, mini.width, mini.height);
+      ctx.save();
+      ctx.globalAlpha = opts.bgImg ? 0.5 : 0.32;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(mini, 0, 0, mini.width, mini.height, 0, 0, W, H);
+      ctx.restore();
+    } catch (e) {}
+    var glow = ctx.createRadialGradient(W * 0.22, H * 0.14, 20, W * 0.22, H * 0.14, 840);
+    glow.addColorStop(0, dark ? 'rgba(120,180,255,0.16)' : 'rgba(255,255,255,0.50)');
+    glow.addColorStop(0.55, dark ? 'rgba(120,180,255,0.04)' : 'rgba(255,255,255,0.12)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    var glow2 = ctx.createRadialGradient(W * 0.86, H * 0.9, 10, W * 0.86, H * 0.9, 720);
+    glow2.addColorStop(0, dark ? 'rgba(140,110,255,0.20)' : 'rgba(196,178,255,0.34)');
+    glow2.addColorStop(1, 'rgba(196,178,255,0)');
+    ctx.fillStyle = glow2;
+    ctx.fillRect(0, 0, W, H);
+
+    // ③ 반투명 유리 카드
+    var cardX = 72, cardY = 76, cardW = 936, cardH = 1196;
+    try {
+      var mw = Math.round(cardW / 6), mh = Math.round(cardH / 6);
+      var inner = document.createElement('canvas');
+      inner.width = mw;
+      inner.height = mh;
+      var ictx = inner.getContext('2d');
+      ictx.drawImage(canvas, cardX, cardY, cardW, cardH, 0, 0, mw, mh);
+      ctx.save();
+      mrRoundRect(ctx, cardX, cardY, cardW, cardH, 52);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      try { ctx.imageSmoothingQuality = 'high'; } catch (e) {}
+      ctx.drawImage(inner, 0, 0, mw, mh, cardX, cardY, cardW, cardH);
+      ctx.restore();
+    } catch (e) {}
+    ctx.save();
+    mrRoundRect(ctx, cardX, cardY, cardW, cardH, 52);
+    ctx.shadowColor = dark ? 'rgba(0,0,0,0.55)' : 'rgba(14,22,36,0.42)';
+    ctx.shadowBlur = 60;
+    ctx.shadowOffsetY = 26;
+    var fillGrad = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+    if (dark) {
+      fillGrad.addColorStop(0, 'rgba(20,26,44,0.68)');
+      fillGrad.addColorStop(0.5, 'rgba(18,24,42,0.64)');
+      fillGrad.addColorStop(1, 'rgba(16,22,38,0.62)');
+    } else {
+      fillGrad.addColorStop(0, 'rgba(255,255,255,0.58)');
+      fillGrad.addColorStop(0.5, 'rgba(255,255,255,0.54)');
+      fillGrad.addColorStop(1, 'rgba(255,255,255,0.52)');
+    }
+    ctx.fillStyle = fillGrad;
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    mrRoundRect(ctx, cardX + 1.5, cardY + 1.5, cardW - 3, cardH - 3, 50.5);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.92)';
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    mrRoundRect(ctx, cardX + 4, cardY + 4, cardW - 8, cardH - 8, 48);
+    var hl = ctx.createLinearGradient(0, cardY, 0, cardY + 230);
+    hl.addColorStop(0, dark ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.96)');
+    hl.addColorStop(0.35, 'rgba(255,255,255,0.14)');
+    hl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = hl;
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    mrRoundRect(ctx, cardX + 13, cardY + 13, cardW - 26, cardH - 26, 41);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.06)' : 'rgba(22,26,34,0.05)';
+    ctx.stroke();
+    ctx.restore();
+
+    // ④ 내용
+    var cInk = dark ? '#eef1f6' : '#161a22';
+    var cSoft = dark ? '#b7c0d2' : '#3f4858';
+    var cMuted = dark ? 'rgba(200,210,228,0.80)' : 'rgba(63,72,88,0.72)';
+    var cAccent = dark ? '#7de8d2' : '#0b8f7a';
+    var padX = 64;
+    var innerX = cardX + padX;
+    var innerW = cardW - padX * 2;
+    var avR = 42;
+    mrDrawAvatar(ctx, opts.faceImg, innerX + avR + 2, cardY + 80, avR, dark);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = cSoft;
+    ctx.font = '700 27px ' + stack;
+    ctx.fillText('세 줄 일기 · 월간 회고', innerX + 118, cardY + 70);
+    ctx.fillStyle = cInk;
+    ctx.font = '700 46px ' + stack;
+    ctx.fillText(stats.year + '년 ' + (stats.month + 1) + '월', innerX + 116, cardY + 128);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(22,26,34,0.10)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(innerX, cardY + 158);
+    ctx.lineTo(innerX + innerW, cardY + 158);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = cInk;
+    ctx.font = '700 82px ' + stack;
+    ctx.fillText((stats.month + 1) + '월 회고', innerX - 2, cardY + 262);
+    ctx.restore();
+
+    var cursorY = cardY + 312;
+    if (stats.mission) {
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = cAccent;
+      ctx.font = '700 31px ' + stack;
+      var mRows = mrWrapText(ctx, '🧭 ' + stats.mission, innerW - 8, 2);
+      mRows.forEach(function (row, i) { ctx.fillText(row, innerX, cursorY + i * 44); });
+      ctx.restore();
+      cursorY += mRows.length * 44 + 22;
+    }
+
+    // 4개 통계 타일 (2×2)
+    var gap = 18;
+    var tileW = (innerW - gap) / 2;
+    var tileH = 116;
+    var tiles = [
+      { label: '작성한 날', value: stats.writtenDays + ' / ' + stats.daysIn + '일', fs: 42 },
+      { label: '최고 연속 기록', value: stats.bestStreak + '일', fs: 42 },
+      { label: '프랭클린 실행', value: '✓ ' + stats.done + '  ● ' + stats.doing + '  → ' + stats.carry, fs: 38 },
+      { label: 'A 등급 우선순위', value: stats.aRank + '개', fs: 42 }
+    ];
+    tiles.forEach(function (t, ti) {
+      var tx = innerX + (ti % 2) * (tileW + gap);
+      var ty = cursorY + Math.floor(ti / 2) * (tileH + gap);
+      mrRoundRect(ctx, tx, ty, tileW, tileH, 26);
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.075)' : 'rgba(255,255,255,0.40)';
+      ctx.fill();
+      ctx.save();
+      mrRoundRect(ctx, tx, ty, tileW, tileH, 26);
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.78)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = cMuted;
+      ctx.font = '700 23px ' + stack;
+      ctx.fillText(t.label, tx + 28, ty + 42);
+      ctx.fillStyle = cInk;
+      ctx.font = '700 ' + t.fs + 'px ' + stack;
+      ctx.fillText(t.value, tx + 28, ty + 94);
+      ctx.restore();
+    });
+    cursorY += tileH * 2 + gap + 26;
+
+    // 연속 기록 배지 5종
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = cMuted;
+    ctx.font = '700 23px ' + stack;
+    ctx.fillText('연속 기록 배지', innerX + 4, cursorY + 16);
+    ctx.restore();
+    cursorY += 34;
+    var bgap = 12;
+    var bw = (innerW - bgap * 4) / 5;
+    var bh = 62;
+    MILESTONES.forEach(function (ms, i) {
+      var on = stats.bestStreak >= ms.days;
+      var bx = innerX + i * (bw + bgap);
+      mrRoundRect(ctx, bx, cursorY, bw, bh, 31);
+      if (on) {
+        ctx.save();
+        ctx.shadowColor = dark ? 'rgba(62,201,174,0.45)' : 'rgba(11,143,122,0.32)';
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = dark ? 'rgba(62,201,174,0.22)' : 'rgba(16,168,144,0.20)';
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        mrRoundRect(ctx, bx, cursorY, bw, bh, 31);
+        ctx.strokeStyle = dark ? 'rgba(62,201,174,0.62)' : 'rgba(11,143,122,0.46)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = cInk;
+      } else {
+        ctx.fillStyle = dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.20)';
+        ctx.fill();
+        ctx.save();
+        mrRoundRect(ctx, bx, cursorY, bw, bh, 31);
+        ctx.strokeStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(22,26,34,0.10)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = dark ? 'rgba(200,210,228,0.42)' : 'rgba(63,72,88,0.44)';
+      }
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 27px ' + stack;
+      ctx.fillText(ms.emoji + ' ' + ms.days + '일', bx + bw / 2, cursorY + bh / 2 + 1);
+      ctx.restore();
+    });
+    cursorY += bh + 26;
+
+    // 대표 3줄 기록 블록
+    var blockH = (cardY + cardH - 84) - cursorY;
+    mrRoundRect(ctx, innerX, cursorY, innerW, blockH, 30);
+    ctx.fillStyle = dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.34)';
+    ctx.fill();
+    ctx.save();
+    mrRoundRect(ctx, innerX, cursorY, innerW, blockH, 30);
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.72)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+    var hx = innerX + 32;
+    var hw = innerW - 64;
+    if (stats.highlight) {
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = cAccent;
+      ctx.font = '700 24px ' + stack;
+      ctx.fillText('대표 기록 · ' + stats.highlight.label + ' · ' + stats.highlight.rank + '등급', hx, cursorY + 48);
+      ctx.restore();
+      var hlLines = stats.highlight.lines.slice(0, 3);
+      var bodyFs = 33, lh = 48;
+      ctx.font = '700 ' + bodyFs + 'px ' + stack;
+      var wrapped = hlLines.map(function (ln) { return mrWrapText(ctx, ln, hw, 0); });
+      var need = wrapped.map(function (r) { return Math.max(1, r.length); });
+      var firstBaseline = cursorY + 102;
+      var maxRowsTotal = Math.max(hlLines.length, Math.floor((cursorY + blockH - 26 - firstBaseline) / lh) + 1);
+      var totalRows = need.reduce(function (a, b) { return a + b; }, 0);
+      while (totalRows > maxRowsTotal) {
+        var changed = false;
+        for (var li = need.length - 1; li >= 0; li--) {
+          if (need[li] > 1) { need[li]--; totalRows--; changed = true; break; }
+        }
+        if (!changed) break;
+      }
+      var hy = firstBaseline;
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = cInk;
+      ctx.font = '700 ' + bodyFs + 'px ' + stack;
+      hlLines.forEach(function (ln, idx) {
+        var rows = mrWrapText(ctx, ln, hw, need[idx]);
+        rows.forEach(function (row) { ctx.fillText(row, hx, hy); hy += lh; });
+        hy += 4;
+      });
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = cMuted;
+      ctx.font = '700 32px ' + stack;
+      ctx.fillText('이 달에는 적은 일기가 없어요', innerX + innerW / 2, cursorY + blockH / 2 - 8);
+      ctx.font = '700 25px ' + stack;
+      ctx.fillText('세 줄을 적으면 이곳에 대표 기록이 담겨요', innerX + innerW / 2, cursorY + blockH / 2 + 38);
+      ctx.restore();
+    }
+
+    // 워터마크
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = dark ? 'rgba(215,224,240,0.66)' : 'rgba(45,55,70,0.74)';
+    ctx.font = "700 24px 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    ctx.fillText('세 줄 · githubjoshuapark.github.io/ThreeLinesDiary', W / 2, 1314);
+    ctx.restore();
+    return canvas;
+  }
+
+  function canvasToPngBlob(canvas) {
+    return new Promise(function (resolve, reject) {
+      function viaDataUrl() {
+        try {
+          var parts = canvas.toDataURL('image/png').split(',');
+          var bin = atob(parts[1] || '');
+          var arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          resolve(new Blob([arr], { type: 'image/png' }));
+        } catch (e) { reject(e); }
+      }
+      if (typeof canvas.toBlob === 'function') {
+        try {
+          canvas.toBlob(function (blob) { if (blob) resolve(blob); else viaDataUrl(); }, 'image/png');
+          return;
+        } catch (e) {}
+      }
+      viaDataUrl();
+    });
+  }
+
+  function renderMonthlyCard(stats) {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var stack = mrFontStack();
+    var faceSrc = read('tld_face_v1') || DEFAULT_FACE;
+    var sample = [
+      '세 줄 일기 월간 회고', (stats.month + 1) + '월 회고', stats.mission || '',
+      stats.highlight ? stats.highlight.lines.join(' ') : '',
+      '작성한 날 최고 연속 기록 프랭클린 실행 등급 우선순위 연속 기록 배지 대표 기록 이 달에는 적은 일기가 없어요'
+    ].join(' ');
+    return Promise.all([
+      mrReadLatestBg().then(function (src) { return src ? mrLoadImage(src) : null; }),
+      mrLoadImage(faceSrc),
+      mrEnsureFontLoaded(stack, sample)
+    ]).then(function (res) {
+      var canvas = drawMonthlyCard({
+        dark: dark,
+        fontStack: stack,
+        bgImg: res[0],
+        faceImg: res[1],
+        stats: stats
+      });
+      return canvasToPngBlob(canvas);
+    });
+  }
+
+  function setMonthlyStatus(msg) {
+    if (monthlyReviewStatus) monthlyReviewStatus.textContent = msg || '';
+  }
+  function closeMonthlyReview() {
+    if (monthlyReviewBackdrop) monthlyReviewBackdrop.classList.remove('open');
+  }
+  function openMonthlyReview() {
+    if (!monthlyReviewBackdrop) return;
+    setMonthlyStatus('');
+    monthlyCard = null;
+    if (monthlyReviewShareBtn) monthlyReviewShareBtn.disabled = true;
+    if (monthlyReviewSaveBtn) monthlyReviewSaveBtn.disabled = true;
+    if (monthlyReviewImg) { monthlyReviewImg.hidden = true; monthlyReviewImg.removeAttribute('src'); }
+    if (monthlyReviewLoading) { monthlyReviewLoading.hidden = false; monthlyReviewLoading.textContent = '카드를 만드는 중…'; }
+    if (monthlyReviewTitle) monthlyReviewTitle.textContent = '✨ ' + calY + '.' + pad2(calM + 1) + ' 회고 카드';
+    monthlyReviewBackdrop.classList.add('open');
+    var stats = collectMonthStats(calY, calM);
+    var seq = ++monthlyRenderSeq;
+    renderMonthlyCard(stats).then(function (blob) {
+      if (seq !== monthlyRenderSeq) return;
+      if (!blob) throw new Error('empty-blob');
+      if (monthlyCard && monthlyCard.url) { try { URL.revokeObjectURL(monthlyCard.url); } catch (e) {} }
+      var url = URL.createObjectURL(blob);
+      monthlyCard = {
+        blob: blob,
+        url: url,
+        filename: '세줄일기_월간회고_' + calY + '-' + pad2(calM + 1) + '.png'
+      };
+      if (monthlyReviewImg) { monthlyReviewImg.src = url; monthlyReviewImg.hidden = false; }
+      if (monthlyReviewLoading) monthlyReviewLoading.hidden = true;
+      if (monthlyReviewShareBtn) monthlyReviewShareBtn.disabled = false;
+      if (monthlyReviewSaveBtn) monthlyReviewSaveBtn.disabled = false;
+    }).catch(function (err) {
+      if (seq !== monthlyRenderSeq) return;
+      try { console.warn('[MonthlyReview] render failed', err); } catch (e) {}
+      if (monthlyReviewLoading) {
+        monthlyReviewLoading.hidden = false;
+        monthlyReviewLoading.textContent = '회고 카드를 만들지 못했어요. 다시 시도해 주세요.';
+      }
+    });
+  }
+  function saveMonthlyCard() {
+    if (!monthlyCard || !monthlyCard.blob) return false;
+    var a = document.createElement('a');
+    a.href = monthlyCard.url;
+    a.download = monthlyCard.filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setMonthlyStatus('PNG로 저장했어요 ✓');
+    return true;
+  }
+  function shareMonthlyCard() {
+    if (!monthlyCard || !monthlyCard.blob) return;
+    var file = null;
+    try { file = new File([monthlyCard.blob], monthlyCard.filename, { type: 'image/png' }); } catch (e) {}
+    var text = '세 줄 일기 ' + calY + '.' + pad2(calM + 1) + ' 월간 회고 카드';
+    if (navigator.share && file && navigator.canShare) {
+      var canFiles = false;
+      try { canFiles = navigator.canShare({ files: [file] }); } catch (e) {}
+      if (canFiles) {
+        navigator.share({ files: [file], title: '세 줄 일기 · 월간 회고', text: text }).then(function () {
+          setMonthlyStatus('공유했어요 ✓');
+        }).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          if (saveMonthlyCard()) setMonthlyStatus('공유를 지원하지 않아 PNG로 저장했어요 ✓');
+        });
+        return;
+      }
+    }
+    if (saveMonthlyCard()) {
+      setMonthlyStatus(navigator.share ? '이 브라우저에서는 이미지 공유가 안 되어 PNG로 저장했어요 ✓' : '공유를 지원하지 않아 PNG로 저장했어요 ✓');
+    }
+  }
+  if (monthlyReviewBtn) monthlyReviewBtn.addEventListener('click', openMonthlyReview);
+  if (monthlyReviewCloseBtn) monthlyReviewCloseBtn.addEventListener('click', closeMonthlyReview);
+  if (monthlyReviewBackdrop) {
+    monthlyReviewBackdrop.addEventListener('click', function (e) {
+      if (e.target === monthlyReviewBackdrop) closeMonthlyReview();
+    });
+  }
+  if (monthlyReviewSaveBtn) monthlyReviewSaveBtn.addEventListener('click', saveMonthlyCard);
+  if (monthlyReviewShareBtn) monthlyReviewShareBtn.addEventListener('click', shareMonthlyCard);
+
   /* Step 3 — 내 가치관(사명) 한 문장 */
   function getMission() {
     return (read(MISSION_KEY) || '').trim();
@@ -2624,6 +3532,7 @@ html[data-theme="dark"] .pwa-splash-title {
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (monthlyReviewBackdrop && monthlyReviewBackdrop.classList.contains('open')) { closeMonthlyReview(); return; }
     if (missionBackdrop && missionBackdrop.classList.contains('open')) { closeMission(); return; }
     if (calPickBackdrop && calPickBackdrop.classList.contains('open')) { closeCalPicker(); return; }
     if (calendarOpen) closeCalendar();
