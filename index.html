@@ -558,7 +558,7 @@ main {
 (function () {
   'use strict';
 
-  var WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+  var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
   var lines = Array.prototype.slice.call(document.querySelectorAll('.line'));
   var dateLabel = document.getElementById('dateLabel');
   var pastToggle = document.getElementById('pastToggle');
@@ -572,7 +572,7 @@ main {
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
   function labelOfDate(d) {
-    return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WEEKDAYS[d.getDay()];
+    return String(d.getFullYear()).slice(-2) + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + WEEKDAYS[d.getDay()] + ')';
   }
   function storageKey(dateKey, n) { return 'j|' + dateKey + '|' + n; }
 
