@@ -11,6 +11,7 @@
 - **이름**: 세 줄 일기 (`Three Lines Diary`)
 - **목적**: 매일 세 줄(마음에 남은 것 · 감사한 것 · 내일의 우선순위)을 유리판 UI 위에 가볍게 적고 돌아보는 극단적 단순 일기 웹앱
 - **기술 스택**: 단일 파일 Vanilla HTML/CSS/JS (`index.html`) + 오프라인 PWA (`sw.js`, `manifest.webmanifest`), 외부 네트워크 요청 없음(시스템/앱 폰트 이름만 지정)
+- **공통 컴포넌트**: `assets/font-select.js` (`FontSelect` — 손글씨 6종 + 기본 정자체, `localStorage` `tld_font` 저장, `--app-font`·`--font-scale` 실시간 적용)
 - **홈 아이콘·OG**: `Pickle Dash`·`Joshua Run`·`Daily Express` 형제 프로젝트와 결을 맞춘 3D 파스텔 캐릭터 일러스트(`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-image.png`) 적용
 - **배포 URL**: https://githubjoshuapark.github.io/ThreeLinesDiary/
 

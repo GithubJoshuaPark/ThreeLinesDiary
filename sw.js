@@ -1,8 +1,9 @@
-const CACHE_NAME = 'tld-v1';
+const CACHE_NAME = 'tld-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './assets/font-select.js',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png',
