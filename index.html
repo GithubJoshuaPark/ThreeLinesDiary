@@ -749,12 +749,7 @@ main {
   (function initTheme() {
     var saved = null;
     try { saved = localStorage.getItem('tld_theme'); } catch (_e) {}
-    if (saved === 'dark' || saved === 'light') {
-      applyTheme(saved);
-    } else {
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      applyTheme(prefersDark ? 'dark' : 'light');
-    }
+    applyTheme(saved === 'dark' ? 'dark' : 'light');
   })();
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {
