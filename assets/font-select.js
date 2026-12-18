@@ -151,7 +151,9 @@
       '<div class="fs-sheet">' +
         '<div class="fs-head">' +
           '<h2 class="fs-title">글씨체 고르기</h2>' +
-          '<button type="button" class="fs-close prj-btn" aria-label="닫기">닫기</button>' +
+          '<div class="fs-head-actions" style="display:flex;align-items:center;gap:8px;">' +
+            '<button type="button" class="fs-close prj-btn" aria-label="닫기">닫기</button>' +
+          '</div>' +
         '</div>' +
         '<div class="fs-list"></div>' +
       '</div>';
