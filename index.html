@@ -1378,6 +1378,57 @@ html[data-theme="dark"] .pwa-splash-title {
   0%, 100% { transform: scale(1); opacity: 0.95; }
   50% { transform: scale(1.04); opacity: 1; }
 }
+
+/* PickleFontSize 공통 HUD 토글 — 글씨체 고르기 시트 헤더(닫기 왼쪽) */
+.fs-head-actions .pkl-fs-btn {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--ink);
+  font-family: var(--app-font, inherit);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 12px rgba(22, 26, 34, .06);
+}
+.fs-head-actions .pkl-fs-btn:hover { border-color: var(--accent); }
+.fs-head-actions .pkl-fs-dot { background: var(--btn-border); }
+html[data-theme="dark"] .fs-head-actions .pkl-fs-dot { background: rgba(255, 255, 255, .22); }
+.fs-head-actions .pkl-fs-dot.active { background: var(--accent); }
+body .pkl-fs-badge { z-index: 10010; background: rgba(22, 26, 34, .92); color: #ffffff; }
+html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94); color: #161a22; }
+
+/* 더보기(···) 메뉴 시트 */
+#dateLabel { white-space: nowrap; }
+#moreBackdrop { z-index: 10003; }
+.more-menu-btn { font-size: 22px; font-weight: 800; line-height: 1; }
+.more-menu-btn span { display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px; }
+.more-sheet .fs-list { gap: 8px; }
+.more-item .fs-sample { font-size: 17px; }
+.more-item .fs-desc { font-size: 12px; }
+.more-chevron { color: var(--hint) !important; font-weight: 400 !important; font-size: 20px !important; }
+.more-state { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.more-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 54px; padding: 10px 14px;
+  border-radius: 16px; border: 1px solid var(--line); background: var(--past-bg);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+.more-row-label { font-size: 16px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.more-fs-seg { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.more-fs-opt {
+  appearance: none; -webkit-appearance: none; min-width: 44px; min-height: 36px;
+  padding: 0 8px; border-radius: 12px; border: 1px solid var(--btn-border);
+  background: transparent; color: var(--soft);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 12.5px; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+#moreBackdrop .more-fs-opt.is-active {
+  background: var(--press); border-color: var(--accent); color: var(--accent);
+  box-shadow: inset 0 1px 2px rgba(11, 143, 122, .12);
+}
+html[data-theme="dark"] #moreBackdrop .more-fs-opt.is-active {
+  background: var(--press); border-color: var(--accent); color: var(--accent);
+}
 </style>
 </head>
 <body>
@@ -1421,9 +1472,7 @@ html[data-theme="dark"] .pwa-splash-title {
       </div>
     </div>
     <div class="head-actions">
-      <button class="btn-theme prj-btn" id="shareAppBtn" type="button" aria-label="앱 링크 공유하기" title="공유하기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button>
-      <button class="btn-theme btn-font prj-btn" id="fontSelectBtn" type="button" aria-label="글씨체 고르기">가</button>
-      <button class="btn-theme prj-btn" id="themeToggleBtn" type="button" aria-label="화이트/다크 테마 전환" aria-pressed="false">☀️</button>
+      <button class="btn-theme more-menu-btn prj-btn" id="moreMenuBtn" type="button" aria-label="더보기" title="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
     </div>
   </header>
 
@@ -1608,6 +1657,47 @@ html[data-theme="dark"] .pwa-splash-title {
     <div class="mission-actions">
       <button type="button" class="fs-item prj-btn" id="missionSaveBtn">저장</button>
       <button type="button" class="fs-item prj-btn" id="missionDeleteBtn" hidden>삭제</button>
+    </div>
+  </div>
+</div>
+<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기">
+  <div class="fs-sheet more-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title">더보기</h2>
+      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <div class="fs-list more-list">
+      <button type="button" class="fs-item prj-btn more-item" id="shareAppBtn" data-more-close>
+        <span class="fs-item-main">
+          <span class="fs-sample">📤 공유하기</span>
+          <span class="fs-desc">카드 이미지와 링크를 친구에게 보내요</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="fs-item prj-btn more-item" id="fontSelectBtn" data-more-close>
+        <span class="fs-item-main">
+          <span class="fs-sample">가 글씨체 고르기</span>
+          <span class="fs-desc">손글씨 6종 · 기본 정자체</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
+      <div class="more-row" id="moreFontSizeRow">
+        <span class="more-row-label">🔠 글자 크기</span>
+        <div class="more-fs-seg" role="group" aria-label="글자 크기 단계">
+          <button type="button" class="more-fs-opt prj-btn" data-fs-step="0" aria-pressed="true">기본</button>
+          <button type="button" class="more-fs-opt prj-btn" data-fs-step="1" aria-pressed="false">+2</button>
+          <button type="button" class="more-fs-opt prj-btn" data-fs-step="2" aria-pressed="false">+4</button>
+          <button type="button" class="more-fs-opt prj-btn" data-fs-step="3" aria-pressed="false">+6</button>
+        </div>
+      </div>
+      <button type="button" class="fs-item prj-btn more-item" id="themeToggleBtn" aria-label="화이트/다크 테마 전환" aria-pressed="false">
+        <span class="fs-item-main">
+          <span class="fs-sample">☀️ / 🌙 테마 전환</span>
+          <span class="fs-desc">화이트 ↔ 다크 모드</span>
+        </span>
+        <span class="more-state" id="themeStateLabel">☀️ 라이트</span>
+      </button>
+      <!-- 향후 기능 추가 페이지는 이 .more-list 안에 같은 .more-item(.fs-item) 형태로 이어 붙입니다 -->
     </div>
   </div>
 </div>
@@ -2018,12 +2108,15 @@ html[data-theme="dark"] .pwa-splash-title {
   updateIcsItem();
 
   var themeBtn = document.getElementById('themeToggleBtn');
+  var themeStateLabel = document.getElementById('themeStateLabel');
   function applyTheme(next) {
     var mode = next === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', mode);
     if (themeBtn) {
-      themeBtn.textContent = mode === 'dark' ? '🌙' : '☀️';
       themeBtn.setAttribute('aria-pressed', mode === 'dark' ? 'true' : 'false');
+    }
+    if (themeStateLabel) {
+      themeStateLabel.textContent = mode === 'dark' ? '🌙 다크' : '☀️ 라이트';
     }
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     metas.forEach(function (m) { m.setAttribute('content', mode === 'dark' ? '#0f1218' : '#f5fbf8'); });
@@ -3538,6 +3631,10 @@ html[data-theme="dark"] .pwa-splash-title {
     if (calendarOpen) closeCalendar();
   });
 
+  window.__tldAutoGrowLines = function () {
+    lines.forEach(function (el) { autoGrow(el); });
+  };
+
 })();
 </script>
 <script src="assets/font-select.js"></script>
@@ -3550,9 +3647,32 @@ html[data-theme="dark"] .pwa-splash-title {
       cssVar: '--app-font',
       scaleVar: '--font-scale',
       onChange: function () {
+        if (window.pklFontSizeCtrl && window.pklFontSizeCtrl.rebase) {
+          window.pklFontSizeCtrl.rebase();
+        }
         document.querySelectorAll('.line').forEach(function (el) {
           el.dispatchEvent(new Event('input'));
         });
+      }
+    });
+  }
+</script>
+<script src="assets/font-size-toggle.js"></script>
+<script>
+  if (window.PickleFontSize) {
+    window.pklFontSizeCtrl = window.PickleFontSize.mount('.fs-head-actions', {
+      insertBefore: '.fs-close',
+      storageKey: 'tld_font_size_step',
+      compact: true,
+      exclude: [
+        '.head-actions', '#dateLabel', '#rankBtn', '#priorityStatusBtn', '#backTodayChip',
+        '.bottom-links', '.privacy-footer', '.cal-open-btn', '#tldToast', '.pwa-splash',
+        '.fs-head', '.cal-grid', '.cal-legend', '.streak-badges', '#moreBackdrop'
+      ],
+      getLang: function () { return 'ko'; },
+      onChange: function () {
+        if (window.__tldAutoGrowLines) window.__tldAutoGrowLines();
+        if (window.__tldSyncMoreFontSize) window.__tldSyncMoreFontSize();
       }
     });
   }
@@ -3568,6 +3688,53 @@ html[data-theme="dark"] .pwa-splash-title {
       soundEnabled: function () { return true; }
     });
   }
+</script>
+<script>
+  (function () {
+    var back = document.getElementById('moreBackdrop');
+    var openBtn = document.getElementById('moreMenuBtn');
+    var closeBtn = document.getElementById('moreCloseBtn');
+    if (!back || !openBtn) return;
+
+    function syncFontSizeOptions() {
+      var step = 0;
+      if (window.pklFontSizeCtrl && window.pklFontSizeCtrl.getStep) step = window.pklFontSizeCtrl.getStep();
+      Array.prototype.forEach.call(back.querySelectorAll('.more-fs-opt'), function (b) {
+        var on = Number(b.getAttribute('data-fs-step')) === step;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    window.__tldSyncMoreFontSize = syncFontSizeOptions;
+
+    function openMore() {
+      syncFontSizeOptions();
+      back.classList.add('open');
+      openBtn.setAttribute('aria-expanded', 'true');
+    }
+    function closeMore() {
+      back.classList.remove('open');
+      openBtn.setAttribute('aria-expanded', 'false');
+    }
+    openBtn.addEventListener('click', function () {
+      if (back.classList.contains('open')) closeMore(); else openMore();
+    });
+    if (closeBtn) closeBtn.addEventListener('click', closeMore);
+    back.addEventListener('click', function (e) { if (e.target === back) closeMore(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && back.classList.contains('open')) closeMore();
+    });
+    Array.prototype.forEach.call(back.querySelectorAll('[data-more-close]'), function (el) {
+      el.addEventListener('click', function () { closeMore(); });
+    });
+    Array.prototype.forEach.call(back.querySelectorAll('.more-fs-opt'), function (b) {
+      b.addEventListener('click', function () {
+        var s = Number(b.getAttribute('data-fs-step'));
+        if (window.pklFontSizeCtrl && window.pklFontSizeCtrl.setStep) window.pklFontSizeCtrl.setStep(s);
+        syncFontSizeOptions();
+      });
+    });
+  })();
 </script>
 <script>
   (function dismissPwaSplash() {
