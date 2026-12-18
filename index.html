@@ -389,6 +389,7 @@ main {
       <h1 class="title">세 줄</h1>
     </div>
     <div class="head-actions">
+      <button class="btn-theme" id="shareAppBtn" type="button" aria-label="앱 링크 공유하기" title="공유하기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button>
       <button class="btn-theme btn-font" id="fontSelectBtn" type="button" aria-label="글씨체 고르기">가</button>
       <button class="btn-theme" id="themeToggleBtn" type="button" aria-label="화이트/다크 테마 전환" aria-pressed="false">☀️</button>
     </div>
@@ -400,7 +401,6 @@ main {
       <textarea class="line" data-line="2" rows="1" placeholder="감사한 것 하나" aria-label="감사한 것 하나" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
       <textarea class="line" data-line="3" rows="1" placeholder="내일의 우선순위 하나" aria-label="내일의 우선순위 하나" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
     </section>
-    <a class="tap show" href="prompt:오늘 세 줄 일기 보여 줘">몽글이에게 보여 주기</a>
   </div>
 
   <div class="past">
@@ -616,6 +616,29 @@ main {
       var next = cur === 'dark' ? 'light' : 'dark';
       applyTheme(next);
       try { localStorage.setItem('tld_theme', next); } catch (_e) {}
+    });
+  }
+
+  var shareBtn = document.getElementById('shareAppBtn');
+  if (shareBtn) {
+    shareBtn.addEventListener('click', function () {
+      var shareUrl = 'https://githubjoshuapark.github.io/ThreeLinesDiary/';
+      var shareData = {
+        title: '세 줄 일기 · Three Lines Diary',
+        text: '유리판 위에 매일 세 줄을 남기는 극단적 단순 일기',
+        url: shareUrl
+      };
+      if (navigator.share) {
+        navigator.share(shareData).catch(function () {});
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).then(function () {
+          var prev = shareBtn.innerHTML;
+          shareBtn.textContent = '✓';
+          setTimeout(function () { shareBtn.innerHTML = prev; }, 1400);
+        }).catch(function () {});
+      }
     });
   }
 })();
