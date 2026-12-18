@@ -22,6 +22,19 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<!-- iOS Native Launch Screens (Light & Dark) -->
+<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1125x2436.png" media="(prefers-color-scheme: light) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1125x2436.png" media="(prefers-color-scheme: dark) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1170x2532.png" media="(prefers-color-scheme: light) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1170x2532.png" media="(prefers-color-scheme: dark) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1179x2556.png" media="(prefers-color-scheme: light) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1179x2556.png" media="(prefers-color-scheme: dark) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1206x2622.png" media="(prefers-color-scheme: light) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1206x2622.png" media="(prefers-color-scheme: dark) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1290x2796.png" media="(prefers-color-scheme: light) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1290x2796.png" media="(prefers-color-scheme: dark) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1320x2868.png" media="(prefers-color-scheme: light) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1320x2868.png" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)">
@@ -450,9 +463,130 @@ main {
   line-height: 1.6;
   color: var(--soft);
 }
+
+/* PWA Dancing Icon Splash Overlay — 화이트 기본, html[data-theme="dark"]에서만 다크 */
+.pwa-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #f5fbf8;
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-theme="dark"] .pwa-splash {
+  background: #0f1218;
+}
+.pwa-splash.is-hidden {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+.pwa-splash-stage {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: -2vh;
+}
+.pwa-splash-ring {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 24%;
+  border: 2px solid rgba(11, 143, 122, 0.28);
+  animation: pwaSplashRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+.pwa-splash-ring.r2 {
+  border-color: rgba(94, 214, 178, 0.30);
+  animation-delay: 0.7s;
+}
+@keyframes pwaSplashRing {
+  0% { transform: scale(0.95); opacity: 0.65; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.pwa-splash-icon {
+  position: relative;
+  z-index: 2;
+  width: 96px;
+  height: 96px;
+  border-radius: 24%;
+  box-shadow: 0 14px 32px rgba(11, 143, 122, 0.22);
+  animation: pwaSplashBounce 1.05s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+@keyframes pwaSplashBounce {
+  0%, 100% { transform: translate3d(0, 0, 0) scaleX(1.04) scaleY(0.96) rotate(0deg); }
+  22% { transform: translate3d(0, -14px, 0) scaleX(0.96) scaleY(1.06) rotate(-7deg); }
+  48% { transform: translate3d(0, 0, 0) scaleX(1.06) scaleY(0.94) rotate(0deg); }
+  72% { transform: translate3d(0, -11px, 0) scaleX(0.97) scaleY(1.05) rotate(7deg); }
+}
+.pwa-splash-title {
+  margin-top: 16px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #161a22;
+}
+html[data-theme="dark"] .pwa-splash-title {
+  color: #f1f5f9;
+}
+.pwa-splash-dots {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pwa-splash-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0b8f7a;
+  animation: pwaSplashDot 0.9s ease-in-out infinite;
+}
+.pwa-splash-dots span:nth-child(2) { animation-delay: 0.15s; }
+.pwa-splash-dots span:nth-child(3) { animation-delay: 0.30s; }
+@keyframes pwaSplashDot {
+  0%, 80%, 100% { transform: scale(0.7); opacity: 0.35; }
+  40% { transform: scale(1.15); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pwa-splash-icon {
+    animation: pwaSplashPulse 1.6s ease-in-out infinite;
+  }
+  .pwa-splash-ring { display: none; }
+}
+@keyframes pwaSplashPulse {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.04); opacity: 1; }
+}
 </style>
 </head>
 <body>
+<div id="pwaSplash" class="pwa-splash" aria-hidden="true">
+  <div class="pwa-splash-stage">
+    <div class="pwa-splash-ring"></div>
+    <div class="pwa-splash-ring r2"></div>
+    <img class="pwa-splash-icon" src="icon-192.png" alt="세 줄 일기" width="96" height="96" />
+  </div>
+  <div class="pwa-splash-title">세 줄 일기</div>
+  <div class="pwa-splash-dots"><span></span><span></span><span></span></div>
+</div>
+<script>
+  window.__pwaSplashAt = Date.now();
+  setTimeout(function() {
+    var el = document.getElementById('pwaSplash');
+    if (el && !el.classList.contains('is-hidden')) {
+      el.classList.add('is-hidden');
+      setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 380);
+    }
+  }, 2500);
+</script>
 <div class="bg" aria-hidden="true">
   <span class="orb orb-1"></span>
   <span class="orb orb-2"></span>
@@ -984,6 +1118,20 @@ main {
       soundEnabled: function () { return true; }
     });
   }
+</script>
+<script>
+  (function dismissPwaSplash() {
+    const splashEl = document.getElementById('pwaSplash');
+    if (!splashEl) return;
+    const elapsed = Date.now() - (window.__pwaSplashAt || Date.now());
+    const waitMs = Math.max(0, 680 - elapsed);
+    setTimeout(() => {
+      splashEl.classList.add('is-hidden');
+      setTimeout(() => {
+        if (splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
+      }, 380);
+    }, waitMs);
+  })();
 </script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }</script>
 </body>
