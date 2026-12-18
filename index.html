@@ -954,28 +954,6 @@ main {
     });
   }
 
-  var shareBtn = document.getElementById('shareAppBtn');
-  if (shareBtn) {
-    shareBtn.addEventListener('click', function () {
-      var shareUrl = 'https://githubjoshuapark.github.io/ThreeLinesDiary/';
-      var shareData = {
-        title: '세 줄 일기 · Three Lines Diary',
-        text: '내 마음의 떠 오르는 세 줄 읽기',
-        url: shareUrl
-      };
-      if (navigator.share) {
-        navigator.share(shareData).catch(function () {});
-        return;
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(shareUrl).then(function () {
-          var prev = shareBtn.innerHTML;
-          shareBtn.textContent = '✓';
-          setTimeout(function () { shareBtn.innerHTML = prev; }, 1400);
-        }).catch(function () {});
-      }
-    });
-  }
 })();
 </script>
 <script src="assets/font-select.js"></script>
@@ -995,6 +973,7 @@ main {
     });
   }
 </script>
+<script src="assets/share-card.js"></script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }</script>
 </body>
 </html>

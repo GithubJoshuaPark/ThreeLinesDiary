@@ -10,24 +10,39 @@
 
 - **이름**: 세 줄 일기 (`Three Lines Diary`)
 - **목적**: 매일 세 줄(마음에 남은 것 · 감사한 것 · 내일의 우선순위)을 유리판 UI 위에 가볍게 적고 돌아보는 극단적 단순 일기 웹앱
-- **기술 스택**: 단일 파일 Vanilla HTML/CSS/JS (`index.html`) + 오프라인 PWA (`sw.js`, `manifest.webmanifest`), 외부 네트워크 요청 없음(시스템/앱 폰트 이름만 지정)
-- **공통 컴포넌트**: `assets/font-select.js` (`FontSelect` — 손글씨 6종 + 기본 정자체, `localStorage` `tld_font` 저장, `--app-font`·`--font-scale` 실시간 적용)
+- **기술 스택**: 단일 파일 Vanilla HTML/CSS/JS (`index.html`) + 오프라인 PWA (`sw.js`, `manifest.webmanifest`), 외부 네트워크 요청 없음(시스템/앱 폰트 이름만 지정 — 글씨체 선택 컴포넌트가 켜졌을 때만 웹폰트를 불러옴)
+- **공통 컴포넌트**:
+  - `assets/font-select.js` (`FontSelect` — 손글씨 6종 + 기본 정자체, `localStorage` `tld_font` 저장, `--app-font`·`--font-scale` 실시간 적용)
+  - `assets/share-card.js` (`ShareCard` — 카드 이미지 공유 고도화: 배경 이미지 보관·재사용, 4계층 1080×1350 캔버스 유리 카드 렌더러, 공유 시트 UI. 순수 Vanilla JS · 외부 의존성 0)
 - **홈 아이콘·OG**: `Pickle Dash`·`Joshua Run`·`Daily Express` 형제 프로젝트와 결을 맞춘 3D 파스텔 캐릭터 일러스트(`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-image.png`) 적용
 - **배포 URL**: https://githubjoshuapark.github.io/ThreeLinesDiary/
 
-## 2. 데이터 스키마 (`localStorage`)
+## 2. 데이터 스키마
 
+### `localStorage`
 - 키 형식: `j|{YYYY-MM-DD}|{1|2|3}`
   - `1`: 오늘 마음에 남은 것
   - `2`: 감사한 것 하나
   - `3`: 내일의 우선순위 하나
 - **저장 규칙**: 입력 시 300ms 디바운스 저장, 페이지 로드 시 기존 저장값 덮어쓰기 금지, 날짜 변경 시 새 날짜 키로 빈 칸 시작.
+- `tld_theme`: `light` | `dark` (기본 테마 화이트 고정)
+- `tld_font`: 글씨체 ID (`gaegu` 기본)
+- `tld_face_v1`: 사용자가 올린 얼굴 사진 dataURL (원형 크롭 전 원본, 없으면 `icon-192.png`)
+- `tld_share_bg_id`: 공유 카드 배경 선택 ID (`default` = 기본 민트/라벤더 파스텔 그라데이션, 그 외 = IndexedDB 배경 레코드 `id`)
+
+### 공유 카드 배경 저장소
+- **IndexedDB**: DB `tld_share_bg_db` · object store `backgrounds` (keyPath `id`, index `createdAt`)
+  - 레코드: `{ id, dataUrl, createdAt }` — 사용자가 고른 사진을 최대 변 1200px 리사이징 · JPEG(0.86) 압축
+  - 최근 사용한 배경 최대 8장 보관, 초과 시 가장 오래된 것 자동 삭제. 개별 삭제(`×`) 가능
+- **폴백**: IndexedDB 미지원/차단 시 `localStorage` `tld_share_bg_ls`(JSON 배열, 용량 초과 시 오래된 것부터 정리) → 그래도 실패하면 메모리 보관 → 기본 배경으로 안전하게 동작
 
 ## 3. UI / 룩 규칙
 
-- **극단적 UI 단순화**: 390px 모바일 우선, 한 화면에 오늘 날짜 + 유리 카드 + 세 줄 입력 + 하단 `지난 일기`만 유지. 불필요한 메뉴·배지·아이콘 타일 추가 금지.
-- **유리판 룩**: 반투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울 모션(`prefers-reduced-motion` 대응), 라이트/다크(`prefers-color-scheme`) 자동 전환, 가로 넘침 0px, 최소 대비 4.5:1 이상.
+- **극단적 UI 단순화**: 390px 모바일 우선, 한 화면에 오늘 날짜 + 유리 카드 + 세 줄 입력 + 하단 `지난 일기`·`내보내기`만 유지. 불필요한 메뉴·배지·아이콘 타일 추가 금지.
+- **유리판 룩**: 반투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울 모션(`prefers-reduced-motion` 대응), 라이트/다크(`data-theme` 토글) 자동 전환, 가로 넘침 0px, 최소 대비 4.5:1 이상.
 - **더블 탭 확대 방지**: `viewport`(`maximum-scale=1.0, user-scalable=no`), `touch-action: manipulation`.
+- **공유 카드(1080×1350, 4:5)**: ① 배경 레이어(사용자 사진 cover 크롭 + `rgba(12,18,28,0.24)` 소프트 딤 스크림, 또는 기본 민트/라벤더 파스텔 그라데이션) → ② 반투명 유리(Frosted Glass) 오버레이(은은한 블러·글로우) → ③ 반투명 유리 카드(`rx=52`, `rgba(255,255,255,0.78)` 계열, 상단 하이라이트 테두리, 부드러운 그림자) → ④ 내용 레이어(얼굴 아바타 · 날짜 `26.12.18 (금)` · 타이틀 `세 줄` · 세 줄 일기 또는 빈 상태 안내 `"내 마음에 떠오르는 세 줄을 적어 보세요"` · 하단 워터마크 `세 줄 · githubjoshuapark.github.io/ThreeLinesDiary`). 본문 폰트는 현재 선택된 손글씨 스택을 `document.fonts.load`(최대 1.8초 타임아웃) 선로딩 후 적용한다.
+- **공유 시트(`#shareCardBackdrop`)**: 상단 `#shareAppBtn` 으로 열림. 실시간 카드 프리뷰(4:5), 배경 선택 바(`기본 유리` · `+ 내 사진` · 보관 썸네일 + 개별 삭제 `×`), 액션 버튼 `공유하기`(PNG 파일+텍스트+URL `navigator.share`, 미지원 시 이미지 클립보드 복사 → 텍스트·URL 복사 → PNG 저장 폴백) · `카드 저장 (PNG)`(`세줄일기_YYYY-MM-DD.png`) · `텍스트 · URL만 복사`. ESC/백드롭/`✕` 닫기, 라이트/다크 대응.
 
 ## 4. 클론 직후 실행 및 검증
 
@@ -39,4 +54,5 @@ python3 -m http.server 8000
 1. 390×844 라이트/다크 실화면 가로 넘침 0px (`scrollWidth === clientWidth === 390`)
 2. 콘솔 에러·`pageerror` 0건
 3. `localStorage` 키 `j|YYYY-MM-DD|1~3` 저장·새로고침 유지 및 `지난 일기` 열기/닫기
-4. `Pickle Projects Dashboard` (`pickle-prjs-dash-board/data/dashboard.json`) 동기화 및 명사형 토큰화(`validate_tokens.py` 0건)
+4. 공유 시트: 열기/닫기, 1080×1350 카드 프리뷰, 배경 사진 업로드 → `IndexedDB`(`tld_share_bg_db` > `backgrounds`) 보관·썸네일 표시·새로고침 후 재사용, PNG 저장·텍스트 복사
+5. `Pickle Projects Dashboard` (`pickle-prjs-dash-board/data/dashboard.json`) 동기화 및 명사형 토큰화(`validate_tokens.py` 0건)
