@@ -6,9 +6,11 @@
  *    현재 선택 ID: localStorage `tld_share_bg_id` ('default' = 기본 파스텔 그라데이션)
  *    IndexedDB 미지원/차단 시 localStorage 소형 폴백(`tld_share_bg_ls`) → 메모리 폴백
  *  - 4계층 1080×1350 캔버스 카드: ① 배경(사진 cover + 딤 스크림 / 기본 그라데이션)
- *    ② 프로스티드 글래스 오버레이(은은한 블러·글로우) ③ 반투명 유리 카드(rx=52)
- *    ④ 내용(얼굴 아바타 · 날짜 · 타이틀 · 세 줄 일기 · 워터마크)
+ *    ② 프로스티드 글래스 오버레이(은은한 블러·글로우) ③ 반투명 유리 카드(rx=52,
+ *    rgba(255,255,255,0.52~0.58) + 안쪽 은은한 블러 보정 · 뒤 배경이 어렴풋이 비침)
+ *    ④ 내용(얼굴 아바타 · 날짜 · 타이틀 · 세 줄 일기 · 워터마크) — 모든 글씨 Bold(700)로 렌더링
  *  - 공유 시트 UI: 미리보기 · 배경 선택 바 · 공유하기 / 카드 저장(PNG) / 텍스트·URL만 복사
+ *    모든 버튼은 PrjBtnStyle(`.prj-btn`) 공통 유리 버튼으로 향상된다.
  */
 (function () {
   'use strict';
@@ -479,24 +481,39 @@
     ctx.fillRect(0, 0, CARD_W, CARD_H);
   }
 
-  function drawGlassCard(ctx, x, y, w, h, r) {
-    // 부드러운 그림자
+  function drawGlassCard(ctx, x, y, w, h, r, sourceCanvas) {
+    // ③-0 유리 카드 안쪽: 뒤 배경을 은은하게 흐리게 비춰(블러 보정) Bold 글씨 가독성을 지킨다.
+    if (sourceCanvas) {
+      try {
+        var innerBlurScale = 6;
+        var mw = Math.max(1, Math.round(w / innerBlurScale));
+        var mh = Math.max(1, Math.round(h / innerBlurScale));
+        var mini = document.createElement('canvas');
+        mini.width = mw;
+        mini.height = mh;
+        var mctx = mini.getContext('2d');
+        mctx.imageSmoothingEnabled = true;
+        mctx.drawImage(sourceCanvas, x, y, w, h, 0, 0, mw, mh);
+        ctx.save();
+        roundedRectPath(ctx, x, y, w, h, r);
+        ctx.clip();
+        ctx.imageSmoothingEnabled = true;
+        try { ctx.imageSmoothingQuality = 'high'; } catch (e) {}
+        ctx.drawImage(mini, 0, 0, mw, mh, x, y, w, h);
+        ctx.restore();
+      } catch (e) {}
+    }
+
+    // 반투명 유리 채움 + 부드러운 그림자 (투명도 0.52~0.58 — 뒤 배경이 어렴풋이 비침)
     ctx.save();
     roundedRectPath(ctx, x, y, w, h, r);
-    ctx.shadowColor = 'rgba(14, 22, 36, 0.30)';
+    ctx.shadowColor = 'rgba(14, 22, 36, 0.50)';
     ctx.shadowBlur = 64;
     ctx.shadowOffsetY = 28;
-    ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    ctx.fill();
-    ctx.restore();
-
-    // 반투명 유리 채움 (밝은 유리판)
-    ctx.save();
-    roundedRectPath(ctx, x, y, w, h, r);
     var fillGrad = ctx.createLinearGradient(0, y, 0, y + h);
-    fillGrad.addColorStop(0, 'rgba(255,255,255,0.86)');
-    fillGrad.addColorStop(0.5, 'rgba(255,255,255,0.78)');
-    fillGrad.addColorStop(1, 'rgba(255,255,255,0.70)');
+    fillGrad.addColorStop(0, 'rgba(255,255,255,0.58)');
+    fillGrad.addColorStop(0.5, 'rgba(255,255,255,0.54)');
+    fillGrad.addColorStop(1, 'rgba(255,255,255,0.52)');
     ctx.fillStyle = fillGrad;
     ctx.fill();
     ctx.restore();
@@ -623,7 +640,7 @@
       var lh = Math.round(fs * 1.6);
       var gap = Math.round(fs * 1.05);
       ctx.save();
-      ctx.font = '400 ' + fs + 'px ' + stack;
+      ctx.font = '700 ' + fs + 'px ' + stack;
       var blocks = [];
       var total = 0;
       for (var i = 0; i < entries.length; i++) {
@@ -643,9 +660,9 @@
     var lh2 = Math.round(fs2 * 1.6);
     var gap2 = Math.round(fs2 * 1.05);
     ctx.save();
-    ctx.font = '400 ' + fs2 + 'px ' + stack;
+    ctx.font = '700 ' + fs2 + 'px ' + stack;
     var blocks2 = entries.map(function (e) {
-      if (!ctx.font) ctx.font = '400 ' + fs2 + 'px ' + stack;
+      if (!ctx.font) ctx.font = '700 ' + fs2 + 'px ' + stack;
       return { rows: wrapParagraph(ctx, e, maxW) };
     });
     ctx.restore();
@@ -677,7 +694,7 @@
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.font = '400 ' + layout.fontSize + 'px ' + stack;
+    ctx.font = '700 ' + layout.fontSize + 'px ' + stack;
     var cursor = y + 4;
     for (var i = 0; i < layout.blocks.length; i++) {
       var block = layout.blocks[i];
@@ -737,8 +754,8 @@
     ctx.restore();
 
     ctx.save();
-    ctx.font = '400 45px ' + stack;
-    ctx.fillStyle = 'rgba(45,55,72,0.66)';
+    ctx.font = '700 45px ' + stack;
+    ctx.fillStyle = 'rgba(38,47,62,0.82)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     var rows = ['내 마음에 떠오르는', '세 줄을 적어 보세요'];
@@ -777,9 +794,9 @@
     // ② 프로스티드 글래스 오버레이
     drawFrostedOverlay(ctx, canvas, !!opts.bgImg);
 
-    // ③ 반투명 유리 카드
+    // ③ 반투명 유리 카드 (뒤 배경이 어렴풋이 비치도록 투명도 ↑ · 안쪽 은은한 블러 보정)
     var cardX = 84, cardY = 110, cardW = 912, cardH = 1134;
-    drawGlassCard(ctx, cardX, cardY, cardW, cardH, 52);
+    drawGlassCard(ctx, cardX, cardY, cardW, cardH, 52, canvas);
 
     // ④ 내용 레이어
     var stack = opts.fontStack;
@@ -789,11 +806,11 @@
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#5c6575';
-    ctx.font = '400 33px ' + stack;
+    ctx.fillStyle = '#3f4858';
+    ctx.font = '700 33px ' + stack;
     ctx.fillText(opts.dateLabel, textX, cardY + 96);
     ctx.fillStyle = '#161a22';
-    ctx.font = '400 80px ' + stack;
+    ctx.font = '700 80px ' + stack;
     ctx.fillText('세 줄', textX - 2, cardY + 178);
     ctx.restore();
 
@@ -824,8 +841,8 @@
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(60,70,85,0.58)';
-    ctx.font = "500 25px 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    ctx.fillStyle = 'rgba(45,55,70,0.74)';
+    ctx.font = "700 25px 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
     ctx.fillText(WATERMARK, CARD_W / 2, cardY + cardH - 44);
     ctx.restore();
 
@@ -960,7 +977,7 @@
       ".sc-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 4px; }",
       ".sc-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .01em; color: #161a22; }",
       "html[data-theme='dark'] .sc-title { color: #eef1f6; }",
-      ".sc-close { appearance: none; width: 38px; height: 38px; border-radius: 999px; border: 0; background: transparent; color: #5c6575; font-size: 20px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }",
+      ".sc-close { appearance: none; width: 38px; height: 38px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: #5c6575; font-size: 20px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }",
       ".sc-close:active { background: rgba(22, 26, 34, .07); }",
       "html[data-theme='dark'] .sc-close { color: #9aa3b2; }",
       ".sc-preview-wrap { display: flex; align-items: center; justify-content: center; padding: 2px 0 10px; }",
@@ -973,7 +990,9 @@
       "html[data-theme='dark'] .sc-loading { color: #c8cfdb; background: rgba(12, 16, 24, .3); }",
       ".sc-bg-bar { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }",
       ".sc-bg-bar::-webkit-scrollbar { display: none; }",
-      ".sc-bg-item { position: relative; flex: 0 0 auto; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0; cursor: pointer; color: inherit; font: inherit; touch-action: manipulation; }",
+      ".sc-bg-item { position: relative; flex: 0 0 auto; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0 0 4px; border-radius: 18px; cursor: pointer; color: inherit; font: inherit; touch-action: manipulation; }",
+      ".sc-bg-pick { position: relative; display: block; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 16px; background: transparent; cursor: pointer; font: inherit; color: inherit; touch-action: manipulation; }",
+      ".sc-bg-pick .sc-bg-thumb { width: 100%; height: 100%; }",
       ".sc-bg-thumb { width: 64px; height: 64px; border-radius: 16px; overflow: hidden; border: 2px solid transparent; box-sizing: border-box; background: #fff; box-shadow: 0 4px 10px rgba(16, 24, 40, .10); position: relative; display: block; }",
       ".sc-bg-item.selected .sc-bg-thumb { border-color: #0b8f7a; box-shadow: 0 0 0 2px rgba(11, 143, 122, .22), 0 4px 10px rgba(16, 24, 40, .10); }",
       ".sc-bg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }",
@@ -986,6 +1005,8 @@
       ".sc-bg-item.selected .sc-bg-label { color: #0b8f7a; font-weight: 700; }",
       "html[data-theme='dark'] .sc-bg-item.selected .sc-bg-label { color: #3ec9ae; }",
       ".sc-bg-del { position: absolute; top: -5px; right: -5px; width: 21px; height: 21px; border-radius: 999px; border: 0; background: #161a22; color: #fff; font-size: 12px; line-height: 1; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, .28); touch-action: manipulation; }",
+      ".sc-bg-del.prj-btn { color: #161a22; font-weight: 700; }",
+      "html[data-theme='dark'] .sc-bg-del.prj-btn { color: #eef1f6; }",
       ".sc-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }",
       ".sc-btn { appearance: none; width: 100%; min-height: 50px; border-radius: 16px; border: 1px solid rgba(22, 26, 34, .10); background: rgba(255, 255, 255, .84); color: #161a22; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; touch-action: manipulation; transition: transform .12s ease, background .15s ease, border-color .15s ease; box-sizing: border-box; }",
       ".sc-btn:active { transform: scale(.975); }",
@@ -1015,7 +1036,7 @@
       '<div class="sc-sheet" id="scSheet">' +
         '<div class="sc-head">' +
           '<h2 class="sc-title">공유 카드</h2>' +
-          '<button type="button" class="sc-close" id="scCloseBtn" aria-label="닫기">✕</button>' +
+          '<button type="button" class="sc-close prj-btn" id="scCloseBtn" aria-label="닫기">✕</button>' +
         '</div>' +
         '<div class="sc-preview-wrap">' +
           '<div class="sc-preview-frame">' +
@@ -1024,21 +1045,21 @@
           '</div>' +
         '</div>' +
         '<div class="sc-bg-bar" id="scBgBar" role="group" aria-label="배경 선택">' +
-          '<button type="button" class="sc-bg-item" data-bg-id="default" aria-label="기본 유리 배경">' +
+          '<button type="button" class="sc-bg-item prj-btn" data-bg-id="default" aria-label="기본 유리 배경">' +
             '<span class="sc-bg-thumb"><span class="sc-bg-default-swatch"></span></span>' +
             '<span class="sc-bg-label">기본 유리</span>' +
           '</button>' +
-          '<button type="button" class="sc-bg-item" id="scBgAddBtn" aria-label="내 사진 추가">' +
+          '<button type="button" class="sc-bg-item prj-btn" id="scBgAddBtn" aria-label="내 사진 추가">' +
             '<span class="sc-bg-add-box">+</span>' +
             '<span class="sc-bg-label">내 사진</span>' +
           '</button>' +
         '</div>' +
         '<input type="file" id="scBgFileInput" accept="image/*" hidden />' +
         '<div class="sc-actions">' +
-          '<button type="button" class="sc-btn sc-btn-primary" id="scShareBtn">공유하기</button>' +
+          '<button type="button" class="sc-btn sc-btn-primary prj-btn" id="scShareBtn">공유하기</button>' +
           '<div class="sc-actions-row">' +
-            '<button type="button" class="sc-btn" id="scSaveBtn">카드 저장 (PNG)</button>' +
-            '<button type="button" class="sc-btn" id="scCopyBtn">텍스트 · URL만 복사</button>' +
+            '<button type="button" class="sc-btn prj-btn" id="scSaveBtn">카드 저장 (PNG)</button>' +
+            '<button type="button" class="sc-btn prj-btn" id="scCopyBtn">텍스트 · URL만 복사</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -1105,28 +1126,25 @@
       item.className = 'sc-bg-item' + (state.selectedId === bg.id ? ' selected' : '');
       item.setAttribute('data-bg-id', bg.id);
       item.setAttribute('data-bg-thumb', '1');
-      item.setAttribute('role', 'button');
-      item.setAttribute('tabindex', '0');
-      item.setAttribute('aria-label', '내 배경 사진 선택');
       item.innerHTML =
-        '<span class="sc-bg-thumb"><img alt="" src="' + bg.dataUrl + '" /></span>' +
+        '<button type="button" class="sc-bg-pick prj-btn" aria-label="내 배경 사진 선택">' +
+          '<span class="sc-bg-thumb"><img alt="" src="' + bg.dataUrl + '" /></span>' +
+        '</button>' +
         '<span class="sc-bg-label">내 사진</span>' +
-        '<button type="button" class="sc-bg-del" aria-label="이 배경 삭제" data-del-id="' + bg.id + '">×</button>';
-      item.addEventListener('click', function (e) {
-        var del = e.target && e.target.closest ? e.target.closest('.sc-bg-del') : null;
-        if (del) {
+        '<button type="button" class="sc-bg-del prj-btn" aria-label="이 배경 삭제" data-del-id="' + bg.id + '">×</button>';
+      var pickBtn = item.querySelector('.sc-bg-pick');
+      if (pickBtn) {
+        pickBtn.addEventListener('click', function () {
+          onSelectBackground(bg.id);
+        });
+      }
+      var delBtn = item.querySelector('.sc-bg-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           onDeleteBackground(bg.id);
-          return;
-        }
-        onSelectBackground(bg.id);
-      });
-      item.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelectBackground(bg.id);
-        }
-      });
+        });
+      }
       els.bgBar.appendChild(item);
     });
   }
