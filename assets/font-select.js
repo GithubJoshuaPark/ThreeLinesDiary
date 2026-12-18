@@ -94,7 +94,7 @@
       ".fs-backdrop.open .fs-sheet { transform: translateY(0); }",
       ".fs-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 12px; }",
       ".fs-title { font-size: 15px; font-weight: 700; color: var(--ink, #161a22); margin: 0; }",
-      ".fs-close { appearance: none; border: 0; background: transparent; color: var(--soft, #6a7280); font-size: 14px; font-weight: 600; min-height: 36px; padding: 0 10px; border-radius: 999px; cursor: pointer; touch-action: manipulation; }",
+      ".fs-close { appearance: none; border: 1px solid transparent; background: transparent; color: var(--soft, #6a7280); font-size: 14px; font-weight: 600; min-height: 36px; padding: 0 10px; border-radius: 999px; cursor: pointer; touch-action: manipulation; }",
       ".fs-list { display: flex; flex-direction: column; gap: 6px; }",
       ".fs-item { appearance: none; width: 100%; text-align: left; border: 1px solid var(--line, rgba(22,26,34,.10)); background: var(--past-bg, rgba(255,255,255,.65)); color: var(--ink, #161a22); border-radius: 16px; padding: 11px 14px; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; touch-action: manipulation; transition: transform .12s ease, border-color .15s ease, background .15s ease; }",
       ".fs-item:active { transform: scale(.985); }",
@@ -151,7 +151,7 @@
       '<div class="fs-sheet">' +
         '<div class="fs-head">' +
           '<h2 class="fs-title">글씨체 고르기</h2>' +
-          '<button type="button" class="fs-close" aria-label="닫기">닫기</button>' +
+          '<button type="button" class="fs-close prj-btn" aria-label="닫기">닫기</button>' +
         '</div>' +
         '<div class="fs-list"></div>' +
       '</div>';
@@ -165,7 +165,7 @@
       FONTS.forEach(function (f) {
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'fs-item' + (f.id === currentId ? ' active' : '');
+        btn.className = 'fs-item prj-btn' + (f.id === currentId ? ' active' : '');
         btn.setAttribute('data-font-id', f.id);
         btn.innerHTML =
           '<span class="fs-item-main">' +
