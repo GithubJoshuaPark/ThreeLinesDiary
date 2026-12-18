@@ -838,6 +838,17 @@ html[data-theme="dark"] .cal-dot.gold { background: #ffd25a; box-shadow: 0 0 6px
 .cal-legend-item { display: inline-flex; align-items: center; gap: 5px; }
 .fs-item[disabled] { opacity: .5; cursor: default; }
 
+/* Step 3 — 캘린더 선택 시트 (내일 캘린더에 넣기 단일 버튼 → Apple/.ics 또는 Google 캘린더) */
+#calPickBackdrop { z-index: 10000; }
+.cal-pick-desc {
+  margin: -4px 6px 12px;
+  font-family: 'Pretendard', -apple-system, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
 /* PWA Dancing Icon Splash Overlay — 화이트 기본, html[data-theme="dark"]에서만 다크 */
 .pwa-splash {
   position: fixed;
@@ -1041,12 +1052,36 @@ html[data-theme="dark"] .pwa-splash-title {
       </button>
       <button type="button" class="fs-item prj-btn" id="exportIcsBtn" disabled>
         <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">📆 내일 캘린더에 넣기 (.ics)</span>
+          <span class="fs-sample" style="font-size:17px;">📆 내일 캘린더에 넣기</span>
           <span class="fs-desc" id="exportIcsDesc">3번째 줄에 내일의 우선순위를 적으면 내일 08:30 일정으로 담아요</span>
         </span>
       </button>
     </div>
     <p class="export-status" id="exportStatus" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<div class="fs-backdrop cal-backdrop" id="calPickBackdrop" role="dialog" aria-modal="true" aria-label="내일 캘린더에 넣기">
+  <div class="fs-sheet cal-pick-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title">📆 내일 캘린더에 넣기</h2>
+      <button type="button" class="fs-close prj-btn" id="calPickCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <p class="cal-pick-desc" id="calPickDesc"></p>
+    <div class="fs-list">
+      <button type="button" class="fs-item prj-btn" id="pickIcsBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">🍎 Apple / 기본 캘린더 (.ics)</span>
+          <span class="fs-desc">iOS · macOS · 삼성 · 아웃룩 등 표준 .ics 일정 파일을 바로 만들어요</span>
+        </span>
+      </button>
+      <button type="button" class="fs-item prj-btn" id="pickGoogleBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample" style="font-size:17px;">🗓 Google 캘린더</span>
+          <span class="fs-desc">새 탭에서 Google 캘린더 일정 등록 화면을 바로 열어요</span>
+        </span>
+      </button>
+    </div>
+    <p class="export-status" id="calPickStatus" role="status" aria-live="polite"></p>
   </div>
 </div>
 <div class="fs-backdrop" id="faceBackdrop" role="dialog" aria-modal="true" aria-label="얼굴 갈아 끼우기">
@@ -1126,6 +1161,12 @@ html[data-theme="dark"] .pwa-splash-title {
   var calGrid = document.getElementById('calGrid');
   var exportIcsBtn = document.getElementById('exportIcsBtn');
   var exportIcsDesc = document.getElementById('exportIcsDesc');
+  var calPickBackdrop = document.getElementById('calPickBackdrop');
+  var calPickCloseBtn = document.getElementById('calPickCloseBtn');
+  var calPickDesc = document.getElementById('calPickDesc');
+  var calPickStatus = document.getElementById('calPickStatus');
+  var pickIcsBtn = document.getElementById('pickIcsBtn');
+  var pickGoogleBtn = document.getElementById('pickGoogleBtn');
   var calY = 0, calM = 0;
   var calendarOpen = false;
 
@@ -1485,6 +1526,7 @@ html[data-theme="dark"] .pwa-splash-title {
   var exportStatus = document.getElementById('exportStatus');
 
   function closeExport() {
+    if (typeof closeCalPicker === 'function') closeCalPicker();
     if (exportBackdrop) exportBackdrop.classList.remove('open');
   }
   if (exportOpenBtn && exportBackdrop) {
@@ -1811,11 +1853,61 @@ html[data-theme="dark"] .pwa-splash-title {
     return rows.map(foldIcsLine).join('\r\n') + '\r\n';
   }
 
+  function googleCalendarUrl(sourceDateKey) {
+    var l1 = (lines[0].value || '').trim();
+    var l2 = (lines[1].value || '').trim();
+    var l3 = (lines[2].value || '').trim();
+    var nextKey = addDaysKey(sourceDateKey, 1);
+    var ymd = nextKey.replace(/-/g, '');
+    var title = (l3.split(/\r?\n/)[0] || '').trim() || '내일의 우선순위';
+    var memo = [];
+    if (l1) memo.push('마음에 남은 것: ' + l1);
+    if (l2) memo.push('감사한 것: ' + l2);
+    var params = [
+      'action=TEMPLATE',
+      'text=' + encodeURIComponent(title),
+      'dates=' + ymd + 'T083000/' + ymd + 'T090000',
+      'details=' + encodeURIComponent(memo.join('\n')),
+      'ctz=' + encodeURIComponent('Asia/Seoul')
+    ];
+    return 'https://calendar.google.com/calendar/render?' + params.join('&');
+  }
+
+  function openCalPicker() {
+    if (!calPickBackdrop) return;
+    var srcKey = activeDateKey || todayKey;
+    var nextKey = addDaysKey(srcKey, 1);
+    var l3 = (lines[2].value || '').trim();
+    if (!l3) {
+      if (exportStatus) exportStatus.textContent = '3번째 줄에 내일의 우선순위를 먼저 적어 주세요.';
+      return;
+    }
+    var firstLine = l3.split(/\r?\n/)[0];
+    if (calPickDesc) calPickDesc.textContent = labelOfDate(dateFromKey(nextKey)) + ' 08:30–09:00 · 「' + firstLine + '」';
+    if (calPickStatus) calPickStatus.textContent = '';
+    calPickBackdrop.classList.add('open');
+  }
+  function closeCalPicker() {
+    if (calPickBackdrop) calPickBackdrop.classList.remove('open');
+  }
+
   if (exportIcsBtn) {
     exportIcsBtn.addEventListener('click', function () {
+      flush();
+      openCalPicker();
+    });
+  }
+  if (calPickCloseBtn) calPickCloseBtn.addEventListener('click', closeCalPicker);
+  if (calPickBackdrop) {
+    calPickBackdrop.addEventListener('click', function (e) {
+      if (e.target === calPickBackdrop) closeCalPicker();
+    });
+  }
+  if (pickIcsBtn) {
+    pickIcsBtn.addEventListener('click', function () {
       var l3 = (lines[2].value || '').trim();
       if (!l3) {
-        if (exportStatus) exportStatus.textContent = '3번째 줄에 내일의 우선순위를 먼저 적어 주세요.';
+        if (calPickStatus) calPickStatus.textContent = '3번째 줄에 내일의 우선순위를 먼저 적어 주세요.';
         return;
       }
       flush();
@@ -1823,6 +1915,23 @@ html[data-theme="dark"] .pwa-splash-title {
       var nextKey = addDaysKey(srcKey, 1);
       triggerDownload('three-lines-diary-priority-' + nextKey + '.ics', buildPriorityIcs(srcKey), 'text/calendar;charset=utf-8');
       if (exportStatus) exportStatus.textContent = labelOfDate(dateFromKey(nextKey)) + ' 08:30 캘린더 일정 파일을 만들었어요 ✓';
+      closeCalPicker();
+    });
+  }
+  if (pickGoogleBtn) {
+    pickGoogleBtn.addEventListener('click', function () {
+      var l3 = (lines[2].value || '').trim();
+      if (!l3) {
+        if (calPickStatus) calPickStatus.textContent = '3번째 줄에 내일의 우선순위를 먼저 적어 주세요.';
+        return;
+      }
+      var srcKey = activeDateKey || todayKey;
+      var url = googleCalendarUrl(srcKey);
+      var win = null;
+      try { win = window.open(url, '_blank'); } catch (e) {}
+      if (win) { try { win.opener = null; } catch (e) {} }
+      if (exportStatus) exportStatus.textContent = 'Google 캘린더 새 탭을 열었어요 ✓';
+      closeCalPicker();
     });
   }
 
@@ -1979,7 +2088,9 @@ html[data-theme="dark"] .pwa-splash-title {
     });
   }
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && calendarOpen) closeCalendar();
+    if (e.key !== 'Escape') return;
+    if (calPickBackdrop && calPickBackdrop.classList.contains('open')) { closeCalPicker(); return; }
+    if (calendarOpen) closeCalendar();
   });
 
 })();

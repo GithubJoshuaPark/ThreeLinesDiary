@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tld-v16';
+const CACHE_NAME = 'tld-v17';
 const ASSETS = [
   './',
   './index.html',
