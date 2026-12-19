@@ -18,6 +18,7 @@
 - **누구나 긴 글 쓰기 (`write.html`)**: `✍️ 글쓰기`로 들어가 제목(≤120자) · 본문(≤20,000자, 글자 수 표시) · 닉네임(≤30자) · **비밀번호 (6자 이상 · 공백 제외 영문·숫자·특수문자, 최대 32자)**를 넣고 `발행하기`로 남깁니다. 공개 범위는 순환토글로 **`🔒 나만보기`**(이 기기의 `localStorage` `tld_private_essays_v1`에만 저장, 서버로 보내지 않음) ↔ **`🌐 모두보기`**(Firebase Firestore `joshua-24f46`의 `essays` 컬렉션)를 오갑니다. 비밀번호는 평문 저장 없이 `SHA-256(salt + ":" + pin)` 해시(Web Crypto, 무작위 salt)만 저장합니다. 목록·읽기에는 `기본 글` · `🌐 모두보기` · `🔒 나만보기` 배지와 작성자·날짜가 붙고, 작성자 작성 글은 읽기 화면의 `🌐 공개로`/`🔒 비공개로` 원탭 전환 · `✏️ 수정` · `🗑 삭제` → 비밀번호(6자 이상) 모달로 이어집니다. `write.html?edit={id}`는 진입 시 비밀번호를 확인하고(블로그 모달을 거치면 15분 확인 토큰 `tld_edit_grant_v1`), 수정·비밀번호 변경·공개 범위 이동(`private ↔ public`)을 지원합니다. `🔒 나만보기` 글은 공유 카드에서 QR·직링크를 넣지 않고 카드 이미지만 저장·공유합니다.
 - **작성자 프로필 (기기 기억 + `user_profile`)**: 긴 글을 처음 발행하면 이 기기의 `IndexedDB` `tld_author_db` `profiles/current`에 `{ id:'current', nickname, authorId, pinHash, salt, projectKeys, updatedAt }`를 저장합니다(평문 비밀번호 없음). 재방문해서 `write.html`에 들어가면 닉네임을 자동으로 채우고 **`🔑 이 기기에서 인증됨`** 버튼으로 같은 비밀번호를 다시 치지 않고 바로 발행·수정할 수 있으며, 버튼을 누르면 새 비밀번호로 바꿀 수 있습니다. `🌐 모두보기` 공개 글을 저장할 때는 Firestore `user_profile/{profileId}`(`id`, `nickname`, `pinHash`, `salt`, `project_keys`, `createdAt`, `updatedAt`)도 함께 upsert하고, 다른 기기에서는 `EssayStore.verifyAuthorProfile(nickname, pin)`로 본인 확인을 할 수 있습니다. `project_keys`는 기본값 `["[PKL:PRJ:three-lines-diary] 세 줄 일기"]`를 포함하고, 기존 문서가 있으면 기존 배열과 합집합(중복 제거)으로 유지해 다른 프로젝트 키를 지우지 않습니다. 비밀번호 확인 모달에서는 이 기기 프로필이 글의 `salt`·`pinHash`와 같으면 1탭으로 통과합니다. `🧹 로컬캐시 초기화`는 이 프로필과 글·일기를 보존합니다.
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
+- **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `<style>` 끝 오버라이드로 통일합니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
 
 ## 디렉터리 구조
@@ -37,7 +38,7 @@ ThreeLinesDiary/
 │   ├── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 + 글 직링크 QR (BlogShareCard)
 │   └── essay-store.js          # EssayStore — SHA-256(salt:pin) 해시 · 🔒 localStorage · 🌐 Firestore essays · 기기 프로필 IndexedDB(tld_author_db) · user_profile · 공개 전환
 ├── manifest.webmanifest        # PWA 홈 화면 추가 매니페스트
-├── sw.js                       # 서비스 워커 (tld-v31 · write.html·essay-store.js 프리캐시, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
+├── sw.js                       # 서비스 워커 (tld-v32 · write.html·essay-store.js 프리캐시, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)

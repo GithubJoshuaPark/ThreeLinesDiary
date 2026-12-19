@@ -496,6 +496,42 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
   .orb { animation: none; }
   .fw-card, .fw-field, .icon-btn { transition: none; }
 }
+
+/* ── tld-v32 · 모든 바텀시트·모달 공통: 화면 맨 아래에 딱 붙어 위로 주~욱 길게 올라오는 롱 바텀시트 ──
+   font-select.js(.fs-*)가 런타임에 <head> 끝에 주입하는 기본 규칙보다 우선하도록
+   `html body …`로 특이도를 올린다. */
+html body .fs-backdrop {
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  transition: opacity .28s ease;
+}
+html body .fs-backdrop .fs-sheet {
+  width: 100%;
+  max-width: 480px;
+  min-height: 76vh;
+  min-height: 76dvh;
+  max-height: 92dvh;
+  margin: 0;
+  border-radius: 28px 28px 0 0;
+  border-bottom: 0;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, .22);
+  transform: translateY(100%);
+  transition: transform .38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html body .fs-backdrop.open .fs-sheet {
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .fs-backdrop { transition: opacity .18s linear; }
+  html body .fs-backdrop .fs-sheet { transition: transform .18s ease-out; }
+}
 </style>
 </head>
 <body>
@@ -735,6 +771,9 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
         rebaseAndGrow();
       }
     });
+    /* FontSelect 시트의 백드롭은 id가 없어 검증·참조용으로 붙여 둔다(tld-v32) */
+    var fsBackdropEl = document.querySelector('body > .fs-backdrop:not([id])');
+    if (fsBackdropEl && !fsBackdropEl.id) fsBackdropEl.id = 'fsBackdrop';
   }
 
   /* ---------------- 글자 크기 (PickleFontSize) — tld_font_size_step 공유 ---------------- */

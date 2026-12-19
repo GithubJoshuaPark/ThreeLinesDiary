@@ -458,7 +458,7 @@ html[data-theme="dark"] .pin-error { color: #ff9b8f; }
    왼쪽 라벨 + 오른쪽 값/화살표만 둔다. 터치 영역은 min-height 48px로 지킨다. */
 #moreBackdrop { z-index: 10003; --more-muted: #4d5766; --more-accent-ink: #0a6f60; }
 html[data-theme="dark"] #moreBackdrop { --more-muted: #9aa3b2; --more-accent-ink: #3ec9ae; }
-#moreBackdrop .more-sheet { padding: 10px 20px 8px; overflow-x: hidden; }
+#moreBackdrop .more-sheet { padding: 10px 20px max(24px, env(safe-area-inset-bottom)); overflow-x: hidden; }
 #moreBackdrop .fs-head { padding: 0 0 2px; }
 #moreBackdrop .fs-list { gap: 0; }
 #moreBackdrop .more-item.prj-btn,
@@ -692,6 +692,49 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   .post-li { animation: none; }
   .post-loading-text { animation: none; }
   .post-card, .icon-btn, .sc-sheet, .sc-backdrop { transition: none; }
+}
+
+/* ── tld-v32 · 모든 바텀시트·모달 공통: 화면 맨 아래에 딱 붙어 위로 주~욱 길게 올라오는 롱 바텀시트 ──
+   font-select.js(.fs-*)가 런타임에 <head> 끝에 주입하는 기본 규칙보다 우선하도록
+   `html body …`로 특이도를 올린다. #moreBackdrop .more-sheet의 padding-bottom은 위에서
+   max(24px, env(safe-area-inset-bottom))으로 맞췄고, 그 안의 플랫 1줄(상자 제거 · 1px 헤어라인 ·
+   대비 토큰) 스타일은 그대로 둔다. */
+html body .fs-backdrop,
+html body .sc-backdrop {
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  transition: opacity .28s ease;
+}
+html body .fs-backdrop .fs-sheet,
+html body .sc-backdrop .sc-sheet {
+  width: 100%;
+  max-width: 480px;
+  min-height: 76vh;
+  min-height: 76dvh;
+  max-height: 92dvh;
+  margin: 0;
+  border-radius: 28px 28px 0 0;
+  border-bottom: 0;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, .22);
+  transform: translateY(100%);
+  transition: transform .38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html body .fs-backdrop.open .fs-sheet,
+html body .sc-backdrop.open .sc-sheet {
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .fs-backdrop,
+  html body .sc-backdrop { transition: opacity .18s linear; }
+  html body .fs-backdrop .fs-sheet,
+  html body .sc-backdrop .sc-sheet { transition: transform .18s ease-out; }
 }
 </style>
 </head>
@@ -956,6 +999,9 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
         if (window.blogFontSize && window.blogFontSize.rebase) window.blogFontSize.rebase();
       }
     });
+    /* FontSelect 시트의 백드롭은 id가 없어 검증·참조용으로 붙여 둔다(tld-v32) */
+    var fsBackdropEl = document.querySelector('body > .fs-backdrop:not([id])');
+    if (fsBackdropEl && !fsBackdropEl.id) fsBackdropEl.id = 'fsBackdrop';
   }
 
   /* ---------------- 글자 크기 (PickleFontSize 4단 순환토글) — 《세 줄 일기》와 tld_font_size_step 공유 ---------------- */
