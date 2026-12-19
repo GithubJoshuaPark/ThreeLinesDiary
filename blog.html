@@ -574,6 +574,13 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
         </span>
         <span class="more-state" id="themeState">라이트</span>
       </button>
+      <button type="button" class="fs-item more-item prj-btn" id="clearCacheBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample">🧹 로컬캐시 초기화</span>
+          <span class="fs-desc">일기·설정은 남기고 화면 캐시만 새로고침</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
     </div>
   </div>
 </div>
@@ -661,6 +668,48 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   themeBtn.addEventListener('click', toggleTheme);
   /* 글씨체 고르기는 자기 시트를 따로 연다 — 더보기 시트는 닫는다 */
   $('fontSelectBtn').addEventListener('click', closeMore);
+
+  /* 🧹 로컬캐시 초기화 — 일기·설정(localStorage)은 남기고 CacheStorage·SW만 비운 뒤 캐시 우회 쿼리로 새로고침 */
+  var scToastEl = $('scToast');
+  var scToastTimer = null;
+  function showBlogToast(msg) {
+    if (!scToastEl) return;
+    scToastEl.textContent = msg;
+    scToastEl.classList.add('show');
+    if (scToastTimer) clearTimeout(scToastTimer);
+    scToastTimer = setTimeout(function () { scToastEl.classList.remove('show'); }, 2100);
+  }
+  var clearCacheBtn = $('clearCacheBtn');
+  if (clearCacheBtn) {
+    clearCacheBtn.addEventListener('click', function () {
+      closeMore();
+      showBlogToast('캐시를 비우고 새로고침합니다');
+      var jobs = [];
+      try {
+        if (window.caches && caches.keys) {
+          jobs.push(caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }));
+        }
+      } catch (e) {}
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }));
+        }
+      } catch (e) {}
+      var nextUrl = location.href;
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('_cb', String(Date.now()));
+        nextUrl = u.toString();
+      } catch (e) {}
+      Promise.all(jobs).catch(function () {}).then(function () {
+        setTimeout(function () { window.location.replace(nextUrl); }, 700);
+      });
+    });
+  }
 
   /* ---------------- 글씨체 (FontSelect) — 《세 줄 일기》와 tld_font 공유 ---------------- */
   if (window.FontSelect) {
