@@ -3,8 +3,8 @@
  *
  *  - 🔒 나만보기 : 이 기기의 localStorage(`tld_private_essays_v1`)에만 저장한다 — 서버로 절대 올리지 않는다.
  *  - 🌐 모두보기 : Firebase Firestore(`joshua-24f46`)의 `essays` 컬렉션에 저장·수정·삭제한다.
- *  - 6자리 비밀번호 : SHA-256(salt + ":" + pin) 해시만 저장한다(Web Crypto crypto.subtle.digest + 무작위 salt).
- *                    평문 비밀번호는 어디에도 저장하지 않는다.
+ *  - 비밀번호 (6~32자 · 공백 제외 · 영문·숫자·특수문자) : SHA-256(salt + ":" + pin) 해시만 저장한다
+ *                    (Web Crypto crypto.subtle.digest + 무작위 salt). 평문 비밀번호는 어디에도 저장하지 않는다.
  *  - 정적 기본 글(data/posts.json) + Firestore 공개 글 + localStorage 나만보기 글을 병합해 최신순으로 돌려준다.
  *  - Firestore JS SDK 는 필요할 때만 gstatic CDN ESM 을 동적 import() 한다(빌드 도구 없음).
  *  - 오프라인·권한 오류가 나도 정적 글·나만보기 글은 그대로 동작한다(목록 조회는 예외를 밖으로 던지지 않는다).
@@ -38,7 +38,10 @@
   var GRANT_TTL_MS = 15 * 60 * 1000;
   var FS_TIMEOUT_MS = 9000;
 
-  var LIMITS = { title: 120, body: 20000, author: 30, pin: 6 };
+  var LIMITS = { title: 120, body: 20000, author: 30, pin: 32, pinMin: 6 };
+  /* 비밀번호: 공백을 뺀 6~32자 — 영문·숫자·특수문자 모두 허용(기존 숫자 6자리도 그대로 통과) */
+  var PIN_RE = /^\S{6,32}$/;
+  function isValidPin(pin) { return PIN_RE.test(String(pin == null ? '' : pin)); }
 
   /* ------------------------------------------------------------------ *
    * 공통 유틸
@@ -137,7 +140,7 @@
 
   function verifyPin(pin, record) {
     if (!record || !record.salt || !record.pinHash) return Promise.resolve(false);
-    if (!/^\d{6}$/.test(String(pin || ''))) return Promise.resolve(false);
+    if (!isValidPin(pin)) return Promise.resolve(false);
     if (!cryptoAvailable()) return Promise.resolve(false);
     return hashPin(pin, record.salt)
       .then(function (h) { return safeEqualHex(h, String(record.pinHash).toLowerCase()); })
@@ -512,7 +515,7 @@
   function createEssay(input) {
     var visibility = input.visibility === 'public' ? 'public' : 'private';
     var pin = String(input.pin || '');
-    if (!/^\d{6}$/.test(pin)) return Promise.reject(codeErr('pin-invalid', '비밀번호는 6자리 숫자로 넣어 주세요.'));
+    if (!isValidPin(pin)) return Promise.reject(codeErr('pin-invalid', '비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'));
     if (!cryptoAvailable()) return Promise.reject(codeErr('crypto-unavailable', '이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'));
 
     var salt = makeSalt();
@@ -560,7 +563,7 @@
     var work = Promise.resolve();
     if (input.newPin != null && input.newPin !== '') {
       var np = String(input.newPin);
-      if (!/^\d{6}$/.test(np)) return Promise.reject(codeErr('pin-invalid', '새 비밀번호는 6자리 숫자로 넣어 주세요.'));
+      if (!isValidPin(np)) return Promise.reject(codeErr('pin-invalid', '새 비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'));
       if (!cryptoAvailable()) return Promise.reject(codeErr('crypto-unavailable', '이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'));
       salt = makeSalt();
       work = hashPin(np, salt).then(function (h) { pinHash = h; });
@@ -696,6 +699,7 @@
     AUTHOR_KEY: AUTHOR_KEY,
     GRANT_KEY: GRANT_KEY,
     LIMITS: LIMITS,
+    isValidPin: isValidPin,
     isCryptoAvailable: cryptoAvailable,
     makeSalt: makeSalt,
     hashPin: hashPin,
