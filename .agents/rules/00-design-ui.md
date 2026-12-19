@@ -105,4 +105,19 @@
 - [ ] 11. verify-mobile-390 스킬(본체 + blog.html + write.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
 - [ ] 12. 🔒 나만보기 글이 서버(Firestore)로 나가지 않고, 평문 비밀번호가 어디에도(localStorage · IndexedDB `tld_author_db` · Firestore `essays`/`user_profile`) 저장되지 않았는가? 공유 카드에서 🔒 글은 QR·직링크를 뺐는가?
 - [ ] 13. 작성자 프로필(`tld_author_db` `profiles/current`) · `user_profile`(공개 글 발행 시 upsert) · 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 중복 0건으로 동작하고, `🧹 로컬캐시 초기화`가 두 IndexedDB와 localStorage를 보존하는가?
+- [ ] 14. 새 UI 문구는 `data/three-lines-diary_i18n.json`(ko)에 반영하고 HTML에 `data-i18n*` 속성으로 연결했는가? `validate_i18n.py --all` PASS · RTDB 반영(§11)을 마쳤는가?
 ```
+
+---
+
+## 11. UI i18n 후속 규칙 (필수 · 2026-12-19)
+
+UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 작업에서 i18n 정본·내장 사본·RTDB까지 반드시 후속 반영**한다.
+
+- [ ] **정본은 `data/three-lines-diary_i18n.json`** 한 파일이다(`projectId` `three-lines-diary` · `defaultLang` `ko` · `langs` `["ko"]` · `strings.ko`). 빈 값 금지. 언어를 늘릴 때는 `langs`에 추가하고 모든 언어 키를 맞춘다(Keys·`{placeholder}` 동일).
+- [ ] HTML 문구 요소는 `data-i18n="key"`(textContent) · `data-i18n-placeholder="key"` · `data-i18n-aria-label="key"` · `data-i18n-title="key"` 속성으로 연결하고, 스크립트 생성 문구는 `tldT('key')`를 쓴다. `index.html`·`blog.html`·`write.html` 모두 같은 `I18N_BUILTIN` 내장 사본을 가진다.
+- [ ] 키를 추가·수정·삭제했으면 **`version`을 올린다**: `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` (내용이 바뀌었을 때만 `version` +1 · `updatedAt` KST 자동 갱신 → 세 HTML 내장 사본 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인).
+- [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `data-i18n*`/`tldT('key')` 미등록 참조 · 내장 사본(`I18N_BUILTIN`) 일치.
+- [ ] `sw.js` `CACHE_NAME` 상향(현재 `tld-v33`) 후 배포. 기기 캐시 `three-lines-diary_i18n_v1`는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
+- [ ] 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`). 스크립트는 `Path(__file__)` 기준 상대경로 — 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
+- [ ] RTDB `/i18n` 규칙은 `.read: true` · `.write: false` · `.validate: "false"`(공개 읽기 전용) — 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만 바꾼다.
