@@ -564,6 +564,141 @@ html[data-theme="dark"] .face-stage.is-glowing .face-btn {
   color: var(--soft);
 }
 
+/* 지난 일기 — 심플 검색 1줄 · 닮은 기록 칩 · 점진 로딩 (tld-v39) */
+.past-search {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 0 10px 0 12px;
+  min-height: 42px;
+  background: var(--past-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--past-border);
+  border-radius: 16px;
+}
+.past-search[hidden] { display: none; }
+.past-search-ico {
+  flex: 0 0 auto;
+  font-size: 14px;
+  line-height: 1;
+  opacity: .8;
+  margin-right: 7px;
+  user-select: none;
+}
+.past-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(15px * var(--font-scale, 1));
+  line-height: 1.4;
+  padding: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  user-select: text;
+}
+.past-search-input::placeholder { color: var(--hint); opacity: .85; }
+.past-search-input::-webkit-search-cancel-button,
+.past-search-input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.past-search-clear {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--soft);
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.past-search-clear[hidden] { display: none; }
+.past-search-clear:active { background: var(--press); }
+.past-sim-today {
+  width: 100%;
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.past-sim-today[hidden] { display: none; }
+.past-sim-today-label {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--hint);
+  white-space: nowrap;
+}
+.past-sim-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.sim-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-block;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--past-border);
+  background: var(--past-bg);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.sim-chip:active { transform: scale(.96); background: var(--press); }
+.past-sim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.past-sim-lead {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--hint);
+  user-select: none;
+}
+.past-more {
+  margin: 8px auto 0;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--past-border);
+  background: var(--past-bg);
+  color: var(--soft);
+  font-family: inherit;
+  font-size: calc(13.5px * var(--font-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.past-more[hidden] { display: none; }
+.past-sentinel { height: 1px; width: 100%; pointer-events: none; }
+
 [hidden] { display: none !important; }
 
 /* Step 2 — 상단 날짜 버튼 (탭하면 미니 월간 달력) */
@@ -1681,7 +1816,17 @@ html body .sc-backdrop.open .sc-sheet {
     </div>
     <p class="privacy-footer" data-i18n="privacyFooter">*사용자 기기에만 보관되어요</p>
     <button class="tap cal-open-btn prj-btn" id="calOpenBtn" type="button" hidden>📅 달력</button>
+    <div class="past-search" id="pastSearchWrap" hidden>
+      <span class="past-search-ico" aria-hidden="true">🔍</span>
+      <input class="past-search-input" id="pastSearchInput" type="search" inputmode="search" placeholder="키워드·날짜 검색" data-i18n-placeholder="pastSearchPh" aria-label="지난 일기 검색" data-i18n-aria-label="pastSearchAria" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+      <button class="past-search-clear" id="pastSearchClear" type="button" aria-label="검색어 지우기" data-i18n-aria-label="pastSearchClear" hidden>×</button>
+    </div>
+    <div class="past-sim-today" id="pastSimToday" hidden>
+      <span class="past-sim-today-label" data-i18n="pastSimilarToday">오늘과 닮은 지난 기록</span>
+      <span class="past-sim-chips" id="pastSimTodayChips"></span>
+    </div>
     <ol class="past-list" id="pastList" hidden></ol>
+    <button class="past-more prj-btn" id="pastMoreBtn" type="button" hidden data-i18n="pastMore">더 보기</button>
   </div>
 </main>
 <div class="fs-backdrop" id="exportBackdrop" role="dialog" aria-modal="true" aria-label="일기 내보내기">
@@ -1932,6 +2077,7 @@ html body .sc-backdrop.open .sc-sheet {
   </div>
 </div>
 <div id="tldToast" class="tld-toast" role="status" aria-live="polite"></div>
+<script src="assets/text-similarity.js"></script>
 <script>
 (function () {
   'use strict';
@@ -1941,6 +2087,18 @@ html body .sc-backdrop.open .sc-sheet {
   var dateLabel = document.getElementById('dateLabel');
   var pastToggle = document.getElementById('pastToggle');
   var pastList = document.getElementById('pastList');
+  var pastSearchWrap = document.getElementById('pastSearchWrap');
+  var pastSearchInput = document.getElementById('pastSearchInput');
+  var pastSearchClear = document.getElementById('pastSearchClear');
+  var pastMoreBtn = document.getElementById('pastMoreBtn');
+  var pastSimToday = document.getElementById('pastSimToday');
+  var pastSimTodayChips = document.getElementById('pastSimTodayChips');
+  var PAST_PAGE = 20;
+  var SIM_MIN_SCORE = 0.15;
+  var SIM_TOP_K = 2;
+  var pastView = { all: [], items: [], shown: 0, observer: null, sentinel: null };
+  var diaryIndex = null;
+  var diaryIndexStamp = '';
   var timers = {};
   var pending = {};
   var todayKey = '';
@@ -2087,12 +2245,18 @@ html body .sc-backdrop.open .sc-sheet {
     el.style.overflowY = full > max ? 'auto' : 'hidden';
   }
 
+  function dateKeyOfStorageKey(k) {
+    var p = String(k || '').split('|');
+    return p.length === 3 ? p[1] : '';
+  }
+
   function flush() {
     Object.keys(pending).forEach(function (k) {
       clearTimeout(timers[k]);
       write(k, pending[k]);
       delete pending[k];
       delete timers[k];
+      if (diaryIndex) syncDiaryIndexDate(dateKeyOfStorageKey(k));
     });
   }
 
@@ -2104,6 +2268,7 @@ html body .sc-backdrop.open .sc-sheet {
         write(k, pending[k]);
         delete pending[k];
         delete timers[k];
+        if (diaryIndex) syncDiaryIndexDate(dateKeyOfStorageKey(k));
       }
     }, 300);
   }
@@ -2169,52 +2334,322 @@ html body .sc-backdrop.open .sc-sheet {
     });
   }
 
+  /* ================= 지난 일기 — 1,000건+ 점진 로딩 · 사전 토큰화 검색 · 닮은 기록 (tld-v39) =================
+     · renderPast(): 최근 20건만 DOM 생성 → 하단 센티넬(IntersectionObserver, root=pastList) + `더 보기` 버튼으로 20건씩 이어 붙이기.
+     · 검색 입력은 PickleTextSimilarity.search() 로 즉시 필터(키워드 + 날짜 · 매칭 0건 빈 상태 안내).
+     · flush()/디바운스 저장 시 해당 날짜 1건만 upsert() 로 증분 갱신.
+     · 닮은 기록: findSimilar() 결과(유사도 >= 0.15 · 최대 2건)를 카드 안 · 오늘 기록 위에 작은 칩(🔗 26.12.12 · ...)으로 연결. */
+  function tldText(key, fallback) {
+    try {
+      if (typeof window.tldT === 'function') {
+        var v = window.tldT(key);
+        if (v && v !== key) return v;
+      }
+    } catch (e) {}
+    return fallback;
+  }
+
+  function diaryTextOf(dateKey) {
+    var parts = [];
+    for (var n = 1; n <= 3; n++) {
+      var v = read(storageKey(dateKey, n));
+      if (v && String(v).trim()) parts.push(String(v).trim());
+    }
+    return parts.join('\n');
+  }
+
+  function collectIndexableDates() {
+    var seen = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('j|') !== 0) continue;
+        var parts = k.split('|');
+        if (parts.length !== 3) continue;
+        var dk = parts[1];
+        var n = Number(parts[2]);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !(n >= 1 && n <= 3)) continue;
+        if (seen[dk]) continue;
+        var v = localStorage.getItem(k);
+        if (v && v.trim()) seen[dk] = true;
+      }
+    } catch (e) {}
+    return Object.keys(seen).sort();
+  }
+
+  function ensureDiaryIndex() {
+    if (!window.PickleTextSimilarity) return null;
+    if (!diaryIndex) diaryIndex = window.PickleTextSimilarity.createIndex();
+    var keys = collectIndexableDates();
+    var stamp = keys.join(',');
+    if (stamp !== diaryIndexStamp) {
+      var docs = [];
+      for (var i = 0; i < keys.length; i++) {
+        var dk = keys[i];
+        var text = diaryTextOf(dk);
+        if (text) docs.push({ id: dk, text: text, meta: { date: dk } });
+      }
+      diaryIndex.build(docs);
+      diaryIndexStamp = stamp;
+    }
+    return diaryIndex;
+  }
+
+  function syncDiaryIndexDate(dk) {
+    if (!diaryIndex || !dk || !/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
+    var text = diaryTextOf(dk);
+    if (text) diaryIndex.upsert({ id: dk, text: text, meta: { date: dk } });
+    else diaryIndex.remove(dk);
+  }
+
+  function shortDateKey(dk) {
+    return (dk && dk.length === 10) ? dk.slice(2).replace(/-/g, '.') : String(dk || '');
+  }
+
+  function simSnippet(dk) {
+    var text = diaryTextOf(dk).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    return text.length > 12 ? text.slice(0, 12) + '…' : text;
+  }
+
+  function openDiaryDate(dk) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk || '')) return;
+    setActiveDate(dk);
+    if (!pastList.hidden) setPastOpen(false);
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    showToast(formatPastDate(dk) + ' 일기를 열었어요');
+  }
+
+  function buildSimChip(dateKey) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sim-chip';
+    btn.setAttribute('data-date', dateKey);
+    btn.textContent = '🔗 ' + shortDateKey(dateKey) + ' · ' + simSnippet(dateKey);
+    btn.setAttribute('aria-label', tldText('pastSimilarOpen', '닮은 일기 열기') + ': ' + formatPastDate(dateKey));
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openDiaryDate(dateKey);
+    });
+    return btn;
+  }
+
+  function buildPastItem(item) {
+    var li = document.createElement('li');
+    li.className = 'past-item';
+    li.setAttribute('data-date', item.date);
+    var dt = document.createElement('p');
+    dt.className = 'past-date';
+    dt.textContent = formatPastDate(item.date);
+    li.appendChild(dt);
+    [1, 2, 3].forEach(function (n) {
+      if (item.lines[n] && item.lines[n].trim()) {
+        var p = document.createElement('p');
+        p.className = 'past-line';
+        p.textContent = item.lines[n];
+        li.appendChild(p);
+      }
+    });
+    if (diaryIndex) {
+      var sims = diaryIndex.findSimilar(item.date, { topK: SIM_TOP_K, minScore: SIM_MIN_SCORE });
+      var valid = sims.filter(function (s) { return s.id !== item.date && s.id < todayKey && !!diaryTextOf(s.id); });
+      if (valid.length) {
+        var row = document.createElement('div');
+        row.className = 'past-sim-row';
+        valid.forEach(function (s) { row.appendChild(buildSimChip(s.id)); });
+        li.appendChild(row);
+      }
+    }
+    return li;
+  }
+
+  function getPastSentinel() {
+    if (!pastView.sentinel) {
+      var el = document.createElement('div');
+      el.className = 'past-sentinel';
+      el.id = 'pastSentinel';
+      el.setAttribute('aria-hidden', 'true');
+      pastView.sentinel = el;
+    }
+    return pastView.sentinel;
+  }
+
+  function unobservePastSentinel() {
+    if (pastView.observer) {
+      try { pastView.observer.disconnect(); } catch (e) {}
+    }
+  }
+
+  function observePastSentinel() {
+    if (typeof IntersectionObserver === 'undefined') return;
+    var s = pastView.sentinel;
+    if (!s) return;
+    if (!pastView.observer) {
+      pastView.observer = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].isIntersecting) { loadMorePast(); break; }
+        }
+      }, { root: pastList, rootMargin: '0px 0px 120px 0px', threshold: 0.01 });
+    }
+    unobservePastSentinel();
+    pastView.observer.observe(s);
+  }
+
+  function updatePastMore() {
+    if (!pastMoreBtn) return;
+    var remain = pastView.items.length - pastView.shown;
+    pastMoreBtn.hidden = pastList.hidden || remain <= 0;
+  }
+
+  function appendPastItems(count) {
+    var items = pastView.items;
+    var end = Math.min(items.length, pastView.shown + count);
+    var frag = document.createDocumentFragment();
+    for (var i = pastView.shown; i < end; i++) frag.appendChild(buildPastItem(items[i]));
+    pastView.shown = end;
+    var sentinel = pastView.sentinel;
+    if (sentinel && sentinel.parentNode) sentinel.parentNode.removeChild(sentinel);
+    pastList.appendChild(frag);
+    if (pastView.shown < items.length) {
+      pastList.appendChild(getPastSentinel());
+      observePastSentinel();
+    } else {
+      unobservePastSentinel();
+    }
+    updatePastMore();
+  }
+
+  function loadMorePast() {
+    if (pastList.hidden) return;
+    if (pastView.shown >= pastView.items.length) return;
+    appendPastItems(PAST_PAGE);
+  }
+
+  function renderTodaySimilar(useQuery) {
+    if (!pastSimToday || !pastSimTodayChips) return;
+    pastSimTodayChips.textContent = '';
+    if (useQuery) { pastSimToday.hidden = true; return; }
+    if (!diaryIndex) { pastSimToday.hidden = true; return; }
+    var todayText = diaryTextOf(todayKey);
+    if (!todayText) { pastSimToday.hidden = true; return; }
+    var sims = diaryIndex.findSimilar(todayKey, { topK: SIM_TOP_K, minScore: SIM_MIN_SCORE });
+    var added = 0;
+    sims.forEach(function (s) {
+      if (s.id >= todayKey) return;
+      if (!diaryTextOf(s.id)) return;
+      pastSimTodayChips.appendChild(buildSimChip(s.id));
+      added++;
+    });
+    pastSimToday.hidden = !added;
+  }
+
+  /* 전체 새로고침 — 지난 일기 열기 · 날짜 이동 · 자정 변경 때만 localStorage 전체를 읽는다. */
   function renderPast() {
-    var items = collectPast();
+    flush();
+    ensureDiaryIndex();
+    pastView.all = collectPast();
+    applyPastView();
+  }
+
+  /* 검색 입력 · 지우기는 캐시된 날짜 목록 + 메모리 역인덱스만 써서 즉시 필터한다(저장소 재스캔 없음). */
+  function applyPastView() {
+    var all = pastView.all || [];
+    var q = pastSearchInput ? String(pastSearchInput.value || '').trim() : '';
+    var idx = diaryIndex;
+    var items = all;
+    if (q) {
+      if (idx) {
+        var byDate = {};
+        all.forEach(function (it) { byDate[it.date] = it; });
+        var hits = idx.search(q, { limit: 500 });
+        items = [];
+        hits.forEach(function (h) {
+          if (byDate[h.id]) items.push(byDate[h.id]);
+        });
+      } else {
+        var ql = q.toLowerCase();
+        items = all.filter(function (it) {
+          var text = [it.lines[1] || '', it.lines[2] || '', it.lines[3] || ''].join(' ').toLowerCase();
+          return text.indexOf(ql) !== -1 || it.date.indexOf(q) !== -1;
+        });
+      }
+    }
+    pastView.items = items;
+    pastView.shown = 0;
+    unobservePastSentinel();
     pastList.textContent = '';
+    if (pastSimTodayChips) pastSimTodayChips.textContent = '';
+    if (pastSimToday) pastSimToday.hidden = true;
+
     if (!items.length) {
       var li0 = document.createElement('li');
       li0.className = 'past-empty';
-      li0.textContent = '아직 지난 일기가 없어요.';
+      li0.textContent = q ? tldText('pastNoResult', '검색 결과가 없어요.') : '아직 지난 일기가 없어요.';
       pastList.appendChild(li0);
+      updatePastMore();
+      renderTodaySimilar(!!q);
       return;
     }
-    items.forEach(function (item) {
-      var li = document.createElement('li');
-      li.className = 'past-item';
-      var dt = document.createElement('p');
-      dt.className = 'past-date';
-      dt.textContent = formatPastDate(item.date);
-      li.appendChild(dt);
-      [1, 2, 3].forEach(function (n) {
-        if (item.lines[n] && item.lines[n].trim()) {
-          var p = document.createElement('p');
-          p.className = 'past-line';
-          p.textContent = item.lines[n];
-          li.appendChild(p);
-        }
-      });
-      pastList.appendChild(li);
-    });
+    appendPastItems(PAST_PAGE);
+    renderTodaySimilar(!!q);
   }
 
   function setPastOpen(open) {
     if (open) {
       flush();
-      renderPast();
+      if (pastSearchWrap) pastSearchWrap.hidden = false;
       pastList.hidden = false;
       pastToggle.setAttribute('aria-expanded', 'true');
       if (calOpenBtn) calOpenBtn.hidden = false;
+      renderPast();
     } else {
+      unobservePastSentinel();
       pastList.hidden = true;
       pastToggle.setAttribute('aria-expanded', 'false');
       if (calOpenBtn) calOpenBtn.hidden = true;
+      if (pastSearchWrap) pastSearchWrap.hidden = true;
+      if (pastSimToday) pastSimToday.hidden = true;
+      if (pastMoreBtn) pastMoreBtn.hidden = true;
+      if (pastSearchInput) pastSearchInput.value = '';
+      if (pastSearchClear) pastSearchClear.hidden = true;
     }
   }
 
   pastToggle.addEventListener('click', function () {
     setPastOpen(pastList.hidden);
   });
+
+  if (pastSearchInput) {
+    pastSearchInput.addEventListener('input', function () {
+      if (pastSearchClear) pastSearchClear.hidden = !pastSearchInput.value;
+      if (!pastList.hidden) applyPastView();
+    });
+    pastSearchInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        pastSearchInput.blur();
+      } else if (e.key === 'Escape' && pastSearchInput.value) {
+        e.preventDefault();
+        pastSearchInput.value = '';
+        if (pastSearchClear) pastSearchClear.hidden = true;
+        if (!pastList.hidden) applyPastView();
+      }
+    });
+  }
+  if (pastSearchClear) {
+    pastSearchClear.addEventListener('click', function () {
+      if (pastSearchInput) {
+        pastSearchInput.value = '';
+        try { pastSearchInput.focus(); } catch (e) {}
+      }
+      pastSearchClear.hidden = true;
+      if (!pastList.hidden) applyPastView();
+    });
+  }
+  if (pastMoreBtn) {
+    pastMoreBtn.addEventListener('click', loadMorePast);
+  }
 
   var faceStage = document.getElementById('faceStage');
   var SCALE_NOTES = [523.25, 587.33, 659.25, 698.46, 783.99, 698.46, 659.25, 587.33]; // 도-레-미-파-솔-파-미-레-(도)
@@ -4698,7 +5133,7 @@ html body .sc-backdrop.open .sc-sheet {
      ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
 <script src="assets/rtdb-i18n.js"></script>
 <script>
-  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기"}}};
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":3,"updatedAt":"2026-12-20T06:57:24+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기","pastSearchPh":"키워드·날짜 검색","pastSearchAria":"지난 일기 검색","pastSearchClear":"검색어 지우기","pastNoResult":"검색 결과가 없어요.","pastSimilarToday":"오늘과 닮은 지난 기록","pastSimilarOpen":"닮은 일기 열기","pastMore":"더 보기","blogRelatedTitle":"이어서 읽기 · 비슷한 여백"}}};
   (function initTldI18n() {
     function applyTldI18n() {
       var ctrl = window.__tldI18n;

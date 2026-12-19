@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tld-v38';
+const CACHE_NAME = 'tld-v39';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './assets/image-compress.js',
   './assets/image-cache.js',
   './assets/essay-store.js',
+  './assets/text-similarity.js',
   './assets/auth-ui.js',
   './assets/inapp-browser-guard.js',
   './assets/pickle-toast.js',

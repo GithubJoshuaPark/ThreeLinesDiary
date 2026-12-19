@@ -235,7 +235,7 @@ a.icon-btn { text-decoration: none; }
   transition: transform .12s ease, background-color .15s ease;
 }
 .icon-btn:active { transform: scale(.92); }
-.icon-btn:focus-visible, .post-card:focus-visible, .nav-btn:focus-visible, .share-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-btn:focus-visible, .post-card:focus-visible, .related-card:focus-visible, .nav-btn:focus-visible, .share-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .more-menu-btn { font-size: 22px; font-weight: 800; }
 .more-menu-btn span { display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px; }
 
@@ -574,6 +574,75 @@ html[data-theme="dark"] .post-shot-img { box-shadow: 0 22px 48px rgba(0, 0, 0, .
   line-height: 1.3;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* ── 이어서 읽기 · 비슷한 여백 (tld-v39) — 본문·갤러리 아래, 이전/다음 글 위 ── */
+.post-related { margin-top: 30px; }
+.post-related[hidden] { display: none !important; }
+.related-title {
+  margin: 0 0 12px 2px;
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  color: var(--soft);
+}
+.related-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.related-li { min-width: 0; animation: rise .5s cubic-bezier(.22, 1, .36, 1) both; animation-delay: var(--d, 0ms); }
+.related-card {
+  display: block;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  color: inherit;
+  text-decoration: none;
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1);
+}
+.related-card:active { transform: scale(.985); }
+.related-card-title {
+  display: block;
+  margin: 0 0 5px;
+  font-size: calc(17px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -.003em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.related-card-sub {
+  display: block;
+  margin: 0 0 6px;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  line-height: 1.5;
+  letter-spacing: .02em;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.related-card-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  font-size: calc(14px * var(--font-scale, 1));
+  line-height: 1.65;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .related-li { animation: none; }
+  .related-card { transition: none; }
 }
 
 /* ── 🔐 로그인 모달 (2026-12-19, Firebase Auth) — tld-v32 롱 바텀시트(.fs-backdrop/.fs-sheet) 위에 인증 UI만 얹는다 ── */
@@ -966,6 +1035,11 @@ html body .sc-backdrop.open .sc-sheet {
           <button class="nav-btn prj-btn" id="deleteBtn" type="button">🗑 삭제</button>
         </div>
       </div>
+      <!-- 📚 이어서 읽기 · 비슷한 여백 — relatedIds 우선, 없으면 PickleTextSimilarity 코사인 유사도 상위 최대 2편 -->
+      <section class="post-related" id="postRelated" aria-labelledby="postRelatedTitle" hidden>
+        <h2 class="related-title" id="postRelatedTitle" data-i18n="blogRelatedTitle">이어서 읽기 · 비슷한 여백</h2>
+        <ol class="related-list" id="postRelatedList"></ol>
+      </section>
       <nav class="post-nav" id="postNav" aria-label="이전·다음 글" hidden>
         <button class="nav-btn prj-btn" id="prevBtn" type="button"></button>
         <button class="nav-btn prj-btn" id="nextBtn" type="button"></button>
@@ -1124,6 +1198,7 @@ html body .sc-backdrop.open .sc-sheet {
 <script src="assets/auth-ui.js"></script>
 <script src="assets/blog-share-card.js"></script>
 <script src="assets/image-cache.js"></script>
+<script src="assets/text-similarity.js"></script>
 <script src="assets/essay-store.js"></script>
 <script>
 (function () {
@@ -1426,6 +1501,108 @@ html body .sc-backdrop.open .sc-sheet {
       next.hidden = true;
     }
     syncMoreShare();
+    renderRelated(post);
+  }
+
+  /* ================= 📚 이어서 읽기 · 비슷한 여백 (tld-v39) =================
+     · posts.json 글에 relatedIds 가 있으면 그 순서를 우선 사용(현재 공개 목록에 있는 글만).
+     · 없거나 Firestore essays 글이면 현재 공개 목록(static + public · private 제외)을 대상으로
+       PickleTextSimilarity 역인덱스 → findSimilar() 1:N 코사인 유사도 상위 최대 2편을 온디맨드 계산.
+     · 후보가 없으면 섹션 자체를 숨긴다. 렌더는 textContent 로만 한다. */
+  var RELATED_LIMIT = 2;
+  var RELATED_MIN_SCORE = 0.02;
+
+  function relatedPool(excludeId) {
+    return POSTS.filter(function (p) {
+      return !!(p && p.id && String(p.id) !== String(excludeId) && srcOf(p) !== 'private');
+    });
+  }
+
+  function relatedDocOf(p) {
+    var text = [
+      p.title || '',
+      p.excerpt || '',
+      p.body || '',
+      Array.isArray(p.keywords) ? p.keywords.join(' ') : '',
+      Array.isArray(p.tags) ? p.tags.join(' ') : ''
+    ].join('\n');
+    return { id: String(p.id), text: text, meta: { date: p.date || '', id: String(p.id) } };
+  }
+
+  function buildRelatedCard(p, order) {
+    var li = document.createElement('li');
+    li.className = 'related-li';
+    li.style.setProperty('--d', (order * 70) + 'ms');
+
+    var a = document.createElement('a');
+    a.className = 'related-card';
+    a.href = '#/post/' + encodeURIComponent(p.id);
+    a.setAttribute('data-post-id', p.id);
+
+    var title = document.createElement('span');
+    title.className = 'related-card-title';
+    title.textContent = p.title || '';
+
+    var sub = document.createElement('span');
+    sub.className = 'related-card-sub';
+    var bi = visBadge(p);
+    sub.textContent = bi.text + ' · ' + (authorLine(p) || '');
+
+    var ex = document.createElement('span');
+    ex.className = 'related-card-excerpt';
+    ex.textContent = p.excerpt || '';
+
+    a.appendChild(title);
+    a.appendChild(sub);
+    a.appendChild(ex);
+    li.appendChild(a);
+    return li;
+  }
+
+  function renderRelated(post) {
+    var sec = $('postRelated'), list = $('postRelatedList');
+    if (!sec || !list) return;
+    list.innerHTML = '';
+    if (!post) { sec.hidden = true; return; }
+
+    var pool = relatedPool(post.id);
+    var picked = [];
+    function pick(p) {
+      if (!p || picked.length >= RELATED_LIMIT) return;
+      if (String(p.id) === String(post.id)) return;
+      if (picked.indexOf(p) !== -1) return;
+      picked.push(p);
+    }
+
+    /* 1) posts.json relatedIds 우선 (현재 공개 목록에 보이는 글만) */
+    var relIds = Array.isArray(post.relatedIds) ? post.relatedIds : [];
+    relIds.forEach(function (rid) {
+      if (picked.length >= RELATED_LIMIT) return;
+      for (var i = 0; i < pool.length; i++) {
+        if (String(pool[i].id) === String(rid)) { pick(pool[i]); break; }
+      }
+    });
+
+    /* 2) 부족하면 코사인 유사도 상위 (현재 공개 목록 한정 · 온디맨드) */
+    if (picked.length < RELATED_LIMIT && window.PickleTextSimilarity && pool.length) {
+      try {
+        var idx = window.PickleTextSimilarity.createIndex();
+        var docs = pool.map(relatedDocOf);
+        docs.push(relatedDocOf(post));
+        idx.build(docs);
+        var sims = idx.findSimilar(String(post.id), { topK: RELATED_LIMIT + 3, minScore: RELATED_MIN_SCORE });
+        sims.forEach(function (s) {
+          if (picked.length >= RELATED_LIMIT) return;
+          for (var i = 0; i < pool.length; i++) {
+            if (String(pool[i].id) === String(s.id)) { pick(pool[i]); break; }
+          }
+        });
+      } catch (e) {}
+    }
+
+    if (!picked.length) { sec.hidden = true; return; }
+    picked.forEach(function (p, i) { list.appendChild(buildRelatedCard(p, i)); });
+    sec.hidden = false;
   }
 
   function findPost(id) {
@@ -1877,7 +2054,7 @@ html body .sc-backdrop.open .sc-sheet {
      ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
 <script src="assets/rtdb-i18n.js"></script>
 <script>
-  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기"}}};
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":3,"updatedAt":"2026-12-20T06:57:24+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기","pastSearchPh":"키워드·날짜 검색","pastSearchAria":"지난 일기 검색","pastSearchClear":"검색어 지우기","pastNoResult":"검색 결과가 없어요.","pastSimilarToday":"오늘과 닮은 지난 기록","pastSimilarOpen":"닮은 일기 열기","pastMore":"더 보기","blogRelatedTitle":"이어서 읽기 · 비슷한 여백"}}};
   (function initTldI18n() {
     function applyTldI18n() {
       var ctrl = window.__tldI18n;
