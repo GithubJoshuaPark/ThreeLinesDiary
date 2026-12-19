@@ -8,7 +8,8 @@
  *    ④ 내용(블로그 얼굴 · 장소 줄 · 블로그 이름 · 글 제목 · 글 첫 문장)
  *    ⑤ 꼬리말(왼쪽: 워터마크 + `전문 읽기 →` · 오른쪽 아래: 글 직링크 QR — 흰 둥근 패드)
  *  - QR 은 외부 API 없이 이 파일 안의 순수 JS 인코더(QRMini · 바이트 모드 · ECC M · Version 1~10)로 그린다.
- *  - 글 직링크 buildPostUrl() = blog.html 기본 URL + `#/post/` + encodeURIComponent(post.id).
+ *  - 글 직링크 buildPostUrl() = blog.html 기본 URL + `?post=` + encodeURIComponent(post.id).
+ *    (해시가 중간에 유실돼도 살아남는 쿼리 형식 — blog.html 은 `?post={id}` 와 `#/post/{id}` 둘 다 인식한다)
  *  - 공유하기: navigator.share(files + text) + 글 직링크를 클립보드에도 자동 복사(iOS 카카오톡 text 누락 대비).
  *  - 미리보기 모달에서 공유하기 / 카드 저장(PNG)
  *  - 미리보기·모달 DOM 은 blog.html 의 #shareBackdrop 을 쓴다.
@@ -963,15 +964,19 @@
   /* ------------------------------------------------------------------ *
    * 공유 · 저장
    * ------------------------------------------------------------------ */
-  /* 글 직링크 — blog.html 기본 URL(해시·쿼리 제외) + `#/post/` + encodeURIComponent(post.id)
-     state.post 가 아직 없으면 지금 보고 있는 해시(`#/post/{id}`)를 그대로 쓴다 */
+  /* 글 직링크 — blog.html 기본 URL(해시·쿼리 제외) + `?post=` + encodeURIComponent(post.id)
+     해시(#/post/…)는 공유·미리보기 과정에서 잘려 나가기 쉬워 쿼리 형식을 쓴다.
+     blog.html route() 는 `?post={id}` 와 `#/post/{id}` 둘 다 같은 글로 연다.
+     state.post 가 아직 없으면 지금 보고 있는 해시·쿼리의 id 를 그대로 쓴다 */
   function buildPostUrl() {
     var post = state.post || {};
     var base = String(global.location.href).split('#')[0].split('?')[0];
     var id = post.id == null ? '' : String(post.id);
-    if (id) return base + '#/post/' + encodeURIComponent(id);
+    if (id) return base + '?post=' + encodeURIComponent(id);
     var m = String(global.location.hash || '').match(/^#\/post\/(.+)$/);
-    return m ? base + '#/post/' + m[1] : base;
+    if (m) return base + '?post=' + m[1];
+    var qm = String(global.location.search || '').match(/[?&]post=([^&]+)/);
+    return qm ? base + '?post=' + qm[1] : base;
   }
 
   function buildShareText() {
