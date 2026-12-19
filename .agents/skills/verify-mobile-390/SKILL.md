@@ -313,7 +313,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v34`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v35`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -336,7 +336,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 63 | 타인 수정 차단 | B 가 공개 글 `write.html?edit={id}` → `#missingView` `이 글은 고칠 수 없어요` + `#missingSwitchBtn` 보임 → 누르면 로그아웃 후 강제 `#authOverlay` |
 | 64 | 삭제 | `🗑 삭제` 첫 탭 → `🗑 정말 삭제?`(아직 문서 있음) → 3초 안 두 번째 탭 → Firestore 문서 삭제 · 목록 복귀 |
 | 65 | 예전 localStorage 🔒 글 | 로그아웃엔 목록에 없음 → 로그인 시 `claimLegacyPrivateEssays` 가 `authorUid` 채움 → 목록·본인 액션 보임 → 🌐 전환 시 Firestore `legacy-local-verify-1` 생성·localStorage 사본 삭제 → 다시 🔒 → 삭제 |
-| 66 | 인앱 브라우저 가드 | Android `KAKAOTALK` UA: 로그인 모달에 `.inapp-guard` · `.inapp-guard-open` href `kakaotalk://web/openExternal?url=…` · Google 버튼 클릭 시 `signInWithGoogle` 미호출 + `PickleToast` 경고. iOS `KAKAOTALK` UA: `.inapp-guard-open` 없음 · `우측 하단 ··· → Safari로 열기` · `🔗 링크 복사`. 일반 Chrome/Safari UA: 배너 없음 · Google 정상 호출 |
+| 66 | 인앱 브라우저 가드 | `.inapp-guard-actions` computed `justify-content: center` · 버튼 줄 좌우 여백 대칭(±2px) · Android `KAKAOTALK` UA: 로그인 모달에 `.inapp-guard` · `.inapp-guard-open` href `kakaotalk://web/openExternal?url=…` · Google 버튼 클릭 시 `signInWithGoogle` 미호출 + `PickleToast` 경고. iOS `KAKAOTALK` UA: `.inapp-guard-open` 없음 · `우측 하단 ··· → Safari로 열기` · `🔗 링크 복사`. 일반 Chrome/Safari UA: 배너 없음 · Google 정상 호출 |
 | 67 | `InAppBrowserGuard` 범용 API | `detect(ua)` · `buildExternalUrl(url)`(`kakaotalk://` · `intent://…#Intent;scheme=https;package=com.android.chrome;end` · iOS `''`) · `openExternal` · `copyUrl(url, onToast)` · `renderBanner(container, opts)`(멱등 · `removeBanner`) |
 | 68 | 규칙 라이브 | `tmp` 의 규칙 테스트: 공개 조회 OK · 비공개 타인 get/query 거부 · `authorUid` 위조 create 거부 · 타인 update/delete 거부 · 본인 토글 OK · `user_profile` 타인/익명 거부 · 역할 상승 거부 |
 
