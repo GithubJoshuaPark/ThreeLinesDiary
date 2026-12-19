@@ -13,7 +13,7 @@ description: 세 줄 일기·여백의 기록(blog.html)·긴 글 쓰기(write.h
 - `id`는 바꾸지 않는다(직링크 `?post={id}`·`#/post/{id}` 둘 다 `id`로 글을 찾는다).
 - 허용 `trackId`는 정확히 **`"threeLineDiary"` | `"simpleEssay"`** 둘뿐이다. 《SimpleLife》 같은 옛 이름을 쓰지 않는다.
 - `assets/share-card.js`(《세 줄 일기》)와 `assets/blog-share-card.js》(《여백의 기록》)는 **서로 덮어쓰지 않는다.**
-- 캐시 대상 파일이 바뀌면 `sw.js` `CACHE_NAME`을 올린다(현재 `tld-v37` → `tld-v38` 이상).
+- 캐시 대상 파일이 바뀌면 `sw.js` `CACHE_NAME`을 올린다(현재 `tld-v38` → `tld-v38` 이상).
 - **긴 글 인증은 Firebase Auth 하나다(2026-12-19)**: `blog.html`·`write.html`은 `assets/firebase-auth.js`(`TldFirebaseAuth`)·`assets/auth-ui.js`(`TldAuthUI`)를 쓰고, `write.html` 은 로그인 + `emailVerified` 전에는 `#authOverlay` 강제 모달로 막는다. PIN 비밀번호·SHA-256 해시·기기 프로필(`tld_author_db`)·`user_profile` 작성자 문서를 다시 넣지 않는다.
 - **글의 주인은 `authorUid === user.uid`**: 🌐 `visibility:'public'` · 🔒 `visibility:'private'` 모두 Firestore `essays/{id}` 에 저장한다. 🔒 는 보안 규칙상 로그인한 작성자 본인만 목록·상세에서 본다(공개 읽기는 `visibility != 'private'`). 본인 글만 원탭 `toggleVisibility(id)`(같은 문서 `visibility` 변경) · `updateEssay` · `removeEssay` 가 된다. 예전 `localStorage` `tld_private_essays_v1` 🔒 글은 하위 호환으로 읽히고 첫 로그인에 `authorUid` 가 채워지며 수정·전환 시 Firestore 로 올라간다.
 - **인앱 브라우저 가드**: 로그인 모달이 열릴 때 인앱(KAKAOTALK·NAVER·Instagram·Facebook·Line·Android WebView)이면 `assets/inapp-browser-guard.js`(`InAppBrowserGuard`)의 `renderBanner` 배너(외부 브라우저 열기 · 링크 복사)를 띄우고 Google 버튼은 안내 토스트로 막는다.
@@ -33,7 +33,7 @@ print('version', d.get('version'), 'tracks', d.get('tracks'), 'posts', len(d.get
 for p in d.get('posts', []):
     print(' -', p.get('id'), '|', p.get('trackId'), '|', p.get('date'), '|', p.get('title'), '| body', len(p.get('body','')), 'chars')
 PY
-grep -n "CACHE_NAME" sw.js               # 현재 tld-v37
+grep -n "CACHE_NAME" sw.js               # 현재 tld-v38
 ```
 
 ## 2. 긴 글 추가 (trackId `"simpleEssay"`)
@@ -119,9 +119,9 @@ python3 -m json.tool data/posts.json > /dev/null && echo "JSON OK"
 ## 4. `sw.js` 캐시 버전 상향
 
 ```bash
-sed -n 1p sw.js      # const CACHE_NAME = 'tld-v37';
+sed -n 1p sw.js      # const CACHE_NAME = 'tld-v38';
 ```
-- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v37` → `tld-v38`** (예: `sed -i "s/tld-v37/tld-v38/" sw.js`).
+- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v38` → `tld-v39`** (예: `sed -i "s/tld-v38/tld-v38/" sw.js`).
 - 새 정적 파일을 추가하면 `ASSETS` 배열에도 넣는다(`./index.html`, `./blog.html`, `./write.html`, `./data/posts.json`, `./manifest.webmanifest`, `./assets/*.js`(`essay-store.js` 포함), 아이콘 4종).
 - `sw.js`의 `fetch`는 `url.origin === self.location.origin`일 때만 Cache-First로 처리하고 외부 오리진(Firestore·gstatic·웹폰트)은 `return`으로 통과시킨다 — 이 가드를 빼면 Firestore 응답을 가로채게 된다.
 - `og-image.png`를 교체하면 본체 meta의 `?v=4`도 올린다.
@@ -164,7 +164,7 @@ sed -n 1p sw.js      # const CACHE_NAME = 'tld-v37';
 - [ ] 공개↔비공개 전환 후 localStorage·Firestore에 같은 id 중복 0건 · 실패 시 롤백
 
 [배포]
-- [ ] sw.js CACHE_NAME을 tld-v38+로 상향, 새 정적 자산은 ASSETS에 추가(현재 tld-v37)
+- [ ] sw.js CACHE_NAME을 tld-v39+로 상향, 새 정적 자산은 ASSETS에 추가(현재 tld-v38)
 - [ ] 로컬 390×844 Playwright: 본체 + blog.html, 라이트/다크, 콘솔 에러 0 · 가로 넘침 0px
 - [ ] main 커밋·푸시 → raw HTTP 200 + MD5 일치 → 라이브 HTTP 200 + sw.js 새 CACHE_NAME + 라이브 Playwright
 - [ ] 대시보드 dashboard.json 동기화 → validate_tokens 0건 → 재배포
@@ -180,5 +180,21 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v37`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v38`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
+
+
+---
+
+## 긴 글 사진 추가·수정·삭제 절차 (2026-12-19 · tld-v38)
+
+- **압축 모듈**: `assets/image-compress.js`(`PickleImageCompress` — 공통 복사용, `pickle-prjs-dash-board/assets/image-compress.js` 와 같은 파일) · **캐시 모듈**: `assets/image-cache.js`(`PickleImageCache` — 공통 복사용, Dashboard 사본과 같은 파일). `blog.html`·`write.html` 은 `essay-store.js` 보다 먼저 `image-cache.js`(write 는 `image-compress.js` 도) 를 포함한다. `sw.js` `ASSETS` 와 `CACHE_NAME` 에 반영.
+- **Firestore 문서**: `essays/{id}` 에 `images: [{ path, url, width, height, sizeBytes }]` (≤5장). 정적 `data/posts.json` 글에는 선택 필드(없으면 `[]`).
+- **Storage 경로**: `essays/{uid}/{postId}/{idx}_{rand16hex}.{ext}` · 최대 2MB · `image/webp|jpeg|png` · 업로드 `customMetadata {visibility:'public'|'private', postId, uid}`.
+- **저장 순서(createEssay)**: ① 문서 확정 → ② `uploadEssayImages` → ③ 문서 `images[]` 갱신. 실패 시 올라간 객체·캐시와 새 문서를 롤백.
+- **수정(updateEssay)**: `images`(유지 기존) + `newImages`(새 압축 결과) ≤ 5장. 공개 범위가 바뀌면 유지 이미지의 metadata.visibility 를 맞추고, 뺀 기존 이미지는 문서에서 먼저 빼고 저장 뒤 `deleteEssayImages`(Storage `deleteObject` + IndexedDB 키 삭제).
+- **삭제(removeEssay(id, source, storage, images))**: Firestore 문서 삭제 → Storage 이미지 삭제 + 캐시 키 정리.
+- **공개 범위 전환(toggleVisibility)**: 문서와 함께 각 이미지의 `customMetadata.visibility` 를 동기화(공개는 문서 먼저 → metadata public, 비공개는 metadata private 먼저 → 문서). 응답 `imagesSync:{updated, failed}`.
+- **표시(blog.html)**: `EssayStore.getImageDisplayUrl(post, image)` → `PickleImageCache.resolve(path, fetcher, meta)` — IndexedDB(`tld_image_cache_v1`) 히트면 네트워크 0(object URL · 카드 `data-cache="hit"`), 미스면 공개 글은 URL fetch · 🔒 비공개 글은 작성자 인증 `getBlob` 후 캐시 저장. 라이트박스 `#lightbox` 로 확대. 다시 그리거나 목록으로 갈 때 `PickleImageCache.revoke(url)`.
+- **🧹 로컬캐시 초기화**: `PickleImageCache.clear()` 로 이미지 캐시만 비운다(일기·설정·`tld_share_bg_db` 는 보존).
+- **검증**: `verify-mobile-390` 스킬 §10(#69~#81). Storage 규칙 정본은 `pickle-prjs-dash-board/firebase/storage.rules`(customMetadata.visibility 기반 — `firestore.get` 교차 서비스는 공개 읽기 403 으로 실패 확인).
