@@ -1,0 +1,104 @@
+# 00 · 디자인·UI 전역규칙 (세 줄 일기 · ThreeLinesDiary)
+
+> **이 문서의 성격**: 반드시 지켜야 할 **규칙(MUST / MUST NOT)** 체크리스트다.
+> 화면 구조·DOM ID·저장소 키·스키마 같은 **사실**은 [`../../AGENTS.md`](../../AGENTS.md), 실행 순서는 `.agents/skills/`를 본다.
+> 적용 시점: `index.html`·`blog.html`·`assets/*.js`·아이콘·OG·공유 카드·문구를 만들거나 고칠 때 **항상**.
+
+---
+
+## 1. 최상위 디자인 원칙 (2026-12-19 확정 — 전 프로젝트 공통)
+
+- [ ] **극단적 UI를 추구한다.** 첫 화면은 `날짜 + 유리판 카드(세 줄) + 하단 3버튼(지난 일기·내보내기·긴 글)`뿐이다. 보조 기능은 `···` 더보기 시트와 각 시트 안으로 접는다. 불필요한 메뉴·배지·아이콘 타일을 추가하지 않는다.
+- [ ] **중복·반복을 지양한다.** 같은 목적지·같은 기능을 두 곳에 두지 않는다 — 예: `blog.html` 더보기 시트에 `《세 줄 일기》 열기` 링크를 두지 않는다(`←`가 복귀). 본체 더보기 시트에 `여백의 기록` 링크를 두지 않는다(하단 `긴 글`이 담당). 얼굴·테마·글씨체 등 같은 설정을 두 시트에 중복 배치하지 않는다.
+- [ ] **모든 요소에 명확한 존재·기능의 이유와 설명력이 있어야 한다.** 왜 이 버튼/필드가 이 화면에 있는지 한 문장으로 못 답하면 넣지 않는다. 새 항목은 기존 시트의 `.more-list` 안 `.more-item`(`.fs-item`) 형태로 이어 붙인다.
+- [ ] **심미적 아름다움도 함께 추구한다.** 투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울, 부드러운 시트 전환은 유지하되 정보의 층을 걷어낸다.
+- [ ] **단계적 원자적 개발**: 수정 전 원인 분석과 단계 표. "n차 마감"은 그 시점을 버전으로 확정.
+
+---
+
+## 2. 화면 구조 불변식
+
+- [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
+- [ ] **차일드 `blog.html` 더보기 시트는 4항목**만: `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화`. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `···`(`#moreBtn`)만.
+- [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="blog.html"`인 `<a class="tap past-toggle prj-btn">`.
+- [ ] **선택지는 순환토글 우선**: ① 프랭클린 실행 기호(`#priorityStatusBtn`) ○ → ✓ done → ● doing → → carry → × cancel → ○ ② 테마 ☀️↔🌙 ③ 글자 크기 `Aa` 4단계(`기본/+2/+4/+6`) ④ A/B/C 등급(`#rankBtn`) ⑤ 기간 필터(달력 ‹ ›) ⑥ 글씨체는 시트에서 1개 선택. 버튼을 나열하지 않는다.
+- [ ] **선택지를 한 번에 나열해 고르게 하지 않는다** — 버튼 하나를 먼저 두고, 누른 뒤에 갈래를 보여 준다.
+- [ ] `#dateLabel`은 항상 한 줄(`white-space: nowrap`). 날짜가 두 줄로 내려가면 결함이다.
+- [ ] 아이콘·OG 썸네일에 숫자/고정 텍스트를 넣지 않는다(3D 파스텔 캐릭터 일러스트 계열 유지).
+
+---
+
+## 3. 모바일 390×844 우선 · 터치
+
+- [ ] **390×844 세로 화면에서 먼저** 확인한다. 가로 넘침 0px(`document.documentElement.scrollWidth === clientWidth === 390`), 잘림·겹침 0건 — 본체·`blog.html`·모든 시트 각각.
+- [ ] `viewport`(`maximum-scale=1.0, user-scalable=no, viewport-fit=cover`), `touch-action: manipulation`, 전역 `user-select: none`(입력 textarea·`#postBody` 읽기 예외) 유지.
+- [ ] 터치 타깃 44×44px(원형 `···` `#moreMenuBtn`·얼굴 버튼 포함). `env(safe-area-inset-*)`로 홈 인디케이터·노치 회피.
+- [ ] 입력 줄(`.line`)은 최대 3줄 높이 후 내부 스크롤(`autoGrow`).
+
+---
+
+## 4. 화이트 기본 · 다크 모드 · 유리판 룩
+
+- [ ] **화이트가 기본**이다. `html[data-theme="dark"]` 또는 `tld_theme === 'dark'`일 때만 다크. 첫 페인트 전에 `tld_theme`을 읽어 테마를 적용한다(깜빡임 방지). `theme-color` meta는 라이트 `#e3f6ee` / 다크 `#0a0f2c`.
+- [ ] 유리판 룩: 반투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울 모션, 최소 대비 4.5:1 이상. 새 컴포넌트는 라이트·다크 양쪽 색을 정의한다.
+- [ ] 두 페이지(`index.html`·`blog.html`)가 같은 테마를 쓴다.
+
+---
+
+## 5. 타이포그래피 · `--app-font` 전면 상속
+
+- [ ] 글씨체는 `FontSelect`(`assets/font-select.js`, `storageKey: 'tld_font'`, `defaultFontId: 'gaegu'`, `cssVar: '--app-font'`, `scaleVar: '--font-scale'`)가 관리한다. 두 페이지 모두 같은 키를 읽고 쓴다. 글씨체 변경 시 `PickleFontSize.rebase()`와 `.line` input 이벤트로 높이를 다시 맞춘다.
+- [ ] 글자 크기는 `PickleFontSize`(`assets/font-size-toggle.js`, `storageKey: 'tld_font_size_step'`, 0/+2/+4/+6px)가 본체 `.fs-head-actions`와 차일드 `#fontSizeMount`에 마운트되고, 본체 더보기 시트의 `#moreFontSizeRow` 세그먼트와 양방향 동기화된다. 본체 `exclude` 목록(상단·달력·더보기 시트 등)과 차일드 `exclude` 목록(`.head`·`.fs-backdrop` 등)을 유지한다.
+- [ ] **`button`, `input`, `textarea`, `select`, `a`를 포함한 모든 텍스트 요소가 `font-family: inherit` 또는 `var(--app-font, …)`를 상속해야 한다.** iOS Safari에서 시트 안쪽·버튼이 시스템 서체로 남지 않게 새 요소마다 확인한다(과거 시트 8곳 누락 사례).
+- [ ] 막대 그래프 숫자·월 라벨 등 스케일에서 제외할 요소는 `data-fs-lock`을 붙인다.
+
+---
+
+## 6. 버튼 & `PrjBtnStyle`
+
+- [ ] 모든 버튼(상단 얼굴·`···`, 하단 `지난 일기`·`내보내기`·`긴 글`, 모든 시트의 액션·닫기·썸네일, `blog.html`의 `←`·`···`·`✨ 공유 카드`·이전/다음·공유 카드 모달 버튼)은 `PrjBtnStyle`의 `.prj-btn` 클래스를 쓴다. 새 버튼에 별도 글래스 CSS를 만들지 않는다.
+- [ ] `PrjBtnStyle.init` 옵션 유지 — 본체 `{selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary', iconSelector:'.btn-theme, .sc-close'}` / 차일드 `{selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary, .share-btn', iconSelector:'.sc-close, .icon-btn'}`. 물 수제비 3중 파동·G5 `783.99Hz` 솔 음·`.prj-pressed`.
+- [ ] 사운드는 사용자 제스처 뒤에만(`AudioContext` resume 재시도). 테마 전환·등급 변경·완료(`playDoneChime`) 등 기존 합성음 유지.
+
+---
+
+## 7. `🧹 로컬캐시 초기화` 규칙 (사용자 데이터 보존)
+
+- [ ] 두 페이지의 `#clearCacheBtn`은 **일기·설정을 남기고 화면 캐시만** 비운다: (본체) `flush()` → `caches.keys()` 전부 삭제 → SW 등록 전부 해제 → `?_cb=<timestamp>` 쿼리로 `location.replace()`. 차일드도 같은 과정(더보기 시트 닫기 포함).
+- [ ] **절대 지우지 않는다**: `localStorage`의 모든 일기 키 `j|YYYY-MM-DD|*`(1·2·3·rank·status·done), 설정 `tld_theme`·`tld_font`·`tld_font_size_step`·`tld_face_v1`·`tld_mission_v1`·`tld_share_bg_id`·`tld_share_bg_ls`, IndexedDB `tld_share_bg_db`(배경 사진). `localStorage.clear()`를 넣지 않는다.
+- [ ] 라벨·설명은 `🧹 로컬캐시 초기화` / `일기·설정은 남기고 화면 캐시만 새로고침`을 유지한다.
+
+---
+
+## 8. 공유 카드 불변식
+
+- [ ] 《세 줄 일기》 카드 = `assets/share-card.js`(`ShareCard`), 《여백의 기록》 카드 = `assets/blog-share-card.js`(`BlogShareCard`). **서로 덮어쓰지 않는다.** 둘 다 1080×1350 · 4계층 유리 카드(배경 → 프로스티드 → 유리 카드 → 내용).
+- [ ] 본체 카드: 유리 카드 투명도 `0.58 → 0.54 → 0.52`, 모든 글씨 Bold(700), 워터마크 `세 줄 · githubjoshuapark.github.io/ThreeLinesDiary`, 파일명 `세줄일기_YYYY-MM-DD.png`. 연간 카드 파일명 `세줄일기_연간회고_YYYY.png`. 차일드 파일명 `여백의기록_{date}.png`.
+- [ ] 공유는 `navigator.share`(files) → 미지원 시 클립보드/텍스트 복사 → PNG 저장 폴백 순. `document.fonts.load`(최대 1.8초) 후 현재 손글씨 스택으로 그린다.
+- [ ] 공유 카드 모달·썸네일의 모든 버튼도 `.prj-btn`.
+
+---
+
+## 9. 모션 · 접근성
+
+- [ ] `prefers-reduced-motion: reduce`에서는 빛망울 등 장식 모션만 줄이고 핵심 피드백(토스트·완료 차임·시트 전환)은 유지.
+- [ ] `@keyframes` 안에서 CSS 변수 `calc()` 조합 금지, 이동은 `translate3d`/WAAPI 우선.
+- [ ] 시트/모달은 `role="dialog"`, `aria-modal="true"`, 닫기 버튼(`.fs-close`/`✕`), 바깥 클릭·ESC 닫기. 토글은 `aria-pressed`/`aria-expanded`, 토스트는 `role="status" aria-live="polite"`.
+
+---
+
+## 10. UI 변경 커밋 전 체크리스트 (복사해 사용)
+
+```text
+- [ ] 1. 첫 화면이 날짜 + 유리판 세 줄 + 하단 3버튼인가? 새 요소가 더보기/시트로 접혔는가?
+- [ ] 2. 새 요소의 존재 이유를 한 문장으로 설명할 수 있는가? 두 페이지·두 시트 사이 중복 링크/설정이 없는가?
+- [ ] 3. 본체 더보기 6항목 · blog 더보기 4항목을 유지했는가?
+- [ ] 4. 선택지가 3개 이상이면 순환토글로 접었는가?
+- [ ] 5. 390×844 라이트·다크에서 가로 넘침 0px · #dateLabel 한 줄 · 모든 시트 넘침 0인가?
+- [ ] 6. 모든 버튼이 PrjBtnStyle(.prj-btn)이고 새 button/input/a/textarea가 --app-font(font-family: inherit)를 상속하는가?
+- [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
+- [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
+- [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
+- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v26+로 올렸는가?
+- [ ] 11. verify-mobile-390 스킬(본체 + blog.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
+```
