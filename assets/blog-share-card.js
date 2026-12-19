@@ -960,13 +960,15 @@
   /* ------------------------------------------------------------------ *
    * 공유 · 저장
    * ------------------------------------------------------------------ */
-  /* 글 직링크 — blog.html 기본 URL(해시·쿼리 제외) + `#/post/` + encodeURIComponent(post.id) */
+  /* 글 직링크 — blog.html 기본 URL(해시·쿼리 제외) + `#/post/` + encodeURIComponent(post.id)
+     state.post 가 아직 없으면 지금 보고 있는 해시(`#/post/{id}`)를 그대로 쓴다 */
   function buildPostUrl() {
     var post = state.post || {};
     var base = String(global.location.href).split('#')[0].split('?')[0];
     var id = post.id == null ? '' : String(post.id);
-    if (!id) return base;
-    return base + '#/post/' + encodeURIComponent(id);
+    if (id) return base + '#/post/' + encodeURIComponent(id);
+    var m = String(global.location.hash || '').match(/^#\/post\/(.+)$/);
+    return m ? base + '#/post/' + m[1] : base;
   }
 
   function buildShareText() {
