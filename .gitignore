@@ -6,3 +6,6 @@ dist/
 # OS·편집기 찌꺼기
 .DS_Store
 *.log
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
