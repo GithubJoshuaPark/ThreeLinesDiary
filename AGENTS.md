@@ -28,7 +28,7 @@
 | 저장소 | `GithubJoshuaPark/ThreeLinesDiary` (`main`) |
 | 목적 | 매일 세 줄(**오늘 마음에 남은 것 · 감사한 것 하나 · 내일의 우선순위 하나**)을 유리판 UI 위에 가볍게 적고 돌아보는 극단적 단순 일기 웹앱 + 같은 지붕 아래 긴 글 페이지 |
 | 기술 스택 | 단일 Vanilla HTML/CSS/JS: `index.html`(약 4,600줄 · 178 KB) + 차일드 `blog.html`(약 1,100줄) + `write.html`(약 800줄) + 정적 데이터 `data/posts.json` + 공용 `assets/essay-store.js`(Firestore 11.10.0 CDN ESM 동적 import) + PWA(`sw.js`, `manifest.webmanifest`). 프레임워크·번들러·빌드 없음. 외부 요청은 글씨체 웹폰트 · Firestore(`joshua-24f46`)뿐 |
-| Service Worker | `sw.js` — 캐시 이름 **`tld-v32`**, **Cache-First**(§3.5). 같은 오리진 정적 자산만 다루고 외부 요청은 그대로 통과 |
+| Service Worker | `sw.js` — 캐시 이름 **`tld-v33`**, **Cache-First**(§3.5). 같은 오리진 정적 자산만 다루고 외부 요청은 그대로 통과 |
 | 현재 글 | `data/posts.json` `posts: []`(정적 기본 글 없음 — 2026-12-19 오늘 글을 Firestore로 이관) · Firestore `essays/2026-12-19-unfinished-floor-house`(🌐 모두보기 · author `Joshua` · `locationLine: "2026년 12월, 인천에서"` · `date: "2026-12-19"`) · localStorage `tld_private_essays_v1`(🔒 나만보기)가 병합된다 |
 | 기본 테마 | **화이트(라이트)** → `tld_theme === 'dark'`일 때만 다크 |
 
@@ -52,10 +52,11 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 ├── index.html                        # ★ 본체 — 유리판 세 줄 일기 (마크업+CSS+JS, 약 4,600줄)
 ├── blog.html                         # ★ 차일드 《여백의 기록》 — 긴 글 목록·읽기(?post={id} · #/post/{id})·공유 카드·수정/삭제
 ├── write.html                        # ★ ✍️ 긴 글 쓰기 / 고치기 — 🔒 나만보기 ↔ 🌐 모두보기 · 비밀번호 (6자 이상 · 공백 제외 영문·숫자·특수문자)
-├── sw.js                             # Service Worker (CACHE_NAME = 'tld-v32')
+├── sw.js                             # Service Worker (CACHE_NAME = 'tld-v33')
 ├── manifest.webmanifest              # PWA (name "세 줄 일기 · Three Lines Diary", theme #e3f6ee)
 ├── data/
 │   └── posts.json                    # 통합 글 자료 (version 1 · tracks · posts[], §4 스키마) — 정적 기본 글
+│   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 1 · ko 33키 · langs ["ko"])
 ├── assets/
 │   ├── font-select.js                # FontSelect (storageKey 'tld_font', default 'gaegu', cssVar '--app-font', scaleVar '--font-scale')
 │   ├── font-size-toggle.js           # PickleFontSize (storageKey 'tld_font_size_step', 0/+2/+4/+6px)
@@ -63,7 +64,11 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 │   ├── essay-store.js                # EssayStore — SHA-256(salt:pin) · 🔒 localStorage · 🌐 Firestore essays · 기기 프로필 IndexedDB(tld_author_db) · Firestore user_profile · 공개 전환 toggleVisibility · 병합 조회 (§3.2c)
 │   ├── share-card.js                 # ShareCard — 《세 줄 일기》 전용 1080×1350 4계층 유리 공유 카드 + 배경 저장(IndexedDB). 덮어쓰기 금지
 │   ├── blog-share-card.js            # BlogShareCard — 《여백의 기록》 전용 1080×1350 공유 카드(꼬리말 QR 포함 · 🔒 글은 noLink). share-card.js와 별개
+│   ├── rtdb-i18n.js                  # RtdbI18n — localStorage 캐시 + Firebase RTDB /i18n/{projectId} 버전 비교 + 정적 JSON·내장 사본 폴백
 │   └── splash/                       # iOS 네이티브 런치 이미지 (light/dark)
+├── scripts/
+│   ├── validate_i18n.py              # UI i18n 검증기 (스키마·언어 정합성·placeholder·data-i18n 참조·내장 사본) — 정본은 pickle-prjs-dash-board/scripts/
+│   └── sync_rtdb_i18n.py             # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify·--embed)
 ├── og-image.png                      # 1200×630 공유 이미지 (index: og-image.png?v=4, blog: og-image.png)
 ├── apple-touch-icon.png (180×180) / icon-192.png / icon-512.png / favicon-32.png
 └── .agents/
@@ -193,16 +198,32 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 | `tld_private_essays_v1` | JSON 배열(🔒 나만보기 글 레코드, 최신이 앞) | `write.html`·`blog.html` (`EssayStore`) — **서버로 보내지 않는다** |
 | `tld_essay_author_v1` | 마지막으로 쓴 닉네임(≤30자) | `write.html` 닉네임 미리 채우기 |
 | `tld_edit_grant_v1` (**sessionStorage**) | JSON `{ id, exp }` (15분) | blog 비밀번호 모달 → `write.html?edit={id}` 진입 확인 토큰(비밀번호 아님) |
+| `three-lines-diary_i18n_v1` | `{projectId, version, updatedAt, defaultLang, langs, strings, _source, _syncedAt}` JSON | UI i18n 기기 캐시(`assets/rtdb-i18n.js`) — 부팅 즉시 동기 로드, RTDB `/i18n/three-lines-diary` version 비교로 자동 갱신. `🧹 로컬캐시 초기화`는 지우지 않는다 |
 
 **IndexedDB**: ① DB `tld_share_bg_db` · object store `backgrounds`(keyPath `id`, index `createdAt`) — 레코드 `{ id, dataUrl, createdAt }`. 업로드 사진은 최대 변 1200px 리사이징 · JPEG 0.86, 최근 8장 보관(초과 시 가장 오래된 것 삭제), 개별 삭제 `×` 가능. ② DB `tld_author_db` · object store `profiles`(keyPath `'id'`) — 기기 작성자 프로필 `current` `{ id:'current', nickname, authorId, pinHash, salt, projectKeys, updatedAt }`. 평문 비밀번호 저장 없음. `🧹 로컬캐시 초기화`는 두 DB 모두 보존한다.
 
-### 3.5 `sw.js` 캐싱 전략 (현재 `CACHE_NAME = 'tld-v32'`)
+### 3.5 `sw.js` 캐싱 전략 (현재 `CACHE_NAME = 'tld-v33'`)
 
-- **ASSETS**(설치 시 `c.addAll`): `./`, `./index.html`, `./blog.html`, `./write.html`, `./data/posts.json`, `./manifest.webmanifest`, `./assets/font-select.js`, `./assets/font-size-toggle.js`, `./assets/share-card.js`, `./assets/blog-share-card.js`, `./assets/prj-btn-style.js`, `./assets/essay-store.js`, `./apple-touch-icon.png`, `./icon-192.png`, `./icon-512.png`, `./favicon-32.png`.
+- **ASSETS**(설치 시 `c.addAll`): `./`, `./index.html`, `./blog.html`, `./write.html`, `./data/posts.json`, `./data/three-lines-diary_i18n.json`, `./manifest.webmanifest`, `./assets/font-select.js`, `./assets/font-size-toggle.js`, `./assets/share-card.js`, `./assets/blog-share-card.js`, `./assets/prj-btn-style.js`, `./assets/essay-store.js`, `./assets/rtdb-i18n.js`, `./apple-touch-icon.png`, `./icon-192.png`, `./icon-512.png`, `./favicon-32.png`.
 - `install`: `c.addAll(ASSETS)` + `self.skipWaiting()`. `activate`: 현재 `CACHE_NAME`이 아닌 캐시 삭제 + `self.clients.claim()`.
 - `fetch`: GET만. **같은 오리진(`url.origin === self.location.origin`)만 처리** — `firestore.googleapis.com`·`www.gstatic.com`·웹폰트 같은 외부 요청은 가로채지도, 캐싱하지도 않고 `return`으로 브라우저에 맡긴다. 같은 오리진은 **Cache-First** — `caches.match(request, { ignoreSearch: true })`가 있으면 캐시 반환, 없으면 네트워크(`fetch`). `ignoreSearch`라서 `?post={id}` 직링크·`_cb=` 쿼리가 붙어도 같은 경로의 프리캐시(`blog.html`·자산)가 그대로 매칭된다(오프라인 직링크 포함). 네트워크 결과를 캐시에 저장하지 않는다(동적 캐시 없음).
-- **함의**: `index.html`·`blog.html`·`write.html`·`data/posts.json`·`assets/*.js`·`og-image.png`(HTML meta) 등 내용이 바뀌면 반드시 `CACHE_NAME`을 올려야 사용자에게 반영된다. 현재 `tld-v32` → **다음 변경 시 `tld-v33`**. `og-image.png`는 `sw.js` ASSETS에 없지만 HTML meta·HTTP 캐시를 고려해 바꾸면 `?v=` 쿼리를 올린다(index는 `?v=4`).
+- **함의**: `index.html`·`blog.html`·`write.html`·`data/posts.json`·`assets/*.js`·`og-image.png`(HTML meta) 등 내용이 바뀌면 반드시 `CACHE_NAME`을 올려야 사용자에게 반영된다. 현재 `tld-v33` → **다음 변경 시 `tld-v34`**. `og-image.png`는 `sw.js` ASSETS에 없지만 HTML meta·HTTP 캐시를 고려해 바꾸면 `?v=` 쿼리를 올린다(index는 `?v=4`).
 - **🧹 로컬캐시 초기화(본체·blog·write `#clearCacheBtn`)**: `caches.keys()` 전부 삭제 → SW 등록 전부 `unregister()` → `location.href`에 `_cb=<Date.now()>`를 붙여 새로고침(본체는 `flush()` → 토스트 먼저). **`localStorage`(일기 `j|*`·설정 `tld_*`·🔒 글 `tld_private_essays_v1`)와 IndexedDB(`tld_share_bg_db`·`tld_author_db` 기기 프로필)는 지우지 않는다.**
+
+---
+
+### 3.6 UI i18n (JSON 정본 · localStorage 캐시 · Firebase RTDB `/i18n` · 2026-12-19)
+
+- **정본**: `data/three-lines-diary_i18n.json` (`projectId` `three-lines-diary` · `version` 1 · `defaultLang` `ko` · `langs` `["ko"]` · `strings.ko` 33키). 3개 프로젝트 공통 스키마 `{projectId, version, updatedAt, defaultLang, langs, strings}` — 단일 언어(`ko`)로 시작하고 언어를 늘릴 때 `langs`에 추가한다.
+- **런타임**: `index.html`·`blog.html`·`write.html` 모두 `assets/rtdb-i18n.js`(`window.RtdbI18n`)를 `projectId: 'three-lines-diary'`로 초기화한다. ① `localStorage['three-lines-diary_i18n_v1']` 동기 로드(0ms) → ② 백그라운드에서 RTDB `/i18n/three-lines-diary/version.json` 조회, 캐시 버전과 다르면 `/i18n/three-lines-diary.json` 전체를 받아 캐시 갱신 + `onUpdate`(→ `applyTldI18n()` 재적용) → ③ RTDB 실패·미적재 시 `./data/three-lines-diary_i18n.json` 정적 fetch → ④ 각 HTML 끝의 내장 `const I18N_BUILTIN = {...};`(정본 JSON 사본, `--embed`로 갱신).
+- **적용 규칙**: 문구 요소는 `data-i18n="key"`(textContent) · `data-i18n-placeholder="key"` · `data-i18n-aria-label="key"` · `data-i18n-title="key"` 속성으로 연결하고, 스크립트에서 만드는 문구는 `tldT('key')`를 쓴다. `applyTldI18n()`이 `[data-i18n*]`를 순회해 사전 값으로 바꾼다.
+- **UI i18n 후속 절차 (필수 — UI 문구 추가·수정 시)**:
+  1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지).
+  2. HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
+  3. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` — 내용이 바뀌었으면 `version` +1·`updatedAt`(KST) 자동 갱신 → 세 HTML의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치.
+  4. `python3 scripts/validate_i18n.py --all`(또는 `--project three-lines-diary`) → `[PASS]`(exit 0).
+  5. `sw.js` `CACHE_NAME` 상향(현재 `tld-v33`) 후 배포. 기기 캐시는 RTDB 버전 비교로 자동 최신화되고 `🧹 로컬캐시 초기화`는 `three-lines-diary_i18n_v1`를 지우지 않는다.
+- **보안**: RTDB `/i18n`은 공개 읽기 전용(`.read: true`·`.write: false`·`.validate: "false"`). 규칙 변경은 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만. 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`).
 
 ---
 
@@ -275,10 +296,11 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 | 단계 | 무엇을 | 정본 |
 |---|---|---|
 | 1 | 새 글(`data/posts.json`)·공유 카드·설정 변경 — 글 원문 보존 | `.agents/skills/manage-diary-and-essay/SKILL.md` |
-| 2 | `sw.js` `CACHE_NAME` 상향(현재 `tld-v32` → `tld-v33` 이상) | 같은 스킬 4단계 |
+| 2 | `sw.js` `CACHE_NAME` 상향(현재 `tld-v33` → `tld-v34` 이상) | 같은 스킬 4단계 |
 | 3 | 390×844 로컬 검증(본체 + `blog.html` + `write.html`, 라이트/다크) | `verify-mobile-390` 스킬 |
 | 4 | `main` 커밋·푸시 → raw MD5·라이브 HTTP 200·Playwright 라이브 | `01-deploy-and-verify.md` |
 | 5 | `pickle-prjs-dash-board/data/dashboard.json` 동기화 | `manage-diary-and-essay` 스킬 6단계 |
+| 6 | UI 문구를 바꿨다면 i18n 후속 절차(JSON 갱신 → `--bump --embed --deploy --verify` → `validate_i18n.py --all`) | §3.6, `00-design-ui.md` §11 |
 
 ---
 
@@ -292,6 +314,7 @@ python3 -m http.server 8000       # → http://localhost:8000/  (차일드: /blo
 
 - 빌드·설치·의존성 없음. `python3 -m json.tool data/posts.json` 으로 JSON 파싱을 확인할 수 있다.
 - 로컬 서버(https/localhost)에서만 `sw.js`가 등록된다. `file://`로 열면 `fetch('data/posts.json')`이 실패한다.
+- UI i18n 검증·동기화: `python3 scripts/validate_i18n.py --project three-lines-diary` · `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` (정본 스크립트는 `pickle-prjs-dash-board/scripts/` 사본).
 - 수정 후 검증 체크리스트(요약): ① 390×844 라이트/다크에서 `scrollWidth === clientWidth === 390` ② 콘솔 에러·`pageerror` 0건 ③ 일기 저장·새로고침 유지 ④ 공유 시트·1080×1350 프리뷰·PNG ⑤ `blog.html` 목록/읽기/공유 카드/이전·다음 ⑥ 두 페이지 설정 공유(`tld_theme`·`tld_font`·`tld_font_size_step`) ⑦ 🧹 로컬캐시 초기화가 일기·설정을 보존 ⑧ `PrjBtnStyle`·`--app-font` 상속. 자세한 실행은 `verify-mobile-390` 스킬.
 
 ---
@@ -308,4 +331,4 @@ python3 -m http.server 8000       # → http://localhost:8000/  (차일드: /blo
 - **Firestore 보안 규칙 (`joshua-24f46` `user_profile`)**: 2026-12-19 오후 사용자가 콘솔에서 `match /user_profile/{profileId}` 블록을 게시했다 — `allow read: if true`, `allow create, update: if request.resource.data.id == profileId && nickname is string(1~30자) && pinHash is string(64자) && salt is string`. `allow delete` 규칙은 없다(클라이언트에서 문서 삭제 불가 — 남은 테스트 문서는 콘솔에서 지우거나 delete 규칙이 필요하다). 게시 후 `EssayStore.upsertUserProfile`·`verifyAuthorProfile`이 실동작한다(로컬 390×844에서 문서 필드·해시 일치·틀린 비번 `mismatch` 확인). 규칙 변경은 사용자 몫이다.
 - **Firestore SDK 연결**: 모듈형 11.10.0을 gstatic CDN에서 `import()`하며, WebChannel(`firestore.googleapis.com/.../Listen/channel`) 연결을 페이지가 살아 있는 동안 열어 둔다. 자동화 테스트의 `networkidle` 대기는 끝나지 않으므로 `domcontentloaded`/`load` + 고정 대기를 쓴다(`verify-mobile-390`). `sw.js`는 외부 오리진을 가로채지 않는다.
 - **비밀번호의 한계**: PIN 해시(`salt` 포함)는 문서에 함께 공개되므로 비밀번호는 무단 수정을 막는 가벼운 안전장치이지 강한 인증이 아니다. 2026-12-19부터 숫자 6자리 제한을 풀어 **6~32자(공백 제외 영문·숫자·특수문자)**를 받는다. 평문은 어디에도 저장하지 않는다.
-- **README 이력**: 2026-12-19에 `tld-v24`·차일드 더보기 3개 서술을 `tld-v25`·현행 4개 기준으로 정정했다. 같은 날 공유 카드 QR·글 직링크 자동복사 배포에서 `tld-v26`으로 올렸고, 이어서 ✍️ 긴 글 쓰기(`write.html`)·`EssayStore`·Firestore ·🔒/🌐 공개 범위 배포에서 `tld-v27`으로 올렸다. 같은 날 오후 비밀번호 6~32자 확장(숫자 6자리 제한 해제)과 오늘 글의 Firestore 🌐 모두보기 이관(`2026-12-19-unfinished-floor-house`, `posts.json` `posts: []`)에서 `tld-v28`으로 올렸다. 이어서 작성자 프로필(IndexedDB `tld_author_db` + Firestore `user_profile`)·공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`) 배포에서 `tld-v29`로 올렸다. 이어서 《여백의 기록》 더보기 시트의 `📤 공유하기`(🌐 공개 글 상세 전용)·`?post={id}` 직링크 진입(`#postLoading` 로딩 뷰 · `BlogShareCard.buildUrl()` 쿼리 형식 · `sw.js` `ignoreSearch`) 배포에서 `tld-v30`으로 올렸다. 이어서 《여백의 기록》 더보기 시트 극단적 단순화(시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 제거 · `--more-muted`/`--more-accent-ink` 대비 보정 · `html, body { overflow-x: hidden }`, `#themeDesc` 제거) 배포에서 `tld-v31`으로 올렸다. 이어서 모든 바텀시트·모달(더보기·달력·얼굴·글씨체·내보내기·가치관·월간/연간 회고·공유·비밀번호)을 화면 맨 아래에 밀착해 위로 길게 올라오는 롱 바텀시트로 통일(§3.3b — `.fs-backdrop`/`.sc-backdrop` `padding: 0`, `.fs-sheet`/`.sc-sheet` 76dvh~92dvh · 상단만 둥근 28px · `translateY(100%) → 0` `.38s cubic-bezier(0.22, 1, 0.36, 1)`, `prefers-reduced-motion` 존중, `#fsBackdrop` id, `#moreBackdrop` 행 60px, `#faceBackdrop` 히어로·하단 버튼) 배포에서 `tld-v32`로 올렸다. 문서와 코드가 어긋나면 코드·이 AGENTS.md가 정본이다.
+- **README 이력**: 2026-12-19에 `tld-v24`·차일드 더보기 3개 서술을 `tld-v25`·현행 4개 기준으로 정정했다. 같은 날 공유 카드 QR·글 직링크 자동복사 배포에서 `tld-v26`으로 올렸고, 이어서 ✍️ 긴 글 쓰기(`write.html`)·`EssayStore`·Firestore ·🔒/🌐 공개 범위 배포에서 `tld-v27`으로 올렸다. 같은 날 오후 비밀번호 6~32자 확장(숫자 6자리 제한 해제)과 오늘 글의 Firestore 🌐 모두보기 이관(`2026-12-19-unfinished-floor-house`, `posts.json` `posts: []`)에서 `tld-v28`으로 올렸다. 이어서 작성자 프로필(IndexedDB `tld_author_db` + Firestore `user_profile`)·공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`) 배포에서 `tld-v29`로 올렸다. 이어서 《여백의 기록》 더보기 시트의 `📤 공유하기`(🌐 공개 글 상세 전용)·`?post={id}` 직링크 진입(`#postLoading` 로딩 뷰 · `BlogShareCard.buildUrl()` 쿼리 형식 · `sw.js` `ignoreSearch`) 배포에서 `tld-v30`으로 올렸다. 이어서 《여백의 기록》 더보기 시트 극단적 단순화(시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 제거 · `--more-muted`/`--more-accent-ink` 대비 보정 · `html, body { overflow-x: hidden }`, `#themeDesc` 제거) 배포에서 `tld-v31`으로 올렸다. 이어서 모든 바텀시트·모달(더보기·달력·얼굴·글씨체·내보내기·가치관·월간/연간 회고·공유·비밀번호)을 화면 맨 아래에 밀착해 위로 길게 올라오는 롱 바텀시트로 통일(§3.3b — `.fs-backdrop`/`.sc-backdrop` `padding: 0`, `.fs-sheet`/`.sc-sheet` 76dvh~92dvh · 상단만 둥근 28px · `translateY(100%) → 0` `.38s cubic-bezier(0.22, 1, 0.36, 1)`, `prefers-reduced-motion` 존중, `#fsBackdrop` id, `#moreBackdrop` 행 60px, `#faceBackdrop` 히어로·하단 버튼) 배포에서 `tld-v32`로 올렸다. 이어서 UI i18n(`data/three-lines-diary_i18n.json` · `assets/rtdb-i18n.js` · localStorage `three-lines-diary_i18n_v1` + Firebase RTDB `/i18n/three-lines-diary` + `scripts/validate_i18n.py`·`sync_rtdb_i18n.py` · `data-i18n` 속성) 배포에서 `tld-v33`으로 올렸다. 문서와 코드가 어긋나면 코드·이 AGENTS.md가 정본이다.

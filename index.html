@@ -1633,39 +1633,39 @@ html body .sc-backdrop.open .sc-sheet {
     <div class="head-left">
       <div class="face-stage" id="faceStage">
         <span class="face-backlight" aria-hidden="true"></span>
-        <button class="face-btn prj-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" title="얼굴 바꾸기">
+        <button class="face-btn prj-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" data-i18n-aria-label="faceChange" title="얼굴 바꾸기" data-i18n-title="faceChange">
           <img id="headerFaceImg" src="./icon-192.png" alt="내 얼굴" />
         </button>
       </div>
       <div>
-        <button type="button" class="date" id="dateLabel" aria-label="날짜 · 달력 열기"></button>
-        <h1 class="title">세 줄</h1>
+        <button type="button" class="date" id="dateLabel" aria-label="날짜 · 달력 열기" data-i18n-aria-label="dateCalendar"></button>
+        <h1 class="title" data-i18n="appTitle">세 줄</h1>
         <div class="mission-sub" id="missionSub" hidden></div>
       </div>
     </div>
     <div class="head-actions">
-      <button class="btn-theme more-menu-btn prj-btn" id="moreMenuBtn" type="button" aria-label="더보기" title="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+      <button class="btn-theme more-menu-btn prj-btn" id="moreMenuBtn" type="button" aria-label="더보기" data-i18n-aria-label="more" title="더보기" data-i18n-title="more" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
     </div>
   </header>
 
   <div class="today">
     <div class="priority-row" id="priorityRow" hidden>
-      <button id="priorityChip" class="priority-chip" type="button" hidden aria-pressed="false" aria-label="어제 우선순위 완료 체크">
+      <button id="priorityChip" class="priority-chip" type="button" hidden aria-pressed="false" aria-label="어제 우선순위 완료 체크" data-i18n-aria-label="priorityChipAria">
         <span class="pc-check" aria-hidden="true">○</span>
         <span class="pc-body">
-          <span class="pc-label">어제의 우선순위</span>
+          <span class="pc-label" data-i18n="yesterdayPriority">어제의 우선순위</span>
           <span class="pc-text" id="priorityChipText"></span>
         </span>
         <span class="pc-rank" id="priorityChipRank" aria-hidden="true">A</span>
       </button>
       <button id="priorityStatusBtn" type="button" hidden aria-label="어제 우선순위 기호 바꾸기">○</button>
     </div>
-    <button id="backTodayChip" class="today-chip" type="button" hidden>오늘로 ↩</button>
-    <section class="glass" aria-label="오늘의 세 줄 일기">
-      <textarea class="line" data-line="1" rows="1" placeholder="오늘 마음에 남은 것" aria-label="오늘 마음에 남은 것" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
-      <textarea class="line" data-line="2" rows="1" placeholder="감사한 것 하나" aria-label="감사한 것 하나" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
+    <button id="backTodayChip" class="today-chip" type="button" hidden data-i18n="backToday">오늘로 ↩</button>
+    <section class="glass" aria-label="오늘의 세 줄 일기" data-i18n-aria-label="todayDiaryAria">
+      <textarea class="line" data-line="1" rows="1" placeholder="오늘 마음에 남은 것" data-i18n-placeholder="phLine1" aria-label="오늘 마음에 남은 것" data-i18n-aria-label="phLine1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
+      <textarea class="line" data-line="2" rows="1" placeholder="감사한 것 하나" data-i18n-placeholder="phLine2" aria-label="감사한 것 하나" data-i18n-aria-label="phLine2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
       <div class="line3-wrap">
-        <textarea class="line" data-line="3" rows="1" placeholder="내일의 우선순위 하나" aria-label="내일의 우선순위 하나" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
+        <textarea class="line" data-line="3" rows="1" placeholder="내일의 우선순위 하나" data-i18n-placeholder="phLine3" aria-label="내일의 우선순위 하나" data-i18n-aria-label="phLine3" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
         <button id="rankBtn" type="button" aria-label="우선순위 등급 A — 탭해서 바꾸기" title="우선순위 등급 (A → B → C)">A</button>
       </div>
     </section>
@@ -1673,13 +1673,13 @@ html body .sc-backdrop.open .sc-sheet {
 
   <div class="past">
     <div class="bottom-links">
-      <button class="tap past-toggle prj-btn" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
+      <button class="tap past-toggle prj-btn" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList" data-i18n="pastDiary">지난 일기</button>
       <span class="bottom-dot" aria-hidden="true">·</span>
-      <button class="tap past-toggle prj-btn" id="exportOpenBtn" type="button">내보내기</button>
+      <button class="tap past-toggle prj-btn" id="exportOpenBtn" type="button" data-i18n="exportBtn">내보내기</button>
       <span class="bottom-dot" aria-hidden="true">·</span>
-      <a class="tap past-toggle prj-btn" id="blogLinkBtn" href="blog.html">긴 글</a>
+      <a class="tap past-toggle prj-btn" id="blogLinkBtn" href="blog.html" data-i18n="blogLink">긴 글</a>
     </div>
-    <p class="privacy-footer">*사용자 기기에만 보관되어요</p>
+    <p class="privacy-footer" data-i18n="privacyFooter">*사용자 기기에만 보관되어요</p>
     <button class="tap cal-open-btn prj-btn" id="calOpenBtn" type="button" hidden>📅 달력</button>
     <ol class="past-list" id="pastList" hidden></ol>
   </div>
@@ -1688,7 +1688,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="fs-sheet">
     <div class="fs-head">
       <h2 class="fs-title">일기 내보내기</h2>
-      <button type="button" class="fs-close prj-btn" id="exportCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="exportCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="fs-list">
       <button type="button" class="fs-item prj-btn" id="exportCopyBtn">
@@ -1723,7 +1723,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="fs-sheet cal-pick-sheet">
     <div class="fs-head">
       <h2 class="fs-title">📆 내일 캘린더에 넣기</h2>
-      <button type="button" class="fs-close prj-btn" id="calPickCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="calPickCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <p class="cal-pick-desc" id="calPickDesc"></p>
     <div class="fs-list">
@@ -1747,7 +1747,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="fs-sheet">
     <div class="fs-head">
       <h2 class="fs-title">얼굴 갈아 끼우기</h2>
-      <button type="button" class="fs-close prj-btn" id="faceCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="faceCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="face-preview-box">
       <img id="modalFaceImg" src="./icon-192.png" alt="현재 얼굴 미리보기" />
@@ -1770,15 +1770,15 @@ html body .sc-backdrop.open .sc-sheet {
         </span>
       </button>
     </div>
-    <p class="face-privacy">사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.</p>
+    <p class="face-privacy" data-i18n="facePrivacy">사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.</p>
     <input type="file" id="faceFileInput" accept="image/*" hidden />
   </div>
 </div>
-<div class="fs-backdrop cal-backdrop" id="calBackdrop" role="dialog" aria-modal="true" aria-label="월간 달력">
+<div class="fs-backdrop cal-backdrop" id="calBackdrop" role="dialog" aria-modal="true" aria-label="월간 달력" data-i18n-aria-label="calendarTitle">
   <div class="fs-sheet cal-sheet">
     <div class="fs-head">
       <h2 class="fs-title">📅 달력</h2>
-      <button type="button" class="fs-close prj-btn" id="calCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="calCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <button type="button" class="mission-bar" id="missionBtn" aria-label="내 가치관(사명) 한 문장">
       <span class="ms-ico" aria-hidden="true">🧭</span>
@@ -1807,7 +1807,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="fs-sheet mr-sheet">
     <div class="fs-head">
       <h2 class="fs-title" id="monthlyReviewTitle">✨ 이 달 회고 카드</h2>
-      <button type="button" class="fs-close prj-btn" id="monthlyReviewCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="monthlyReviewCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="mr-preview-wrap" id="monthlyReviewPreviewWrap">
       <img id="monthlyReviewImg" class="mr-preview-img" alt="이 달 회고 카드 미리보기" hidden />
@@ -1823,8 +1823,8 @@ html body .sc-backdrop.open .sc-sheet {
 <div class="fs-backdrop" id="annualReviewBackdrop" role="dialog" aria-modal="true" aria-label="월간 비교 · 연간 회고">
   <div class="fs-sheet ar-sheet">
     <div class="fs-head">
-      <h2 class="fs-title">📊 월간 비교 · 연간 회고</h2>
-      <button type="button" class="fs-close prj-btn" id="annualCloseBtn" aria-label="닫기">닫기</button>
+      <h2 class="fs-title" data-i18n="moreAnnual">📊 월간 비교 · 연간 회고</h2>
+      <button type="button" class="fs-close prj-btn" id="annualCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="ar-year-nav">
       <button type="button" class="ar-nav-btn prj-btn" id="annualPrevYearBtn" aria-label="이전 해">‹</button>
@@ -1866,7 +1866,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="fs-sheet">
     <div class="fs-head">
       <h2 class="fs-title">🧭 내 가치관(사명)</h2>
-      <button type="button" class="fs-close prj-btn" id="missionCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="missionCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <p class="mission-hint">하루를 시작할 때 떠올릴 한 문장을 적어 두세요. 이 기기에만 보관돼요.</p>
     <input type="text" class="mission-input" id="missionInput" maxlength="80" placeholder="예: 작은 약속을 지키며 오늘을 정직하게 살자" autocomplete="off" enterkeyhint="done" aria-label="내 가치관(사명) 한 문장" />
@@ -1876,29 +1876,29 @@ html body .sc-backdrop.open .sc-sheet {
     </div>
   </div>
 </div>
-<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기">
+<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기" data-i18n-aria-label="more">
   <div class="fs-sheet more-sheet">
     <div class="fs-head">
-      <h2 class="fs-title">더보기</h2>
-      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
+      <h2 class="fs-title" data-i18n="more">더보기</h2>
+      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="fs-list more-list">
       <button type="button" class="fs-item prj-btn more-item" id="shareAppBtn" data-more-close>
         <span class="fs-item-main">
-          <span class="fs-sample">📤 공유하기</span>
-          <span class="fs-desc">카드 이미지와 링크를 친구에게 보내요</span>
+          <span class="fs-sample" data-i18n="moreShare">📤 공유하기</span>
+          <span class="fs-desc" data-i18n="moreShareDesc">카드 이미지와 링크를 친구에게 보내요</span>
         </span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
       <button type="button" class="fs-item prj-btn more-item" id="fontSelectBtn" data-more-close>
         <span class="fs-item-main">
-          <span class="fs-sample">가 글씨체 고르기</span>
-          <span class="fs-desc">손글씨 6종 · 기본 정자체</span>
+          <span class="fs-sample" data-i18n="moreFont">가 글씨체 고르기</span>
+          <span class="fs-desc" data-i18n="moreFontDesc">손글씨 6종 · 기본 정자체</span>
         </span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
       <div class="more-row" id="moreFontSizeRow">
-        <span class="more-row-label">🔠 글자 크기</span>
+        <span class="more-row-label" data-i18n="moreFontSize">🔠 글자 크기</span>
         <div class="more-fs-seg" role="group" aria-label="글자 크기 단계">
           <button type="button" class="more-fs-opt prj-btn" data-fs-step="0" aria-pressed="true">기본</button>
           <button type="button" class="more-fs-opt prj-btn" data-fs-step="1" aria-pressed="false">+2</button>
@@ -1908,22 +1908,22 @@ html body .sc-backdrop.open .sc-sheet {
       </div>
       <button type="button" class="fs-item prj-btn more-item" id="themeToggleBtn" aria-label="화이트/다크 테마 전환" aria-pressed="false">
         <span class="fs-item-main">
-          <span class="fs-sample">☀️ / 🌙 테마 전환</span>
-          <span class="fs-desc">화이트 ↔ 다크 모드</span>
+          <span class="fs-sample" data-i18n="moreTheme">☀️ / 🌙 테마 전환</span>
+          <span class="fs-desc" data-i18n="moreThemeDesc">화이트 ↔ 다크 모드</span>
         </span>
         <span class="more-state" id="themeStateLabel">☀️ 라이트</span>
       </button>
       <button type="button" class="fs-item prj-btn more-item" id="moreAnnualBtn" data-more-close>
         <span class="fs-item-main">
-          <span class="fs-sample">📊 월간 비교 · 연간 회고</span>
-          <span class="fs-desc">이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드</span>
+          <span class="fs-sample" data-i18n="moreAnnual">📊 월간 비교 · 연간 회고</span>
+          <span class="fs-desc" data-i18n="moreAnnualDesc">이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드</span>
         </span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
       <button type="button" class="fs-item prj-btn more-item" id="clearCacheBtn">
         <span class="fs-item-main">
-          <span class="fs-sample">🧹 로컬캐시 초기화</span>
-          <span class="fs-desc">일기·설정은 남기고 화면 캐시만 새로고침</span>
+          <span class="fs-sample" data-i18n="moreClearCache">🧹 로컬캐시 초기화</span>
+          <span class="fs-desc" data-i18n="moreClearCacheDesc">일기·설정은 남기고 화면 캐시만 새로고침</span>
         </span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
@@ -4689,5 +4689,49 @@ html body .sc-backdrop.open .sc-sheet {
   })();
 </script>
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }</script>
+<!-- UI i18n — 정본 data/three-lines-diary_i18n.json (ko) · assets/rtdb-i18n.js:
+     ① localStorage `three-lines-diary_i18n_v1` 동기 로드 → ② Firebase RTDB /i18n/three-lines-diary version 비교 →
+     ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
+<script src="assets/rtdb-i18n.js"></script>
+<script>
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침"}}};
+  (function initTldI18n() {
+    function applyTldI18n() {
+      var ctrl = window.__tldI18n;
+      if (!ctrl || !ctrl.getLangStrings) return;
+      var s = ctrl.getLangStrings('ko') || {};
+      document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n');
+        if (s[k] !== undefined) el.textContent = s[k];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n-placeholder');
+        if (s[k] !== undefined) el.setAttribute('placeholder', s[k]);
+      });
+      document.querySelectorAll('[data-i18n-aria-label]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n-aria-label');
+        if (s[k] !== undefined) el.setAttribute('aria-label', s[k]);
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n-title');
+        if (s[k] !== undefined) el.setAttribute('title', s[k]);
+      });
+    }
+    window.tldApplyI18n = applyTldI18n;
+    window.tldT = function (key) {
+      return (window.__tldI18n && window.__tldI18n.t) ? window.__tldI18n.t('ko', key) : key;
+    };
+    if (window.RtdbI18n) {
+      try {
+        window.__tldI18n = window.RtdbI18n.init({
+          projectId: 'three-lines-diary',
+          builtin: I18N_BUILTIN,
+          onUpdate: function () { applyTldI18n(); }
+        });
+      } catch (_) {}
+    }
+    applyTldI18n();
+  })();
+</script>
 </body>
 </html>

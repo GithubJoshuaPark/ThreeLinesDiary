@@ -25,7 +25,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <!-- 《세 줄 일기》 차일드 페이지 — 앱 설정(tld_theme · tld_font · tld_font_size_step)을 본체와 그대로 공유한다 -->
 <meta name="theme-color" id="themeColorMeta" content="#f5fbf8">
-<title>여백의 기록</title>
+<title data-i18n="blogTitle">여백의 기록</title>
 <script>
   /* 화이트가 기본 — 《세 줄 일기》와 같은 localStorage tld_theme === 'dark' 일 때만 다크 */
   try {
@@ -751,11 +751,11 @@ html body .sc-backdrop.open .sc-sheet {
     <header class="head">
       <div class="head-left">
         <a class="icon-btn prj-btn" id="homeBtn" href="./" aria-label="세 줄 일기로 돌아가기" title="세 줄 일기로 돌아가기">←</a>
-        <h1 class="blog-title">여백의 기록</h1>
+        <h1 class="blog-title" data-i18n="blogTitle">여백의 기록</h1>
       </div>
       <div class="head-right">
         <a class="write-btn prj-btn" id="writeBtn" href="write.html" aria-label="긴 글 쓰기">✍️ 글쓰기</a>
-        <button class="icon-btn more-menu-btn prj-btn" id="moreBtn" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+        <button class="icon-btn more-menu-btn prj-btn" id="moreBtn" type="button" aria-label="더보기" data-i18n-aria-label="more" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
       </div>
     </header>
     <p class="list-status" id="listStatus" role="status">글을 불러오는 중…</p>
@@ -766,7 +766,7 @@ html body .sc-backdrop.open .sc-sheet {
   <article id="postView" aria-label="글 읽기" hidden>
     <header class="head">
       <button class="icon-btn prj-btn" id="backBtn" type="button" aria-label="목록으로 돌아가기">←</button>
-      <button class="icon-btn more-menu-btn prj-btn" id="moreBtnPost" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+      <button class="icon-btn more-menu-btn prj-btn" id="moreBtnPost" type="button" aria-label="더보기" data-i18n-aria-label="more" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
     </header>
     <div class="post-inner">
       <div class="post-meta">
@@ -802,16 +802,16 @@ html body .sc-backdrop.open .sc-sheet {
 </main>
 
 <!-- ··· 더보기 시트: 📤 공유하기(🌐 공개 글 상세에서만) · 글씨체 · 글자 크기 · 테마 · 로컬캐시 초기화 -->
-<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기">
+<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기" data-i18n-aria-label="more">
   <div class="fs-sheet more-sheet">
     <div class="fs-head">
-      <h2 class="fs-title">더보기</h2>
-      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
+      <h2 class="fs-title" data-i18n="more">더보기</h2>
+      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="fs-list more-list">
       <!-- 🌐 모두보기 글 상세에서만 보인다 — 목록·🔒 나만보기 글에서는 hidden. 누르면 더보기 시트를 닫고 공유 카드(#shareBackdrop)를 연다 -->
       <button type="button" class="fs-item more-item prj-btn" id="sharePostBtn" hidden>
-        <span class="more-label">📤 공유하기</span>
+        <span class="more-label" data-i18n="moreShare">📤 공유하기</span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
       <button type="button" class="fs-item more-item prj-btn" id="fontSelectBtn">
@@ -826,11 +826,11 @@ html body .sc-backdrop.open .sc-sheet {
         <span class="more-fs-mount" id="fontSizeMount"></span>
       </div>
       <button type="button" class="fs-item more-item prj-btn" id="themeBtn">
-        <span class="more-label">☀️ 테마</span>
+        <span class="more-label" data-i18n="moreTheme">☀️ 테마</span>
         <span class="more-state" id="themeState">라이트</span>
       </button>
       <button type="button" class="fs-item more-item prj-btn" id="clearCacheBtn">
-        <span class="more-label">🧹 캐시 초기화</span>
+        <span class="more-label" data-i18n="moreClearCache">🧹 캐시 초기화</span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
     </div>
@@ -842,7 +842,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="fs-sheet pin-sheet">
     <div class="fs-head">
       <h2 class="fs-title" id="pinTitle">비밀번호 확인</h2>
-      <button type="button" class="fs-close prj-btn" id="pinCloseBtn" aria-label="닫기">닫기</button>
+      <button type="button" class="fs-close prj-btn" id="pinCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <p class="pin-desc" id="pinDesc">비밀번호(6자 이상)를 넣어 주세요.</p>
     <input class="pin-input" id="pinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호 (6자 이상)">
@@ -856,7 +856,7 @@ html body .sc-backdrop.open .sc-sheet {
   <div class="sc-sheet" id="scSheet">
     <div class="sc-head">
       <h2 class="sc-title">공유 카드</h2>
-      <button type="button" class="sc-close prj-btn" id="scCloseBtn" aria-label="닫기">✕</button>
+      <button type="button" class="sc-close prj-btn" id="scCloseBtn" aria-label="닫기" data-i18n-aria-label="close">✕</button>
     </div>
     <div class="sc-preview-wrap">
       <div class="sc-preview-frame">
@@ -1498,6 +1498,50 @@ html body .sc-backdrop.open .sc-sheet {
     });
   }
 })();
+</script>
+<!-- UI i18n — 정본 data/three-lines-diary_i18n.json (ko) · assets/rtdb-i18n.js:
+     ① localStorage `three-lines-diary_i18n_v1` 동기 로드 → ② Firebase RTDB /i18n/three-lines-diary version 비교 →
+     ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
+<script src="assets/rtdb-i18n.js"></script>
+<script>
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침"}}};
+  (function initTldI18n() {
+    function applyTldI18n() {
+      var ctrl = window.__tldI18n;
+      if (!ctrl || !ctrl.getLangStrings) return;
+      var s = ctrl.getLangStrings('ko') || {};
+      document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n');
+        if (s[k] !== undefined) el.textContent = s[k];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n-placeholder');
+        if (s[k] !== undefined) el.setAttribute('placeholder', s[k]);
+      });
+      document.querySelectorAll('[data-i18n-aria-label]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n-aria-label');
+        if (s[k] !== undefined) el.setAttribute('aria-label', s[k]);
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n-title');
+        if (s[k] !== undefined) el.setAttribute('title', s[k]);
+      });
+    }
+    window.tldApplyI18n = applyTldI18n;
+    window.tldT = function (key) {
+      return (window.__tldI18n && window.__tldI18n.t) ? window.__tldI18n.t('ko', key) : key;
+    };
+    if (window.RtdbI18n) {
+      try {
+        window.__tldI18n = window.RtdbI18n.init({
+          projectId: 'three-lines-diary',
+          builtin: I18N_BUILTIN,
+          onUpdate: function () { applyTldI18n(); }
+        });
+      } catch (_) {}
+    }
+    applyTldI18n();
+  })();
 </script>
 </body>
 </html>

@@ -1,10 +1,11 @@
-const CACHE_NAME = 'tld-v32';
+const CACHE_NAME = 'tld-v33';
 const ASSETS = [
   './',
   './index.html',
   './blog.html',
   './write.html',
   './data/posts.json',
+  './data/three-lines-diary_i18n.json',
   './manifest.webmanifest',
   './assets/font-select.js',
   './assets/font-size-toggle.js',
@@ -12,6 +13,7 @@ const ASSETS = [
   './assets/blog-share-card.js',
   './assets/prj-btn-style.js',
   './assets/essay-store.js',
+  './assets/rtdb-i18n.js',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png',
