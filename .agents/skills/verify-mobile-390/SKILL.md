@@ -227,7 +227,7 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 ## 4. 배포 후 라이브 검증
 
 1. 같은 스크립트에 라이브 URL을 넘긴다. 이 앱의 SW는 **Cache-First**라 기존에 방문했던 브라우저 컨텍스트는 옛 파일을 준다 — 스크립트의 `new_context`처럼 새 컨텍스트로 열어야 한다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v28`) 확인.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v29`) 확인.
 3. 응답 HTML MD5를 로컬 `index.html`·`blog.html`과 비교한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -241,7 +241,7 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 - **연간 회고 시트**: `#moreAnnualBtn` 클릭 시 `#moreBackdrop`이 먼저 닫혀야 한다. 열려 있으면 결함.
 - **`networkidle` 가 끝나지 않음**: `blog.html`·`write.html`은 Firestore JS SDK(11.10.0)를 쓰고, SDK가 WebChannel(`firestore.googleapis.com/.../Listen/channel`) 연결을 페이지 동안 열어 둔다. `wait_until="networkidle"` 대신 `domcontentloaded` 또는 `load` + 고정 대기(`wait_for_timeout`)를 쓰고, Firestore 결과는 `window.EssayStore.summary().firestore.status`가 `loading`을 벗어날 때까지 폴링한다.
 
-## 6. ✍️ `write.html` · Firestore 검증 추가 (2026-12-19 · tld-v28)
+## 6. ✍️ `write.html` · Firestore 검증 추가 (2026-12-19 · tld-v28→v29)
 
 `index.html` + `blog.html` 템플릿(§2)에 더해 아래를 확인한다. 390×844 새 컨텍스트, 콘솔 에러·`pageerror` 0건, 넘침 0px 공통.
 
@@ -262,7 +262,26 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | 30 | `--app-font` 상속 | `#titleInput`·`#bodyInput`·`#authorInput`·`#pinInput`·`#saveBtn`·`#visToggle`·`#backLink`·`#moreBtn` 모두 `Gaegu`(기본) 포함 |
 | 31 | 글 없음·기본 글 | `?edit=no-such-id…` → `#missingView`(`글을 찾을 수 없어요`). 정적 기본 글(`posts.json`)이 있으면 `?edit={그 id}` → `기본 글은 고칠 수 없어요`. 2026-12-19 현재 `posts: []`라 `?edit=2026-12-19-unfinished-floor-house`(Firestore 🌐 모두보기)는 `#gateView` 비밀번호 게이트가 열린다 — 비밀번호 없이 내용을 수정·삭제하지 않는다 |
 | 32 | 캐시 초기화 | `#clearCacheBtn` → `_cb=` URL, `tld_private_essays_v1`·`tld_theme`·`tld_font`·`tld_font_size_step`·sentinel 보존 |
-| 33 | SW | `caches.keys()`에 `tld-v28`, 프리캐시에 `write.html`·`assets/essay-store.js`, Firestore·gstatic 등 외부 오리진 항목 없음 |
+| 33 | SW | `caches.keys()`에 `tld-v29`, 프리캐시에 `write.html`·`assets/essay-store.js`, Firestore·gstatic 등 외부 오리진 항목 없음 |
 
 - 🌐 모두보기 실제 쓰기/읽기/삭제는 Firestore 보안 규칙이 게시돼 있어야 통한다. 규칙이 막혀 있으면(`permission-denied`) 그 상태를 결과에 남기고, 테스트 문서를 남기지 않는다(가능하면 앱의 실제 삭제 경로로 정리).
 - `write.html`·`blog.html` 검증 스크립트도 저장소 **밖** 임시 폴더에 두고 커밋하지 않는다. 스크린샷은 보고용으로만 쓴다.
+
+## 7. 👤 작성자 프로필(IndexedDB·`user_profile`) · 공개↔비공개 원탭 전환 검증 (2026-12-19 · tld-v29)
+
+390×844 새 컨텍스트, 콘솔 에러·`pageerror` 0건, 가로 넘침 0px, 라이트/다크 공통. IndexedDB는 페이지 안에서 `indexedDB.open('tld_author_db')` → `transaction('profiles').objectStore('profiles').get('current')`로 읽는다.
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 34 | 첫 발행 프로필 | `write.html` 🔒 발행 → `tld_author_db` stores `['profiles']` · keyPath `'id'` · `current` 레코드 `{ id:'current', nickname, authorId, pinHash(64hex), salt(32hex), updatedAt }`, 글 레코드와 `pinHash`·`salt` 같음. localStorage·IndexedDB에 평문 비번 0건 |
+| 35 | 재방문 자동 채움 | `write.html` 다시 열면 `#authorInput`에 `nickname` 자동, `#profileReuseToggle`(`aria-pressed="true"`, `같은 비번`) 보이고 `#pinField` 숨김. pin 없이 발행 성공(새 글도 같은 `pinHash`·`salt`) |
+| 36 | 새 비밀번호 | `#profileReuseToggle` 클릭 → `새 비번` · `#pinField` 보임 → 새 pin 발행 → 프로필·새 글의 `salt`·`pinHash` 갱신(`hashPin(newPin, salt) === pinHash`), 평문 0건 |
+| 37 | 작성자 액션 3버튼 | `#ownerActions`에 `#toggleVisBtn`(🔒 글이면 `🌐 공개로`, 🌐 글이면 `🔒 비공개로`) · `#editBtn` · `#deleteBtn`, 390px 한 줄 · 44px 이상 · `--app-font` 상속 · 넘침 0px |
+| 38 | 전환 모달 — 틀린 비번 | `#toggleVisBtn` → `#pinBackdrop.open`, `#pinTitle` `🌐 모두보기로 전환`/`🔒 나만보기로 전환`, 기기 프로필이 다르면 `#pinInput` 보임. 틀린 pin → `#pinError` `비밀번호가 맞지 않아요.`, 상태 유지 · Firestore 문서 0 |
+| 39 | 🔒 → 🌐 | 맞는 pin → 배지 `🌐 모두보기`, 버튼 `🔒 비공개로`, 토스트 `🌐 모두보기로 바꿨어요`, localStorage 사본 삭제 · Firestore `essays/{id}` 200, 목록 배지 갱신, 같은 id 중복 1건 |
+| 40 | 1탭 빠른 통과 | 기기 프로필이 글의 `salt`·`pinHash`와 같으면 모달에 `🔑 이 기기에서 인증됨` · `#pinInput` 숨음 → 확인 1탭으로 전환. `?edit={id}` 게이트도 `#gateQuickBtn`(`🔑 {닉네임} 인증됨 — 바로 열기`)만 보이고 1탭으로 편집기 열림 |
+| 41 | 🌐 → 🔒 | 1탭(또는 pin) → 배지 `🔒 나만보기`, 토스트 `🔒 나만보기로 바꿨어요`, localStorage 사본 복원(`visibility:"private"`) · Firestore 문서 404, 중복 1건 |
+| 42 | 롤백 | 🌐 글을 오프라인(`context.set_offline(True)`)에서 🔒 전환 시도 → `#pinError` 안내, localStorage 사본 제거(되돌림) · 배지 `🌐 모두보기` 유지 · Firestore 문서 그대로. 온라인 복귀 후 재시도 → 🔒 성공 · Firestore 404 |
+| 43 | `user_profile` | 공개 글 저장 뒤 `summary().userProfile.status`가 `ok`면 `user_profile/{profileId}` 문서에 `id`·`nickname`·`pinHash`(64)·`salt`·`project_keys`(기본값 `["[PKL:PRJ:three-lines-diary] 세 줄 일기"]` 포함·기존 키와 합집합)·`createdAt`·`updatedAt` · 평문 0건, 글의 해시와 일치. `verifyAuthorProfile(nickname, 맞는pin)` → `ok:true`, 틀린 pin → `status:'mismatch'`. 규칙 미게시면 `permission-denied`만 기록되고 글 저장은 성공 |
+| 44 | 캐시·유지 | `🧹 로컬캐시 초기화` → `_cb=` URL, IndexedDB `tld_author_db` 프로필·`tld_private_essays_v1` 보존. `caches.keys()`에 `tld-v29`, 프리캐시에 `write.html`·`assets/essay-store.js`, 외부 오리진 0 |
+| 45 | 정리 | 테스트로 만든 공개 글은 🔒 전환 또는 삭제로 Firestore에서 지운다(`essays` 목록에 오늘 글 1건만). `user_profile` 테스트 문서는 delete 규칙이 없으면 콘솔에서 지워야 한다 — 남은 문서를 보고에 적는다 |
