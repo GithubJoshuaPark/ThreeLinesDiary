@@ -14,7 +14,7 @@
   3. 내일의 우선순위 하나
 - **날짜·줄별 로컬 저장**: `localStorage`에 `j|YYYY-MM-DD|1`, `j|YYYY-MM-DD|2`, `j|YYYY-MM-DD|3` 키로 300ms 디바운스 자동 저장됩니다. 날짜가 바뀌면 오늘 칸은 비워지고 지난 기록은 그대로 남습니다.
 - **지난 일기 펼침**: 하단 `지난 일기`를 누르면 이전 날짜들의 기록이 최신순으로 펼쳐지고 다시 누르면 닫힙니다.
-- **긴 글 (차일드 페이지 《여백의 기록》)**: 하단 `긴 글` 버튼(`href="blog.html"`)으로 들어가는 《세 줄 일기》의 긴 글 페이지입니다. 목록 상단은 `←`(《세 줄 일기》로 복귀) · `여백의 기록` · `···` 더보기만 있고, 본문 읽기(`blog.html#/post/{id}`) · `✨ 공유 카드`(1080×1350 PNG)가 있습니다. `···` 더보기에는 글씨체 고르기 · 글자 크기 · 테마 3개만 두어 중복을 없앴습니다.
+- **긴 글 (차일드 페이지 《여백의 기록》)**: 하단 `긴 글` 버튼(`href="blog.html"`)으로 들어가는 《세 줄 일기》의 긴 글 페이지입니다. 목록 상단은 `←`(《세 줄 일기》로 복귀) · `여백의 기록` · `···` 더보기만 있고, 본문 읽기(`blog.html#/post/{id}`) · `✨ 공유 카드`(1080×1350 PNG)가 있습니다. `···` 더보기에는 `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화` 4개만 두어 중복을 없앴습니다. 본체의 `···` 더보기 시트에는 공유하기 · 글씨체 · 글자 크기 · 테마 · 월간 비교·연간 회고 · 로컬캐시 초기화 6개가 있습니다.
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
 
@@ -33,14 +33,15 @@ ThreeLinesDiary/
 │   ├── share-card.js           # 《세 줄 일기》 전용 1080×1350 유리 공유 카드
 │   └── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 (BlogShareCard)
 ├── manifest.webmanifest        # PWA 홈 화면 추가 매니페스트
-├── sw.js                       # 서비스 워커 (tld-v24 · blog.html·data/posts.json·blog-share-card.js 캐시)
+├── sw.js                       # 서비스 워커 (tld-v25 · index.html·blog.html·data/posts.json·blog-share-card.js 캐시, Cache-First)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)
 ├── icon-512.png                # PWA 아이콘 (512×512)
 ├── favicon-32.png              # 파비콘 (32×32)
-├── AGENTS.md                   # 로컬 에이전트 연속 작업 표준 가이드
+├── AGENTS.md                   # 로컬 에이전트 정본 지침서
 ├── CLAUDE.md                   # AGENTS.md 연결 문서
+├── .agents/                    # rules/ · skills/ (디자인·배포 규칙, 실행 레시피)
 └── README.md                   # 프로젝트 소개 및 배포 안내
 ```
 
