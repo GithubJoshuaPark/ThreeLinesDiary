@@ -1,23 +1,23 @@
 /*!
- * EssayStore — 《여백의 기록》 긴 글 저장소 (Step 1 · 2026-12-19)
+ * EssayStore — 《여백의 기록》 긴 글 저장소 (Firebase Auth + Firestore `essays` · 2026-12-19)
  *
- *  - 🔒 나만보기 : 이 기기의 localStorage(`tld_private_essays_v1`)에만 저장한다 — 서버로 절대 올리지 않는다.
- *  - 🌐 모두보기 : Firebase Firestore(`joshua-24f46`)의 `essays` 컬렉션에 저장·수정·삭제한다.
- *  - 비밀번호 (6~32자 · 공백 제외 · 영문·숫자·특수문자) : SHA-256(salt + ":" + pin) 해시만 저장한다
- *                    (Web Crypto crypto.subtle.digest + 무작위 salt). 평문 비밀번호는 어디에도 저장하지 않는다.
- *  - 정적 기본 글(data/posts.json) + Firestore 공개 글 + localStorage 나만보기 글을 병합해 최신순으로 돌려준다.
- *  - 기기 작성자 프로필 : IndexedDB `tld_author_db` / store `profiles` (keyPath 'id') 의 `current` 레코드
- *                    { id:'current', nickname, authorId, pinHash, salt, updatedAt } — 평문 비밀번호는 저장하지 않는다.
- *  - Firestore `user_profile/{profileId}` : 🌐 모두보기 공개 글을 발행한 작성자 프로필(nickname, pinHash, salt, project_keys[], createdAt, updatedAt).
- *                    project_keys 는 여러 프로젝트 키의 합집합 — 기본값 '[PKL:PRJ:three-lines-diary] 세 줄 일기', 기존 문서의 다른 프로젝트 키는 지우지 않는다.
- *                    다른 기기에서 같은 닉네임 + 비밀번호로 본인 확인(verifyAuthorProfile). 규칙 미게시 등 실패는 조용히 상태만 기록.
- *  - 공개 범위 전환(toggleVisibility) : 🌐 ↔ 🔒 — localStorage 와 Firestore essays 사이에서 글을 옮긴다(중복 0건 · 실패 시 롤백).
+ *  - 로그인 : window.TldFirebaseAuth(assets/firebase-auth.js) — Firebase Auth(joshua-24f46) 의 emailVerified 계정만 쓴다.
+ *             글을 쓰려면 로그인이 필요하고, 글의 주인은 `authorUid === user.uid` 다.
+ *  - 🌐 모두보기(visibility:'public') : Firestore `essays/{id}` — 누구나 읽을 수 있다.
+ *  - 🔒 나만보기(visibility:'private') : Firestore `essays/{id}` 에 `visibility:'private'`, `authorUid` 로 저장한다.
+ *             보안 규칙상 로그인한 본인(작성자)만 목록·상세에서 읽을 수 있다.
+ *  - 🌐 ↔ 🔒 전환(toggleVisibility) : 같은 문서의 `visibility`만 바꾼다 — 언제든 원탭으로 전환.
+ *  - 하위 호환 : 예전 기기에만 있던 localStorage `tld_private_essays_v1` 의 🔒 글도 계속 읽는다.
+ *             로그인한 본인이면 첫 로그인에 `authorUid` 를 채워 주고(claimLegacyPrivateEssays),
+ *             수정·전환하는 순간 Firestore `essays/{id}` 로 올린다(이후 localStorage 사본 삭제).
+ *  - 글의 주인(로그인한 본인)만 수정·삭제·공개 범위 전환을 할 수 있다(UI 노출 + Firestore 규칙 이중 차단).
+ *  - 비밀번호(PIN)·해시·기기 프로필(IndexedDB)·`user_profile` 작성자 문서는 더 이상 쓰지 않는다 — 인증은 Firebase Auth 하나.
  *  - Firestore JS SDK 는 필요할 때만 gstatic CDN ESM 을 동적 import() 한다(빌드 도구 없음).
- *  - 오프라인·권한 오류가 나도 정적 글·나만보기 글은 그대로 동작한다(목록 조회는 예외를 밖으로 던지지 않는다).
+ *  - 오프라인·권한 오류가 나도 정적 글은 그대로 동작하고, 목록 조회는 예외를 밖으로 던지지 않는다.
  *
  *  문서 필드(공개·비공개 공통):
- *    id, trackId:"simpleEssay", title, body, excerpt, author, date, locationLine,
- *    pinHash(64자 hex), salt, visibility("public"|"private"), createdAt, updatedAt,
+ *    id, trackId:"simpleEssay", title, body, excerpt, author, authorUid, date, locationLine,
+ *    visibility("public"|"private"), createdAt, updatedAt,
  *    tags:[], keywords:[], embedding:null, relatedIds:[]
  */
 (function (global) {
@@ -35,26 +35,14 @@
   var FIREBASE_SDK_VERSION = '11.10.0';
   var FIREBASE_CDN = 'https://www.gstatic.com/firebasejs/' + FIREBASE_SDK_VERSION + '/';
   var COLLECTION = 'essays';
-  var USER_PROFILE_COLLECTION = 'user_profile';
-  var PROJECT_KEY = '[PKL:PRJ:three-lines-diary] 세 줄 일기';   /* user_profile.project_keys 기본값 */
-  var PROJECT_KEYS = [PROJECT_KEY];
   var TRACK = 'simpleEssay';
   var STATIC_URL = 'data/posts.json';
 
-  var AUTHOR_DB_NAME = 'tld_author_db';        /* IndexedDB — 기기 작성자 프로필 */
-  var AUTHOR_STORE = 'profiles';
-  var AUTHOR_PROFILE_ID = 'current';
-
-  var PRIVATE_KEY = 'tld_private_essays_v1';   /* 🔒 나만보기 글 배열 (JSON) */
+  var PRIVATE_KEY = 'tld_private_essays_v1';   /* 예전 🔒 나만보기 글 배열 (JSON) — 하위 호환으로 읽기만 */
   var AUTHOR_KEY = 'tld_essay_author_v1';      /* 마지막으로 쓴 닉네임 (편의용) */
-  var GRANT_KEY = 'tld_edit_grant_v1';         /* 수정 모드 진입 확인 토큰 (sessionStorage · 15분) */
-  var GRANT_TTL_MS = 15 * 60 * 1000;
   var FS_TIMEOUT_MS = 9000;
 
-  var LIMITS = { title: 120, body: 20000, author: 30, pin: 32, pinMin: 6 };
-  /* 비밀번호: 공백을 뺀 6~32자 — 영문·숫자·특수문자 모두 허용(기존 숫자 6자리도 그대로 통과) */
-  var PIN_RE = /^\S{6,32}$/;
-  function isValidPin(pin) { return PIN_RE.test(String(pin == null ? '' : pin)); }
+  var LIMITS = { title: 120, body: 20000, author: 30 };
 
   /* ------------------------------------------------------------------ *
    * 공통 유틸
@@ -102,70 +90,37 @@
     return cut + '…';
   }
 
-  /* ------------------------------------------------------------------ *
-   * 비밀번호 해시 — SHA-256(salt + ":" + pin)
-   * ------------------------------------------------------------------ */
-  function hexFromBytes(bytes) {
-    var out = '';
-    for (var i = 0; i < bytes.length; i++) out += ('0' + bytes[i].toString(16)).slice(-2);
-    return out;
-  }
-
-  /* secure context 확인 : crypto.subtle 이 없으면(localhost·127.0.0.1 외 http) 해시를 만들 수 없다 */
-  function cryptoAvailable() {
-    try {
-      if (!(global.crypto && global.crypto.subtle &&
-            typeof global.crypto.subtle.digest === 'function' &&
-            typeof global.crypto.getRandomValues === 'function')) return false;
-      if (global.isSecureContext === false) {
-        var h = String((global.location && global.location.hostname) || '');
-        if (!(h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1')) return false;
-      }
-      return true;
-    } catch (e) { return false; }
-  }
-
-  function randomHex(byteLen) {
-    var arr = new Uint8Array(byteLen);
-    global.crypto.getRandomValues(arr);
-    return hexFromBytes(arr);
-  }
-
-  function makeSalt() { return randomHex(16); } /* 32자 hex */
-
-  function sha256Hex(text) {
-    var data = new TextEncoder().encode(String(text));
-    return global.crypto.subtle.digest('SHA-256', data).then(function (buf) {
-      return hexFromBytes(new Uint8Array(buf));
-    });
-  }
-
-  function hashPin(pin, salt) {
-    return sha256Hex(String(salt) + ':' + String(pin));
-  }
-
-  function safeEqualHex(a, b) {
-    if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
-    var diff = 0;
-    for (var i = 0; i < a.length; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
-    return diff === 0;
-  }
-
-  function verifyPin(pin, record) {
-    if (!record || !record.salt || !record.pinHash) return Promise.resolve(false);
-    if (!isValidPin(pin)) return Promise.resolve(false);
-    if (!cryptoAvailable()) return Promise.resolve(false);
-    return hashPin(pin, record.salt)
-      .then(function (h) { return safeEqualHex(h, String(record.pinHash).toLowerCase()); })
-      .catch(function () { return false; });
-  }
-
   function newId() {
     var day = todayKey().replace(/-/g, '');
     var rnd;
-    if (global.crypto && typeof global.crypto.getRandomValues === 'function') rnd = randomHex(4);
-    else rnd = Math.random().toString(36).slice(2, 10);
+    try {
+      if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
+        var arr = new Uint8Array(4);
+        global.crypto.getRandomValues(arr);
+        rnd = '';
+        for (var i = 0; i < arr.length; i++) rnd += ('0' + arr[i].toString(16)).slice(-2);
+      }
+    } catch (e) {}
+    if (!rnd) rnd = Math.random().toString(36).slice(2, 10);
     return 'essay-' + day + '-' + rnd;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 로그인 계정 (window.TldFirebaseAuth)
+   * ------------------------------------------------------------------ */
+  function authUser() {
+    var a = global.TldFirebaseAuth;
+    if (!a || typeof a.getCurrentUser !== 'function') return null;
+    var u = null;
+    try { u = a.getCurrentUser(); } catch (e) { u = null; }
+    if (!u || !u.uid || u.emailVerified === false) return null;
+    return u;
+  }
+
+  function requireAuth() {
+    var u = authUser();
+    if (!u) throw codeErr('auth-required', '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
+    return u;
   }
 
   /* ------------------------------------------------------------------ *
@@ -183,10 +138,9 @@
       body: body,
       excerpt: buildExcerpt(body),
       author: author,
+      authorUid: String(o.authorUid || ''),
       date: date,
       locationLine: dateLine(date, author),
-      pinHash: String(o.pinHash || ''),
-      salt: String(o.salt || ''),
       visibility: o.visibility === 'public' ? 'public' : 'private',
       createdAt: String(o.createdAt || nowIso()),
       updatedAt: String(o.updatedAt || o.createdAt || nowIso()),
@@ -206,10 +160,9 @@
       body: String(o.body || ''),
       excerpt: String(o.excerpt || buildExcerpt(o.body || '')),
       author: String(o.author || ''),
+      authorUid: String(o.authorUid || ''),
       date: String(o.date || (o.createdAt ? String(o.createdAt).slice(0, 10) : todayKey())),
       locationLine: String(o.locationLine || ''),
-      pinHash: String(o.pinHash || ''),
-      salt: String(o.salt || ''),
       visibility: o.visibility === 'public' ? 'public' : 'private',
       createdAt: String(o.createdAt || ''),
       updatedAt: String(o.updatedAt || o.createdAt || ''),
@@ -222,17 +175,30 @@
     return rec;
   }
 
-  function withSource(rec, src) {
+  /* source — static | public | private (화면의 배지·공유 규칙용) · storage — static | cloud | local */
+  function withSource(rec, src, storage) {
     var out = {};
     for (var k in rec) {
       if (Object.prototype.hasOwnProperty.call(rec, k)) out[k] = rec[k];
     }
     out.source = src;
+    out.storage = storage || (src === 'static' ? 'static' : (src === 'public' ? 'cloud' : 'local'));
     return out;
   }
 
+  function storageOf(post) {
+    if (!post) return 'static';
+    if (post.source === 'static') return 'static';
+    if (post.storage) return post.storage;
+    return post.source === 'public' ? 'cloud' : 'local';
+  }
+
+  function ownedByUser(post, u) {
+    return !!(post && u && post.authorUid && post.authorUid === u.uid);
+  }
+
   /* ------------------------------------------------------------------ *
-   * localStorage — 🔒 나만보기
+   * localStorage — 예전 🔒 나만보기(기기 전용) 글 (하위 호환 읽기)
    * ------------------------------------------------------------------ */
   function readPrivateRaw() {
     try {
@@ -251,21 +217,8 @@
     return readPrivateRaw().map(function (r) {
       var p = normalizeRecord(r, r.id);
       p.visibility = 'private';
-      return withSource(p, 'private');
+      return withSource(p, 'private', 'local');
     });
-  }
-
-  function savePrivateRecord(rec) {
-    var clean = normalizeRecord(rec, rec.id);
-    clean.visibility = 'private';
-    var arr = readPrivateRaw().filter(function (r) { return r.id !== clean.id; });
-    arr.unshift(clean);
-    try {
-      writePrivateRaw(arr);
-    } catch (e) {
-      throw codeErr('storage-full', '이 기기의 저장 공간이 부족해 이 글을 저장할 수 없어요.');
-    }
-    return clean;
   }
 
   function removePrivateRecord(id) {
@@ -275,163 +228,28 @@
     } catch (e) {}
   }
 
-  /* ------------------------------------------------------------------ *
-   * 기기 작성자 프로필 — IndexedDB `tld_author_db` / store `profiles` (keyPath 'id')
-   *   { id:'current', nickname, authorId, pinHash, salt, updatedAt }
-   *   평문 비밀번호는 절대 저장하지 않는다 — salt + pinHash(SHA-256) 만.
-   * ------------------------------------------------------------------ */
-  function profileIdOf(nickname) {
-    var s = String(nickname == null ? '' : nickname).trim().toLowerCase().replace(/[^a-z0-9가-힣_-]/g, '_');
-    return s || '_';
-  }
-
-  function openAuthorDb() {
-    return new Promise(function (resolve, reject) {
-      if (!global.indexedDB) { reject(codeErr('idb-unavailable', 'IndexedDB를 쓸 수 없어요.')); return; }
-      var req;
-      try { req = global.indexedDB.open(AUTHOR_DB_NAME, 1); }
-      catch (e) { reject(e); return; }
-      req.onupgradeneeded = function () {
-        var db = req.result;
-        if (!db.objectStoreNames.contains(AUTHOR_STORE)) db.createObjectStore(AUTHOR_STORE, { keyPath: 'id' });
-      };
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error || new Error('IndexedDB open failed')); };
-    });
-  }
-
-  function idbReq(req) {
-    return new Promise(function (resolve, reject) {
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error || new Error('IndexedDB request failed')); };
-    });
-  }
-
-  /* project_keys — 기본 키를 항상 포함하고 중복을 제거한 배열 */
-  function normalizeProjectKeys(arr) {
-    var src = Array.isArray(arr) ? arr : [];
-    var out = [];
-    for (var i = 0; i < src.length; i++) {
-      var k = String(src[i] == null ? '' : src[i]).trim();
-      if (k && out.indexOf(k) < 0) out.push(k);
+  /* 예전 기기 전용 🔒 글에 로그인한 본인의 authorUid 를 채워 준다 — 첫 로그인 1회성 이관 */
+  function claimLegacyPrivateEssays(uid) {
+    var id = String(uid || '');
+    if (!id) return 0;
+    var arr = readPrivateRaw();
+    var changed = 0;
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i] && !arr[i].authorUid) { arr[i].authorUid = id; changed++; }
     }
-    if (out.indexOf(PROJECT_KEY) < 0) out.unshift(PROJECT_KEY);
-    return out;
-  }
-
-  function normalizeProfile(raw) {
-    var o = raw || {};
-    var nickname = String(o.nickname || '').trim().slice(0, LIMITS.author);
-    return {
-      id: AUTHOR_PROFILE_ID,
-      nickname: nickname,
-      authorId: profileIdOf(nickname),
-      pinHash: String(o.pinHash || '').toLowerCase(),
-      salt: String(o.salt || ''),
-      projectKeys: normalizeProjectKeys(o.projectKeys || o.project_keys),
-      updatedAt: String(o.updatedAt || nowIso())
-    };
-  }
-
-  /* 이 기기의 작성자 프로필 — 없거나 IndexedDB 를 못 쓰면 null 로 resolve */
-  function getLocalProfile() {
-    return openAuthorDb().then(function (db) {
-      var tx = db.transaction(AUTHOR_STORE, 'readonly');
-      return idbReq(tx.objectStore(AUTHOR_STORE).get(AUTHOR_PROFILE_ID)).then(function (rec) {
-        try { db.close(); } catch (e) {}
-        if (!rec || !rec.nickname || !rec.pinHash || !rec.salt) { _localProfileCache = null; return null; }
-        var p = normalizeProfile(rec);
-        _localProfileCache = p;
-        return p;
-      });
-    }).catch(function () { _localProfileCache = null; return null; });
-  }
-
-  function saveLocalProfile(profile) {
-    var rec = normalizeProfile(profile);
-    if (!rec.nickname || !rec.pinHash || !rec.salt) {
-      return Promise.reject(codeErr('profile-invalid', '프로필에 닉네임과 비밀번호 해시가 필요해요.'));
+    if (changed) {
+      try { writePrivateRaw(arr); } catch (e) {}
     }
-    return openAuthorDb().then(function (db) {
-      var tx = db.transaction(AUTHOR_STORE, 'readwrite');
-      return idbReq(tx.objectStore(AUTHOR_STORE).put(rec)).then(function () {
-        try { db.close(); } catch (e) {}
-        _localProfileCache = rec;
-        return rec;
-      });
-    });
-  }
-
-  function clearLocalProfile() {
-    _localProfileCache = null;
-    return openAuthorDb().then(function (db) {
-      var tx = db.transaction(AUTHOR_STORE, 'readwrite');
-      return idbReq(tx.objectStore(AUTHOR_STORE).delete(AUTHOR_PROFILE_ID)).then(function () {
-        try { db.close(); } catch (e) {}
-        return true;
-      });
-    }).catch(function () { return false; });
-  }
-
-  function sameCredential(profile, post) {
-    return !!(profile && post && profile.pinHash && post.pinHash &&
-      String(profile.pinHash).toLowerCase() === String(post.pinHash).toLowerCase() &&
-      String(profile.salt || '') === String(post.salt || ''));
-  }
-
-  /* 동기 확인 — getLocalProfile() 이 채워 둔 캐시를 쓴다. 글의 salt·pinHash 와 정확히 같을 때만 true */
-  function isLocalProfileMatch(post) {
-    return sameCredential(_localProfileCache, post);
-  }
-
-  /* 비밀번호 확인에 성공한 글의 자격 증명을 기기 프로필로 기억한다(다른 닉네임의 프로필은 건드리지 않는다) */
-  function rememberLocalProfile(nickname, pinHash, salt) {
-    var name = String(nickname || '').trim();
-    if (!name || !pinHash || !salt) return Promise.resolve(null);
-    return getLocalProfile().then(function (cur) {
-      if (cur && cur.nickname && cur.nickname !== name) return cur;
-      if (cur && sameCredential(cur, { pinHash: pinHash, salt: salt })) return cur;
-      return saveLocalProfile({ nickname: name, pinHash: pinHash, salt: salt });
-    }).catch(function () { return null; });
-  }
-
-  /* 글 저장 뒤 — 기기 프로필을 기억하고, 공개 글이면 user_profile 도 upsert. 실패해도 글 저장은 성공으로 둔다 */
-  function afterAuthorSave(author, pinHash, salt, isPublic, isNew) {
-    var name = String(author || '').trim();
-    if (!name || !pinHash || !salt) return Promise.resolve(null);
-    var saveP = isNew
-      ? saveLocalProfile({ nickname: name, pinHash: pinHash, salt: salt })
-      : getLocalProfile().then(function (cur) {
-          if (cur && cur.nickname && cur.nickname !== name) return cur;
-          if (cur && sameCredential(cur, { pinHash: pinHash, salt: salt })) return cur;
-          return saveLocalProfile({ nickname: name, pinHash: pinHash, salt: salt });
-        });
-    return saveP.catch(function () { return null; }).then(function (prof) {
-      if (!isPublic) return prof;
-      return upsertUserProfile(prof || { nickname: name, pinHash: pinHash, salt: salt }).then(function (res) {
-        /* user_profile 에서 합쳐진 project_keys 를 기기 프로필에도 보관한다 */
-        if (prof && res && res.ok && Array.isArray(res.projectKeys)) {
-          var merged = normalizeProjectKeys((prof.projectKeys || []).concat(res.projectKeys));
-          if (merged.join('|') !== (prof.projectKeys || []).join('|')) {
-            var next = normalizeProfile(prof);
-            next.projectKeys = merged;
-            return saveLocalProfile(next).catch(function () { return prof; });
-          }
-        }
-        return prof;
-      });
-    });
+    return changed;
   }
 
   /* ------------------------------------------------------------------ *
-   * Firebase Firestore — 🌐 모두보기
+   * Firebase Firestore — essays (🌐 모두보기 · 🔒 나만보기)
    * ------------------------------------------------------------------ */
   var _fbPromise = null;
-  var _publicCache = [];
-  var _publicStatus = 'idle';   /* idle | loading | ok | permission-denied | unavailable | timeout | offline | error */
-  var _publicError = null;
-  var _profileStatus = 'idle';  /* user_profile upsert 상태 — 같은 값 집합 */
-  var _localProfileCache = null;
+  var _cloudCache = [];         /* 공개 글 + 로그인한 본인의 비공개 글 */
+  var _cloudStatus = 'idle';    /* idle | loading | ok | permission-denied | unavailable | timeout | offline | error */
+  var _cloudError = null;
 
   function loadFirebase() {
     if (_fbPromise) return _fbPromise;
@@ -492,10 +310,10 @@
   }
 
   function fsUserMessage(status) {
-    if (status === 'permission-denied') return '🌐 모두보기는 지금 저장할 수 없어요 — Firestore 보안 규칙 게시가 필요해요. 🔒 나만보기로 바꾸면 이 기기에 안전하게 보관돼요.';
-    if (status === 'timeout') return '🌐 모두보기 저장 응답이 없어요. 잠시 뒤 다시 시도하거나 🔒 나만보기로 저장해 주세요.';
-    if (status === 'offline' || status === 'unavailable') return '🌐 모두보기는 지금 연결할 수 없어요. 🔒 나만보기로 저장하면 이 기기에 보관돼요.';
-    return '🌐 모두보기 저장에 실패했어요. 잠시 뒤 다시 시도하거나 🔒 나만보기로 저장해 주세요.';
+    if (status === 'permission-denied') return '이 작업은 로그인한 작성자 본인만 할 수 있어요. 로그인 상태를 확인해 주세요.';
+    if (status === 'timeout') return '저장 응답이 없어요. 잠시 뒤 다시 시도해 주세요.';
+    if (status === 'offline' || status === 'unavailable') return '지금 연결할 수 없어요. 네트워크를 확인한 뒤 다시 시도해 주세요.';
+    return '저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.';
   }
 
   function mapFsError(err) {
@@ -510,140 +328,88 @@
     return e;
   }
 
-  function upsertPublicCache(rec) {
+  function upsertCloudCache(rec) {
     var clean = normalizeRecord(rec, rec.id);
-    clean.visibility = 'public';
-    var item = withSource(clean, 'public');
-    _publicCache = _publicCache.filter(function (p) { return p.id !== item.id; });
-    _publicCache.unshift(item);
+    var src = clean.visibility === 'public' ? 'public' : 'private';
+    var item = withSource(clean, src, 'cloud');
+    _cloudCache = _cloudCache.filter(function (p) { return p.id !== item.id; });
+    _cloudCache.unshift(item);
     return item;
   }
 
-  function removeFromPublicCache(id) {
-    _publicCache = _publicCache.filter(function (p) { return p.id !== id; });
+  function removeFromCloudCache(id) {
+    _cloudCache = _cloudCache.filter(function (p) { return p.id !== id; });
   }
 
-  function setPublicRecord(rec) {
+  function setCloudRecord(rec) {
     return loadFirebase().then(function (fb) {
       var F = fb.fs;
       return withTimeout(F.setDoc(F.doc(fb.db, COLLECTION, rec.id), rec), FS_TIMEOUT_MS);
     });
   }
 
-  function deletePublicRecord(id) {
+  function deleteCloudRecord(id) {
     return loadFirebase().then(function (fb) {
       var F = fb.fs;
       return withTimeout(F.deleteDoc(F.doc(fb.db, COLLECTION, id)), FS_TIMEOUT_MS);
     });
   }
 
-  function fetchPublicDoc(id) {
+  /* 문서 하나 — 비공개 글은 보안 규칙상 작성자 본인만 읽을 수 있다(다른 사람은 permission-denied → null) */
+  function fetchCloudDoc(id) {
     return loadFirebase().then(function (fb) {
       var F = fb.fs;
       return withTimeout(F.getDoc(F.doc(fb.db, COLLECTION, id)), FS_TIMEOUT_MS);
     }).then(function (snap) {
       if (!snap.exists()) return null;
       var data = snap.data() || {};
-      if (data.visibility !== 'public') return null;
       if ((data.trackId || TRACK) !== TRACK) return null;
-      return upsertPublicCache(data);
+      var rec = normalizeRecord(data, snap.id);
+      if (rec.visibility === 'private' && !ownedByUser(rec, authUser())) return null;
+      return upsertCloudCache(rec);
     });
   }
 
-  /* ------------------------------------------------------------------ *
-   * Firestore `user_profile` — 공개 글을 쓴 작성자 프로필 (다른 기기 본인 확인용)
-   *   문서 ID = profileIdOf(nickname) · 필드 { id, nickname, pinHash, salt, createdAt, updatedAt }
-   *   평문 비밀번호는 절대 저장하지 않는다. 규칙 미게시(permission-denied) 등 실패는 조용히 상태만 기록.
-   * ------------------------------------------------------------------ */
-  function upsertUserProfile(profile) {
-    var rec = normalizeProfile(profile);
-    var profileId = rec.authorId;
-    if (!rec.nickname || !rec.pinHash || !rec.salt) {
-      return Promise.resolve({ ok: false, status: 'invalid', profileId: profileId });
-    }
+  /* 목록 — 누구의 것이든 🌐 공개 글 전부 + 로그인한 본인의 🔒 비공개 글 (규칙을 만족하는 두 쿼리)
+     *  동시 호출(로그인 복원 중 loadAll 과 reloadCloud)이 겹쳐도 마지막 요청의 결과만 반영한다(_cloudSeq). */
+  var _cloudSeq = 0;
+  function fetchCloud() {
+    var seq = ++_cloudSeq;
+    _cloudStatus = 'loading';
     return loadFirebase().then(function (fb) {
       var F = fb.fs;
-      var ref = F.doc(fb.db, USER_PROFILE_COLLECTION, profileId);
-      return withTimeout(F.getDoc(ref), FS_TIMEOUT_MS).then(function (snap) {
-        var prev = snap && snap.exists() ? (snap.data() || {}) : {};
-        /* 기존 project_keys 와 합집합(중복 제거) — 다른 프로젝트 키를 지우지 않는다 */
-        var keys = normalizeProjectKeys((Array.isArray(prev.project_keys) ? prev.project_keys : []).concat(rec.projectKeys));
-        return { F: F, ref: ref, createdAt: String(prev.createdAt || nowIso()), projectKeys: keys };
-      }, function () {
-        return { F: F, ref: ref, createdAt: nowIso(), projectKeys: rec.projectKeys.slice() };   /* 읽기 실패는 무시하고 진행 */
-      });
-    }).then(function (ctx) {
-      var payload = {
-        id: profileId,
-        nickname: rec.nickname,
-        pinHash: rec.pinHash,
-        salt: rec.salt,
-        project_keys: ctx.projectKeys,
-        createdAt: ctx.createdAt,
-        updatedAt: nowIso()
-      };
-      return withTimeout(ctx.F.setDoc(ctx.ref, payload), FS_TIMEOUT_MS).then(function () { return ctx; });
-    }).then(function (ctx) {
-      _profileStatus = 'ok';
-      return { ok: true, status: 'ok', profileId: profileId, projectKeys: ctx.projectKeys };
-    }).catch(function (err) {
-      var st = classifyFsError(err);
-      _profileStatus = st;
-      return { ok: false, status: st, profileId: profileId };
-    });
-  }
-
-  /* 다른 기기에서 같은 닉네임 + 비밀번호로 본인 확인 — user_profile 해시 대조 */
-  function verifyAuthorProfile(nickname, pin) {
-    var name = String(nickname || '').trim();
-    if (!name) return Promise.resolve({ ok: false, status: 'not-found', profile: null });
-    if (!isValidPin(pin)) return Promise.resolve({ ok: false, status: 'pin-invalid', profile: null });
-    if (!cryptoAvailable()) return Promise.resolve({ ok: false, status: 'crypto-unavailable', profile: null });
-    var profileId = profileIdOf(name);
-    return loadFirebase().then(function (fb) {
-      var F = fb.fs;
-      return withTimeout(F.getDoc(F.doc(fb.db, USER_PROFILE_COLLECTION, profileId)), FS_TIMEOUT_MS);
-    }).then(function (snap) {
-      if (!snap.exists()) return { ok: false, status: 'not-found', profile: null };
-      var d = snap.data() || {};
-      if (!d.salt || !d.pinHash) return { ok: false, status: 'invalid', profile: null };
-      return verifyPin(pin, d).then(function (ok) {
-        if (!ok) return { ok: false, status: 'mismatch', profile: null };
-        return {
-          ok: true,
-          status: 'ok',
-          profile: { nickname: String(d.nickname || name), authorId: profileId, pinHash: String(d.pinHash).toLowerCase(), salt: String(d.salt), projectKeys: normalizeProjectKeys(d.project_keys) }
-        };
-      });
-    }).catch(function (err) {
-      return { ok: false, status: classifyFsError(err), profile: null };
-    });
-  }
-
-  /* Firestore essays 컬렉션 전체 읽기 — 실패해도 예외를 던지지 않는다 */
-  function fetchPublic() {
-    _publicStatus = 'loading';
-    return loadFirebase().then(function (fb) {
-      var F = fb.fs;
-      return withTimeout(F.getDocs(F.collection(fb.db, COLLECTION)), FS_TIMEOUT_MS);
-    }).then(function (snap) {
+      var col = F.collection(fb.db, COLLECTION);
+      var jobs = [withTimeout(F.getDocs(F.query(col, F.where('visibility', '==', 'public'))), FS_TIMEOUT_MS)];
+      var u = authUser();
+      if (u) {
+        jobs.push(withTimeout(F.getDocs(F.query(
+          col,
+          F.where('visibility', '==', 'private'),
+          F.where('authorUid', '==', u.uid)
+        )), FS_TIMEOUT_MS));
+      }
+      return Promise.all(jobs).then(function (snaps) { return { snaps: snaps, user: u }; });
+    }).then(function (res) {
+      if (seq !== _cloudSeq) return _cloudCache;   /* 뒤늦게 도착한 이전 요청 결과는 버린다 */
       var out = [];
-      snap.forEach(function (docSnap) {
-        var data = docSnap.data() || {};
-        if (data.visibility !== 'public') return;
-        if ((data.trackId || TRACK) !== TRACK) return;
-        var rec = normalizeRecord(data, docSnap.id);
-        rec.visibility = 'public';
-        out.push(withSource(rec, 'public'));
+      res.snaps.forEach(function (snap) {
+        snap.forEach(function (docSnap) {
+          var data = docSnap.data() || {};
+          if ((data.trackId || TRACK) !== TRACK) return;
+          var rec = normalizeRecord(data, docSnap.id);
+          if (rec.visibility === 'private' && !ownedByUser(rec, res.user)) return;
+          out.push(withSource(rec, rec.visibility === 'public' ? 'public' : 'private', 'cloud'));
+        });
       });
-      _publicCache = out;
-      _publicStatus = 'ok';
-      _publicError = null;
+      _cloudCache = out;
+      _cloudStatus = 'ok';
+      _cloudError = null;
       return out;
     }).catch(function (err) {
-      _publicStatus = classifyFsError(err);
-      _publicError = String((err && err.message) || err);
-      _publicCache = [];
+      if (seq !== _cloudSeq) return _cloudCache;
+      _cloudStatus = classifyFsError(err);
+      _cloudError = String((err && err.message) || err);
+      _cloudCache = [];
       return [];
     });
   }
@@ -669,7 +435,7 @@
           return p && p.id && (p.trackId || TRACK) === TRACK;
         }).map(function (p) {
           var rec = normalizeRecord(p, p.id);
-          return withSource(rec, 'static');
+          return withSource(rec, 'static', 'static');
         });
         _staticError = null;
         _staticDone = true;
@@ -685,11 +451,16 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * 병합 목록 — 정적 + 🌐 모두보기 + 🔒 나만보기, 최신순
+   * 병합 목록 — (본인 🔒 기기 글) + (🌐 공개 + 본인 🔒 Firestore 글) + 정적 글, 최신순
    * ------------------------------------------------------------------ */
   function merged() {
-    var priv = readPrivateList();
-    var ordered = priv.concat(_publicCache, _staticCache);
+    var u = authUser();
+    var priv = readPrivateList().filter(function (p) { return ownedByUser(p, u); });
+    var cloud = _cloudCache.filter(function (p) {
+      if (p.source === 'public') return true;
+      return ownedByUser(p, u);
+    });
+    var ordered = priv.concat(cloud, _staticCache);
     var seen = {};
     var out = [];
     for (var i = 0; i < ordered.length; i++) {
@@ -713,16 +484,26 @@
   var _listener = null;
 
   function summary() {
+    var u = authUser();
+    var pub = 0, privCloud = 0;
+    for (var i = 0; i < _cloudCache.length; i++) {
+      if (_cloudCache[i].source === 'public') pub++;
+      else if (ownedByUser(_cloudCache[i], u)) privCloud++;
+    }
+    var localAll = readPrivateRaw().length;
+    var localOwned = readPrivateList().filter(function (p) { return ownedByUser(p, u); }).length;
     return {
       staticLoaded: _staticDone,
       staticOk: _staticDone && !_staticError,
       staticError: _staticError,
-      firestore: { status: _publicStatus, message: _publicError },
-      userProfile: { status: _profileStatus },
+      firestore: { status: _cloudStatus, message: _cloudError },
+      auth: { signedIn: !!u, uid: u ? u.uid : null, email: u ? (u.email || '') : null },
       counts: {
         static: _staticCache.length,
-        public: _publicCache.length,
-        private: readPrivateRaw().length
+        public: pub,
+        cloudPrivate: privCloud,
+        localPrivate: localOwned,
+        localLegacy: localAll
       }
     };
   }
@@ -735,105 +516,123 @@
   /* 전체 불러오기 — 정적 글이 먼저 오면 한 번, Firestore 응답이 오면(성공·실패 모두) 한 번 더 onUpdate */
   function loadAll(onUpdate) {
     _listener = typeof onUpdate === 'function' ? onUpdate : null;
-    if (_publicStatus !== 'ok') _publicStatus = 'loading';
+    if (_cloudStatus !== 'ok') _cloudStatus = 'loading';
     return loadStatic()
-      .then(function () { emit(); return fetchPublic(); })
+      .then(function () { emit(); return fetchCloud(); })
       .then(function () { emit(); return summary(); });
+  }
+
+  /* 로그인·로그아웃 뒤 Firestore 목록 다시 불러오기 (🌐 공개 + 본인 🔒 비공개) */
+  function reloadCloud() {
+    return fetchCloud().then(function () { emit(); return summary(); });
   }
 
   function refresh() { emit(); }
 
   /* ------------------------------------------------------------------ *
-   * 생성 · 수정 · 삭제
+   * 생성 · 수정 · 삭제 · 공개 범위 전환 — 모두 Firestore essays/{id}
    * ------------------------------------------------------------------ */
-  /* createEssay({ title, body, author, pin, visibility, reuseProfile })
-     - reuseProfile:true 면 이 기기의 IndexedDB 프로필 salt·pinHash 를 그대로 써서 비밀번호 입력 없이 발행한다.
-     - 저장 뒤 기기 프로필을 기억하고, 🌐 모두보기 공개 글이면 Firestore user_profile 도 upsert(실패해도 발행은 성공). */
+  /* createEssay({ title, body, author, visibility }) — 로그인한 본인 uid 를 authorUid 로 저장 */
   function createEssay(input) {
+    var u;
+    try { u = requireAuth(); } catch (e) { return Promise.reject(e); }
     var visibility = input.visibility === 'public' ? 'public' : 'private';
-    var author = String(input.author || '').trim();
-    var reuse = !!input.reuseProfile;
+    var author = String(input.author || '').trim() || String(u.displayName || '').trim() || '익명';
+    var now = nowIso();
+    var rec = buildFields({
+      id: newId(),
+      title: input.title,
+      body: input.body,
+      author: author,
+      authorUid: u.uid,
+      date: input.date || todayKey(),
+      visibility: visibility,
+      createdAt: now,
+      updatedAt: now
+    });
+    return setCloudRecord(rec).then(function () {
+      var item = upsertCloudCache(rec);
+      saveAuthor(author);
+      return { post: item, source: visibility, storage: 'cloud' };
+    }).catch(function (err) { throw mapFsError(err); });
+  }
 
-    var credP;
-    if (reuse) {
-      credP = getLocalProfile().then(function (prof) {
-        if (!prof || !prof.pinHash || !prof.salt) {
-          throw codeErr('profile-missing', '이 기기의 프로필을 찾지 못했어요. 비밀번호를 입력해 주세요.');
+  /* updateEssay({ post, title, body, author, visibility }) — 작성자 본인만. 공개 범위도 함께 바뀐다 */
+  function updateEssay(input) {
+    var post = input.post;
+    if (!post || !post.id) return Promise.reject(codeErr('not-found', '고칠 글을 찾지 못했어요.'));
+    var u;
+    try { u = requireAuth(); } catch (e) { return Promise.reject(e); }
+    if (!ownedByUser(post, u)) return Promise.reject(codeErr('not-owner', '이 글의 작성자만 수정할 수 있어요.'));
+    var target = input.visibility === 'public' ? 'public' : 'private';
+    var now = nowIso();
+    var rec = buildFields({
+      id: post.id,
+      title: input.title,
+      body: input.body,
+      author: input.author,
+      authorUid: u.uid,
+      date: post.date || todayKey(),
+      visibility: target,
+      createdAt: post.createdAt || now,
+      updatedAt: now,
+      tags: post.tags,
+      keywords: post.keywords,
+      embedding: post.embedding,
+      relatedIds: post.relatedIds
+    });
+    var legacyLocal = storageOf(post) === 'local';
+    return setCloudRecord(rec).then(function () {
+      if (legacyLocal) removePrivateRecord(post.id);   /* 예전 기기 전용 글 → Firestore 로 올린다 */
+      var item = upsertCloudCache(rec);
+      saveAuthor(rec.author);
+      emit();
+      return { post: item, source: target, storage: 'cloud' };
+    }).catch(function (err) { throw mapFsError(err); });
+  }
+
+  function resolveForToggle(id) {
+    return loadStatic().then(function () {
+      var u = authUser();
+      var priv = readPrivateList();
+      for (var i = 0; i < priv.length; i++) {
+        if (priv[i].id === id) {
+          if (!ownedByUser(priv[i], u)) return null;
+          return { post: priv[i], source: 'private', storage: 'local' };
         }
-        return { salt: prof.salt, pinHash: prof.pinHash };
-      });
-    } else {
-      var pin = String(input.pin || '');
-      if (!isValidPin(pin)) return Promise.reject(codeErr('pin-invalid', '비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'));
-      if (!cryptoAvailable()) return Promise.reject(codeErr('crypto-unavailable', '이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'));
-      var salt = makeSalt();
-      credP = hashPin(pin, salt).then(function (pinHash) { return { salt: salt, pinHash: pinHash }; });
-    }
-
-    return credP.then(function (cred) {
-      var now = nowIso();
-      var rec = buildFields({
-        id: newId(),
-        title: input.title,
-        body: input.body,
-        author: author,
-        date: input.date || todayKey(),
-        pinHash: cred.pinHash,
-        salt: cred.salt,
-        visibility: visibility,
-        createdAt: now,
-        updatedAt: now
-      });
-
-      if (visibility === 'private') {
-        /* 🔒 나만보기 — localStorage 에만 저장, 네트워크로 보내지 않는다 */
-        var saved = savePrivateRecord(rec);
-        return afterAuthorSave(author, cred.pinHash, cred.salt, false, true).then(function () {
-          return { post: withSource(saved, 'private'), source: 'private' };
-        });
       }
-
-      /* 🌐 모두보기 — Firestore essays/{id} */
-      return setPublicRecord(rec).then(function () {
-        var item = upsertPublicCache(rec);
-        return afterAuthorSave(author, cred.pinHash, cred.salt, true, true).then(function () {
-          return { post: item, source: 'public' };
-        });
-      }).catch(function (err) { throw mapFsError(err); });
+      for (var j = 0; j < _cloudCache.length; j++) {
+        if (_cloudCache[j].id === id) {
+          if (_cloudCache[j].source === 'private' && !ownedByUser(_cloudCache[j], u)) return null;
+          return { post: _cloudCache[j], source: _cloudCache[j].source, storage: 'cloud' };
+        }
+      }
+      return fetchCloudDoc(id).then(function (rec) {
+        if (rec) return { post: rec, source: rec.source, storage: 'cloud' };
+        return null;
+      }).catch(function () { return null; });
     });
   }
 
-  /* updateEssay({ post, source, title, body, author, visibility, newPin })
-     - 공개 범위가 바뀌면 private ↔ public 으로 글을 옮긴다.
-       · 🔒 → 🌐 : Firestore 저장이 성공한 뒤에만 로컬 사본을 지운다.
-       · 🌐 → 🔒 : 로컬에 먼저 저장하고 Firestore 삭제가 실패하면 로컬 사본을 되돌린다(공개 글 유지). */
-  function updateEssay(input) {
-    var post = input.post;
-    var src = input.source;
-    if (!post || !post.id) return Promise.reject(codeErr('not-found', '고칠 글을 찾지 못했어요.'));
-    var target = input.visibility === 'public' ? 'public' : 'private';
-    var salt = post.salt;
-    var pinHash = post.pinHash;
-
-    var work = Promise.resolve();
-    if (input.newPin != null && input.newPin !== '') {
-      var np = String(input.newPin);
-      if (!isValidPin(np)) return Promise.reject(codeErr('pin-invalid', '새 비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'));
-      if (!cryptoAvailable()) return Promise.reject(codeErr('crypto-unavailable', '이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'));
-      salt = makeSalt();
-      work = hashPin(np, salt).then(function (h) { pinHash = h; });
-    }
-
-    return work.then(function () {
+  /* 공개 범위 원탭 전환 — 🌐 ↔ 🔒. 같은 문서의 visibility 만 바꾼다(예전 localStorage 글은 Firestore 로 올리며 전환) */
+  function toggleVisibility(id) {
+    if (!id) return Promise.reject(codeErr('not-found', '전환할 글을 찾지 못했어요.'));
+    return resolveForToggle(id).then(function (found) {
+      if (!found) throw codeErr('not-found', '전환할 글을 찾지 못했어요.');
+      if (found.source === 'static') throw codeErr('static-readonly', '기본 글은 공개 범위를 바꿀 수 없어요.');
+      var u;
+      try { u = requireAuth(); } catch (e) { throw e; }
+      var post = found.post;
+      if (!ownedByUser(post, u)) throw codeErr('not-owner', '이 글의 작성자만 공개 범위를 바꿀 수 있어요.');
+      var target = found.source === 'private' ? 'public' : 'private';
       var now = nowIso();
       var rec = buildFields({
         id: post.id,
-        title: input.title,
-        body: input.body,
-        author: input.author,
+        title: post.title,
+        body: post.body,
+        author: post.author,
+        authorUid: u.uid,
         date: post.date || todayKey(),
-        pinHash: pinHash,
-        salt: salt,
         visibility: target,
         createdAt: post.createdAt || now,
         updatedAt: now,
@@ -842,197 +641,75 @@
         embedding: post.embedding,
         relatedIds: post.relatedIds
       });
-
-      if (src === 'private' && target === 'private') {
-        var savedP = savePrivateRecord(rec);
-        return afterAuthorSave(rec.author, pinHash, salt, false, false).then(function () {
-          return { post: withSource(savedP, 'private'), source: 'private' };
-        });
-      }
-
-      if (src === 'public' && target === 'public') {
-        return setPublicRecord(rec).then(function () {
-          var item = upsertPublicCache(rec);
-          return afterAuthorSave(rec.author, pinHash, salt, true, false).then(function () {
-            return { post: item, source: 'public' };
-          });
-        }).catch(function (err) { throw mapFsError(err); });
-      }
-
-      if (src === 'private' && target === 'public') {
-        return setPublicRecord(rec).then(function () {
-          removePrivateRecord(post.id);
-          var item = upsertPublicCache(rec);
-          return afterAuthorSave(rec.author, pinHash, salt, true, false).then(function () {
-            return { post: item, source: 'public' };
-          });
-        }).catch(function (err) { throw mapFsError(err); });
-      }
-
-      /* src === 'public' && target === 'private' */
-      savePrivateRecord(rec);
-      return deletePublicRecord(post.id).then(function () {
-        removeFromPublicCache(post.id);
-        var savedQ = normalizeRecord(rec, rec.id);
-        savedQ.visibility = 'private';
-        return afterAuthorSave(rec.author, pinHash, salt, false, false).then(function () {
-          return { post: withSource(savedQ, 'private'), source: 'private' };
-        });
-      }).catch(function (err) {
-        removePrivateRecord(post.id); /* 되돌림 — 공개 글이 그대로 남는다 */
-        throw mapFsError(err);
-      });
+      var legacyLocal = storageOf(post) === 'local';
+      return setCloudRecord(rec).then(function () {
+        if (legacyLocal) removePrivateRecord(post.id);
+        var item = upsertCloudCache(rec);
+        emit();
+        return { post: item, source: target, storage: 'cloud', from: found.source, to: target };
+      }).catch(function (err) { throw mapFsError(err); });
     });
   }
 
-  /* ------------------------------------------------------------------ *
-   * 공개 범위 원탭 전환 — 🌐 ↔ 🔒 (blog.html #toggleVisBtn)
-   *   · pin 이 있으면 글의 salt·pinHash 로 비밀번호를 검증한다.
-   *   · pin 이 없으면 이 기기의 IndexedDB 프로필이 글의 salt·pinHash 와 정확히 같을 때만 허용(1탭 빠른 통과).
-   *   · 🔒 → 🌐 : Firestore essays/{id} 저장 성공 뒤 localStorage 사본 삭제(중복 0건).
-   *   · 🌐 → 🔒 : localStorage 에 먼저 저장한 뒤 Firestore 삭제, 실패하면 로컬 사본을 되돌린다(롤백).
-   * ------------------------------------------------------------------ */
-  function resolveForToggle(id) {
-    return loadStatic().then(function () {
-      var priv = readPrivateRaw();
-      for (var i = 0; i < priv.length; i++) {
-        if (priv[i] && priv[i].id === id) {
-          var pRec = normalizeRecord(priv[i], priv[i].id);
-          pRec.visibility = 'private';
-          return { post: withSource(pRec, 'private'), source: 'private' };
-        }
-      }
-      for (var j = 0; j < _publicCache.length; j++) {
-        if (_publicCache[j] && _publicCache[j].id === id) return { post: _publicCache[j], source: 'public' };
-      }
-      return fetchPublicDoc(id).then(function (rec) {
-        if (rec) return { post: rec, source: 'public' };
-        return null;
-      }).catch(function () { return null; });
-    });
-  }
-
-  function toggleVisibility(id, pin) {
-    if (!id) return Promise.reject(codeErr('not-found', '전환할 글을 찾지 못했어요.'));
-    return resolveForToggle(id).then(function (found) {
-      if (!found) throw codeErr('not-found', '전환할 글을 찾지 못했어요.');
-      if (found.source === 'static') throw codeErr('static-readonly', '기본 글은 공개 범위를 바꿀 수 없어요.');
-      var post = found.post;
-      var pinStr = pin == null ? '' : String(pin);
-      var auth;
-      if (pinStr !== '') {
-        auth = verifyPin(pinStr, post).then(function (ok) {
-          if (!ok) throw codeErr('pin-mismatch', '비밀번호가 맞지 않아요.');
-        });
-      } else {
-        auth = getLocalProfile().then(function (prof) {
-          if (!sameCredential(prof, post)) throw codeErr('pin-required', '비밀번호 확인이 필요해요.');
-        });
-      }
-      return auth.then(function () {
-        var target = found.source === 'private' ? 'public' : 'private';
-        var now = nowIso();
-        var rec = buildFields({
-          id: post.id,
-          title: post.title,
-          body: post.body,
-          author: post.author,
-          date: post.date || todayKey(),
-          pinHash: post.pinHash,
-          salt: post.salt,
-          visibility: target,
-          createdAt: post.createdAt || now,
-          updatedAt: now,
-          tags: post.tags,
-          keywords: post.keywords,
-          embedding: post.embedding,
-          relatedIds: post.relatedIds
-        });
-
-        if (target === 'public') {
-          /* 🔒 → 🌐 : Firestore 저장 성공 뒤에만 로컬 사본을 지운다 */
-          return setPublicRecord(rec).then(function () {
-            removePrivateRecord(post.id);
-            var item = upsertPublicCache(rec);
-            return afterAuthorSave(rec.author, rec.pinHash, rec.salt, true, false).then(function () {
-              emit();
-              return { post: item, source: 'public', from: 'private', to: 'public' };
-            });
-          }).catch(function (err) { throw mapFsError(err); });
-        }
-
-        /* 🌐 → 🔒 : localStorage 에 먼저 저장하고, Firestore 삭제가 실패하면 되돌린다(롤백) */
-        var saved = savePrivateRecord(rec);
-        return deletePublicRecord(post.id).then(function () {
-          removeFromPublicCache(post.id);
-          emit();
-          return { post: withSource(saved, 'private'), source: 'private', from: 'public', to: 'private' };
-        }).catch(function (err) {
-          removePrivateRecord(post.id);
-          throw mapFsError(err);
-        });
-      });
-    });
-  }
-
-  function removeEssay(id, source) {
+  /* removeEssay(id, source, storage) — 작성자 본인만. storage:'local' 이면 예전 기기 글이고, 아니면 Firestore */
+  function removeEssay(id, source, storage) {
     if (!id) return Promise.reject(codeErr('not-found', '지울 글을 찾지 못했어요.'));
-    if (source === 'private') {
+    if (source === 'static') return Promise.reject(codeErr('static-readonly', '기본 글은 수정하거나 삭제할 수 없어요.'));
+    var u;
+    try { u = requireAuth(); } catch (e) { return Promise.reject(e); }
+    var st = storage || (source === 'private' ? 'local' : 'cloud');
+    if (st === 'local') {
+      var rec = readPrivateRaw().filter(function (r) { return r.id === id; })[0];
+      if (!rec) return Promise.resolve({ ok: true });
+      if (!rec.authorUid || rec.authorUid !== u.uid) return Promise.reject(codeErr('not-owner', '이 글의 작성자만 삭제할 수 있어요.'));
       removePrivateRecord(id);
+      emit();
       return Promise.resolve({ ok: true });
     }
-    if (source === 'public') {
-      return deletePublicRecord(id).then(function () {
-        removeFromPublicCache(id);
-        return { ok: true };
-      }).catch(function (err) { throw mapFsError(err); });
-    }
-    return Promise.reject(codeErr('static-readonly', '기본 글은 수정하거나 삭제할 수 없어요.'));
+    return deleteCloudRecord(id).then(function () {
+      removeFromCloudCache(id);
+      emit();
+      return { ok: true };
+    }).catch(function (err) { throw mapFsError(err); });
   }
 
   /* 한 글 불러오기 — { post, source, status } · status: 'ok' | 'missing' | 'unavailable' */
   function getEssay(id) {
     if (!id) return Promise.resolve({ post: null, source: null, status: 'missing' });
     return loadStatic().then(function () {
+      var u = authUser();
       var list, i;
       list = readPrivateList();
       for (i = 0; i < list.length; i++) {
-        if (list[i].id === id) return { post: list[i], source: 'private', status: 'ok' };
+        if (list[i].id === id) {
+          if (!ownedByUser(list[i], u)) return { post: null, source: null, status: 'missing' };
+          return { post: list[i], source: 'private', storage: 'local', status: 'ok' };
+        }
       }
       for (i = 0; i < _staticCache.length; i++) {
-        if (_staticCache[i].id === id) return { post: _staticCache[i], source: 'static', status: 'ok' };
+        if (_staticCache[i].id === id) return { post: _staticCache[i], source: 'static', storage: 'static', status: 'ok' };
       }
-      for (i = 0; i < _publicCache.length; i++) {
-        if (_publicCache[i].id === id) return { post: _publicCache[i], source: 'public', status: 'ok' };
+      for (i = 0; i < _cloudCache.length; i++) {
+        if (_cloudCache[i].id === id) {
+          if (_cloudCache[i].source === 'private' && !ownedByUser(_cloudCache[i], u)) return { post: null, source: null, status: 'missing' };
+          return { post: _cloudCache[i], source: _cloudCache[i].source, storage: 'cloud', status: 'ok' };
+        }
       }
-      return fetchPublicDoc(id).then(function (rec) {
-        if (rec) return { post: rec, source: 'public', status: 'ok' };
-        if (_publicStatus === 'ok') return { post: null, source: null, status: 'missing', firestore: 'ok' };
-        return { post: null, source: null, status: 'unavailable', firestore: _publicStatus };
+      return fetchCloudDoc(id).then(function (rec) {
+        if (rec) return { post: rec, source: rec.source, storage: 'cloud', status: 'ok' };
+        if (_cloudStatus === 'ok') return { post: null, source: null, status: 'missing', firestore: 'ok' };
+        return { post: null, source: null, status: 'unavailable', firestore: _cloudStatus };
       }).catch(function (err) {
         var st = classifyFsError(err);
+        if (st === 'permission-denied') return { post: null, source: null, status: 'missing', firestore: st };
         return { post: null, source: null, status: 'unavailable', firestore: st, message: String((err && err.message) || err) };
       });
     });
   }
 
   /* ------------------------------------------------------------------ *
-   * 수정 모드 확인 토큰 · 닉네임 기억 (sessionStorage / localStorage)
+   * 닉네임 기억 (localStorage)
    * ------------------------------------------------------------------ */
-  function grantEdit(id) {
-    try {
-      global.sessionStorage.setItem(GRANT_KEY, JSON.stringify({ id: String(id), exp: Date.now() + GRANT_TTL_MS }));
-    } catch (e) {}
-  }
-  function hasEditGrant(id) {
-    try {
-      var g = JSON.parse(global.sessionStorage.getItem(GRANT_KEY) || 'null');
-      return !!(g && String(g.id) === String(id) && Number(g.exp) > Date.now());
-    } catch (e) { return false; }
-  }
-  function clearEditGrant() {
-    try { global.sessionStorage.removeItem(GRANT_KEY); } catch (e) {}
-  }
   function getSavedAuthor() {
     try { return global.localStorage.getItem(AUTHOR_KEY) || ''; } catch (e) { return ''; }
   }
@@ -1047,22 +724,10 @@
     FIREBASE_CONFIG: FIREBASE_CONFIG,
     FIREBASE_SDK_VERSION: FIREBASE_SDK_VERSION,
     COLLECTION: COLLECTION,
-    USER_PROFILE_COLLECTION: USER_PROFILE_COLLECTION,
-    PROJECT_KEY: PROJECT_KEY,
-    PROJECT_KEYS: PROJECT_KEYS,
     TRACK: TRACK,
-    AUTHOR_DB_NAME: AUTHOR_DB_NAME,
-    AUTHOR_STORE: AUTHOR_STORE,
-    AUTHOR_PROFILE_ID: AUTHOR_PROFILE_ID,
     PRIVATE_KEY: PRIVATE_KEY,
     AUTHOR_KEY: AUTHOR_KEY,
-    GRANT_KEY: GRANT_KEY,
     LIMITS: LIMITS,
-    isValidPin: isValidPin,
-    isCryptoAvailable: cryptoAvailable,
-    makeSalt: makeSalt,
-    hashPin: hashPin,
-    verifyPin: verifyPin,
     buildExcerpt: buildExcerpt,
     koreanDate: koreanDate,
     dateLine: dateLine,
@@ -1071,6 +736,7 @@
     newId: newId,
     buildFields: buildFields,
     loadAll: loadAll,
+    reloadCloud: reloadCloud,
     refresh: refresh,
     merged: merged,
     summary: summary,
@@ -1080,20 +746,10 @@
     removeEssay: removeEssay,
     toggleVisibility: toggleVisibility,
     readPrivateList: readPrivateList,
-    profileIdOf: profileIdOf,
-    getLocalProfile: getLocalProfile,
-    saveLocalProfile: saveLocalProfile,
-    clearLocalProfile: clearLocalProfile,
-    isLocalProfileMatch: isLocalProfileMatch,
-    rememberLocalProfile: rememberLocalProfile,
-    upsertUserProfile: upsertUserProfile,
-    verifyAuthorProfile: verifyAuthorProfile,
-    getPublicStatus: function () { return _publicStatus; },
-    getUserProfileStatus: function () { return _profileStatus; },
+    claimLegacyPrivateEssays: claimLegacyPrivateEssays,
+    storageOf: storageOf,
+    getPublicStatus: function () { return _cloudStatus; },
     getSavedAuthor: getSavedAuthor,
-    saveAuthor: saveAuthor,
-    grantEdit: grantEdit,
-    hasEditGrant: hasEditGrant,
-    clearEditGrant: clearEditGrant
+    saveAuthor: saveAuthor
   };
 })(window);
