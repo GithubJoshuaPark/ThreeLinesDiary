@@ -313,7 +313,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v38`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v39`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -361,6 +361,22 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 78 | 삭제 | `🗑 삭제` 두 번 → Firestore 문서 삭제 · `essays/{uid}/{postId}/` 아래 Storage 객체 0개 · 연결된 캐시 키 모두 null |
 | 79 | 🧹 캐시 초기화 | `#clearCacheBtn` → `_cb=` 새로고침 · `PickleImageCache.stats().count === 0`(DB 비움) · `j|*` 일기·`tld_theme`·`tld_font`·`tld_font_size_step`·`PickleImageCache` 밖 데이터 보존 · `tld_share_bg_db` 보존 |
 | 80 | 레이아웃 · 스모크 | 라이트/다크에서 `write.html` 사진 스트립 · `blog.html` 갤러리·라이트박스 페이지 가로 넘침 0px · `button`·`.fw-photo-meta` `--app-font` 상속 · 콘솔 에러 0 |
-| 81 | SW | `caches.keys()` `['tld-v38']` · 프리캐시에 `assets/image-compress.js` · `assets/image-cache.js` 포함 |
+| 81 | SW | `caches.keys()` `['tld-v39']` · 프리캐시에 `assets/image-compress.js` · `assets/image-cache.js` · `assets/text-similarity.js` 포함 |
 
 - 스크린샷 저장 권장(저장소 밖 `/tmp` 또는 `downloads/`, 커밋 금지): `tld-write-images-390.png`(사진 추가한 글쓰기 화면) · `tld-blog-gallery-390.png`(본문 아래 가로 갤러리 · 라이트/다크).
+
+
+## 11. ⚡ 지난 일기 1,000건+ 점진 로딩 · 사전 토큰화 검색 · 코사인 유사도 (2026-12-20 · tld-v39)
+
+라이브/로컬 390×844 페이지의 테스트 컨텍스트에만 `localStorage` 더미 `j|YYYY-MM-DD|1~3` 1,200일치를 주입한다(실제 사용자 데이터 오염 없음 · 컨텍스트 종료로 정리). 더미에는 `환풍기`·`스위치`가 겹치는 날짜 2~3개와 오늘(`j|<오늘>|1~3`)을 넣는다.
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 82 | 모듈 | `window.PickleTextSimilarity` · `tokenize('스위치를 바꿨다')` → `스위치` 등 조사 정리 + 한글 2글자 바이그램 · `createIndex().build/search/upsert/remove/findSimilar` · `pickle-prjs-dash-board/assets/text-similarity.js` 와 MD5 일치 |
+| 83 | 초기 20건 | `#pastToggle` 클릭 → `#pastList > li.past-item` 정확히 **20개** · 오픈 시간 기록(ms) · `#pastSearchWrap` 은 그때만 보임(닫으면 `hidden` · 화면 변화 0) |
+| 84 | 점진 로딩 | `#pastList.scrollTop = scrollHeight` → `20 → 40 → 60` (`div.past-sentinel` IntersectionObserver) · `#pastMoreBtn` 클릭도 같은 폭으로 이어 붙임 |
+| 85 | 검색 | `#pastSearchInput` 에 `환풍기` → 즉시 필터 · 정확한 날짜만 · 응답 시간(ms) 기록(검색 <5ms 수준) · `2026-12-05`/`12.05` 같은 날짜 검색도 일치 · 없는 말 → `검색 결과가 없어요.` · `×` 로 초기화 |
+| 86 | 증분 upsert | 일기 입력 → 디바운스/flush 뒤 인덱스에 그 날짜 1건만 반영(`upsert`) · `remove` 동작 · 전체 `build` 재실행 없음 |
+| 87 | 닮은 기록 칩 | 오늘 일기와 닮은 과거 기록(≥0.15 · 최대 2건)이 `#pastSimToday .sim-chip` 에 `🔗 26.12.12 · …` 꼴로 보임 · 지난 일기 카드 안 `.past-sim-row .sim-chip` 도 동일 · 칩 탭 → 해당 날짜 일기가 열림(`#dateLabel` 갱신 · `#backTodayChip` 보임 · 목록 닫힘) · 닮은 기록 없으면 칩 0개(행 숨김) |
+| 88 | 《여백의 기록》 관련 글 | 글 상세 `#postRelated` — `이어서 읽기 · 비슷한 여백` · `#postRelatedList .related-card` 최대 2편 · `relatedIds` 우선 · Firestore 글은 온디맨드 코사인 상위 · 공개 글 1편뿐이면 섹션 `hidden` · 카드 탭 → `#/post/{id}` 이동 |
+| 89 | 레이아웃·SW | 라이트/다크 가로 넘침 0px · 콘솔 에러 0 · `caches.keys()` `['tld-v39']` · `caches.match('./assets/text-similarity.js')` 존재 · 스크린샷 `tld-past-1000-search-390.png` · `tld-blog-related-390.png`(저장소 커밋 금지) |
