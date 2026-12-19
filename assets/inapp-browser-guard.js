@@ -1,5 +1,5 @@
 /*!
- * InAppBrowserGuard — 인앱 브라우저(KakaoTalk · NAVER · Instagram · Facebook · LINE · Android WebView) 감지 · 외부 브라우저 우회 공용 모듈 (2026-12-19)
+ * InAppBrowserGuard — 인앱 브라우저(KakaoTalk · NAVER · Instagram · Facebook · LINE · Android WebView) 감지 · 외부 브라우저 우회 공용 모듈 (2026-12-19 · 액션 버튼 행 가운데 정렬)
  *
  *  특정 프로젝트 ID · DOM ID 에 묶이지 않는 순수 독립 모듈이다. 의존성 없음 · CSS 자동 주입 · 평문 DOM 만 만든다.
  *  다른 프로젝트에 이 파일 하나만 `assets/`에 복사하고
@@ -164,7 +164,7 @@
       '}',
       '.inapp-guard-title { margin: 0 0 4px; font-size: 13.5px; font-weight: 800; line-height: 1.4; color: var(--ink, #161a22); }',
       '.inapp-guard-desc { margin: 0 0 9px; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--muted, var(--soft, #5c6575)); word-break: keep-all; }',
-      '.inapp-guard-actions { display: flex; flex-wrap: wrap; gap: 8px; }',
+      '.inapp-guard-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }',
       '.inapp-guard-btn {',
       '  appearance: none; -webkit-appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;',
       '  min-height: 40px; padding: 0 14px; border-radius: 999px;',
