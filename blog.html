@@ -427,31 +427,62 @@ html[data-theme="dark"] .vis-badge.vis-public { border-color: rgba(62, 201, 174,
   touch-action: manipulation;
 }
 
-/* 🔒 비밀번호 확인 모달 (수정 · 삭제) */
-#pinBackdrop { z-index: 10005; }
-.pin-sheet { padding: 16px 16px 16px; }
-.pin-desc { margin: 2px 2px 14px; font-size: 14px; line-height: 1.6; color: var(--soft); }
-.pin-input {
-  display: block;
-  width: 100%;
-  height: 56px;
+/* ── 🔐 로그인 모달 (2026-12-19, Firebase Auth) — tld-v32 롱 바텀시트(.fs-backdrop/.fs-sheet) 위에 인증 UI만 얹는다 ── */
+#authOverlay { z-index: 10007; --auth-muted: #4d5766; --auth-accent-ink: #0a6f60; }
+html[data-theme="dark"] #authOverlay { --auth-muted: #9aa3b2; --auth-accent-ink: #3ec9ae; }
+.auth-sheet { padding: 10px 20px max(24px, env(safe-area-inset-bottom)); }
+.auth-sheet .fs-head { padding: 0 0 2px; }
+.auth-sheet .fs-title { font-size: 17px; font-weight: 800; }
+.auth-desc { margin: 0 2px 12px; font-size: 13px; font-weight: 600; line-height: 1.55; color: var(--auth-muted); word-break: keep-all; overflow-wrap: anywhere; }
+.auth-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--past-bg); margin-bottom: 12px; }
+.auth-seg-btn { appearance: none; -webkit-appearance: none; border: 0; border-radius: 10px; background: transparent; color: var(--auth-muted); font-size: 13.5px; font-weight: 800; padding: 9px 8px; cursor: pointer; touch-action: manipulation; transition: background-color .18s ease, color .18s ease; }
+.auth-seg-btn.active { background: var(--accent); color: #ffffff; }
+html[data-theme="dark"] .auth-seg-btn.active { color: #04231d; }
+.auth-body { max-width: 100%; overflow-wrap: anywhere; }
+.auth-google-btn { width: 100%; min-height: 48px; border-radius: 16px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 14.5px; font-weight: 800; color: var(--ink); cursor: pointer; padding: 0 14px; overflow: hidden; }
+.auth-google-g { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+.auth-divider { display: flex; align-items: center; gap: 10px; margin: 12px 2px; color: var(--auth-muted); font-size: 11.5px; font-weight: 700; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth-field { display: block; margin-bottom: 9px; }
+.auth-label { display: block; font-size: 11.5px; font-weight: 800; color: var(--auth-muted); margin: 0 2px 4px; }
+.auth-input { display: block; width: 100%; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--past-bg); color: var(--ink); font-size: 16px; padding: 0 13px; outline: none; touch-action: manipulation; transition: border-color .16s ease, box-shadow .16s ease; }
+.auth-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--press); }
+.auth-input::placeholder { color: var(--hint); opacity: .82; }
+html[data-theme="dark"] .auth-input { background: rgba(255, 255, 255, .06); }
+html[data-theme="dark"] .auth-seg { background: rgba(255, 255, 255, .06); }
+.auth-msg { margin: 2px 2px 8px; font-size: 12.5px; font-weight: 700; line-height: 1.45; color: #b3261e; overflow-wrap: anywhere; }
+html[data-theme="dark"] .auth-msg { color: #ff9b8f; }
+.auth-submit { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 4px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--line); color: var(--ink); font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.auth-submit:disabled, .auth-google-btn:disabled, .auth-link:disabled { opacity: .55; }
+.auth-link { display: block; width: 100%; margin-top: 6px; border: 0; background: transparent; color: var(--auth-accent-ink); font-size: 13px; font-weight: 700; line-height: 1.4; padding: 10px 4px; text-align: center; text-decoration: none; cursor: pointer; border-radius: 10px; touch-action: manipulation; }
+.auth-link:active { transform: scale(.98); }
+.auth-back-list { margin-top: 10px; }
+.auth-sheet.is-busy .auth-seg-btn, .auth-sheet.is-busy .auth-link { opacity: .55; }
+.auth-desc.hidden { display: none !important; }
+.hidden { display: none !important; }
+
+/* ··· 더보기 로그인 계정 줄 — tld-v31 플랫 1줄 위에 이메일 + 로그아웃 pill */
+#moreBackdrop .acct-row { cursor: default; }
+.acct-email { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--ink); }
+.acct-logout-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  min-height: 40px;
   padding: 0 14px;
-  border-radius: 16px;
+  border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--past-bg);
-  color: var(--ink);
-  text-align: left;
-  font-size: 17px;
-  letter-spacing: .08em;
-  outline: none;
-  font-variant-numeric: tabular-nums;
+  background: var(--btn-bg);
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.pin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--press); }
-.pin-input::placeholder { color: var(--hint); opacity: .82; }
-.pin-error { margin: 10px 2px 0; min-height: 19px; font-size: 13px; font-weight: 600; line-height: 1.5; color: #b3261e; }
-html[data-theme="dark"] .pin-error { color: #ff9b8f; }
-.pin-sheet .sc-btn { margin-top: 12px; }
-.pin-sheet .sc-btn:disabled { opacity: .62; }
+html[data-theme="dark"] .acct-logout-btn { color: var(--soft); }
+.owner-actions #deleteBtn.is-armed { color: #b3261e; font-weight: 800; }
+html[data-theme="dark"] .owner-actions #deleteBtn.is-armed { color: #ff9b8f; }
 
 /* 더보기(···) 시트 — 극단적 단순화: 시트 1장 + 상자 없는 플랫 1줄 목록(1px 헤어라인 구분)
    안쪽 항목(.more-item · .more-row)은 개별 박스(배경·테두리·그림자·둥근 모서리)를 걷어내고
@@ -809,6 +840,15 @@ html body .sc-backdrop.open .sc-sheet {
       <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="fs-list more-list">
+      <!-- 👤 로그인 상태 — 로그아웃이면 로그인 한 줄, 로그인이면 이메일 + 로그아웃 -->
+      <button type="button" class="fs-item more-item prj-btn" id="acctLoginBtn">
+        <span class="more-label">👤 로그인</span>
+        <span class="more-trail"><span class="more-value">Google · 이메일</span><span class="fs-check more-chevron" aria-hidden="true">›</span></span>
+      </button>
+      <div class="more-row acct-row" id="acctUserRow" hidden>
+        <span class="more-label acct-email" id="acctEmail"></span>
+        <button type="button" class="acct-logout-btn" id="acctLogoutBtn">로그아웃</button>
+      </div>
       <!-- 🌐 모두보기 글 상세에서만 보인다 — 목록·🔒 나만보기 글에서는 hidden. 누르면 더보기 시트를 닫고 공유 카드(#shareBackdrop)를 연다 -->
       <button type="button" class="fs-item more-item prj-btn" id="sharePostBtn" hidden>
         <span class="more-label" data-i18n="moreShare">📤 공유하기</span>
@@ -837,20 +877,6 @@ html body .sc-backdrop.open .sc-sheet {
   </div>
 </div>
 
-<!-- 🔒 비밀번호 확인 모달 (공개 전환 · 수정 · 삭제) -->
-<div class="fs-backdrop pin-backdrop" id="pinBackdrop" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
-  <div class="fs-sheet pin-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title" id="pinTitle">비밀번호 확인</h2>
-      <button type="button" class="fs-close prj-btn" id="pinCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <p class="pin-desc" id="pinDesc">비밀번호(6자 이상)를 넣어 주세요.</p>
-    <input class="pin-input" id="pinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호 (6자 이상)">
-    <p class="pin-error" id="pinError" role="alert" aria-live="assertive"></p>
-    <button type="button" class="sc-btn sc-btn-primary prj-btn" id="pinConfirmBtn">확인</button>
-  </div>
-</div>
-
 <!-- ✨ 공유 카드 모달 -->
 <div class="sc-backdrop" id="shareBackdrop" role="dialog" aria-modal="true" aria-label="공유 카드">
   <div class="sc-sheet" id="scSheet">
@@ -872,9 +898,71 @@ html body .sc-backdrop.open .sc-sheet {
 </div>
 <div class="sc-toast" id="scToast" role="status" aria-live="polite"></div>
 
+<!-- 🔐 로그인 모달 (Firebase Auth · 자동 생성 화면 아님, 직접 마크업) — tld-v32 롱 바텀시트 -->
+<div class="fs-backdrop auth-backdrop" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="fs-sheet auth-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title" id="authTitle">로그인</h2>
+      <button type="button" class="fs-close prj-btn" id="btnAuthClose">닫기</button>
+    </div>
+    <p class="auth-desc hidden" id="authDesc">✍️ 긴 글을 쓰려면 먼저 로그인해 주세요. Google 계정이나 이메일로 로그인하면 바로 쓸 수 있어요.</p>
+
+    <div class="auth-seg" id="authSeg" role="tablist">
+      <button type="button" class="auth-seg-btn active" id="authTabLogin" role="tab" aria-selected="true">로그인</button>
+      <button type="button" class="auth-seg-btn" id="authTabSignup" role="tab" aria-selected="false">회원가입</button>
+    </div>
+
+    <div class="auth-body" id="authMainView">
+      <button type="button" class="auth-google-btn prj-btn" id="authGoogleBtn">
+        <svg class="auth-google-g" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        <span id="authGoogleLabel">Google로 계속하기</span>
+      </button>
+      <div class="auth-divider"><span id="authOrLabel">또는</span></div>
+      <form id="authForm" novalidate>
+        <label class="auth-field">
+          <span class="auth-label" id="authEmailLabel">이메일</span>
+          <input type="email" id="authEmail" class="auth-input" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@example.com" />
+        </label>
+        <label class="auth-field">
+          <span class="auth-label" id="authPwLabel">비밀번호</span>
+          <input type="password" id="authPw" class="auth-input" autocomplete="current-password" placeholder="••••••••" />
+        </label>
+        <div class="auth-msg hidden" id="authMsg" role="alert"></div>
+        <button type="submit" class="auth-submit prj-btn prj-btn-primary" id="authSubmitBtn">로그인</button>
+      </form>
+      <button type="button" class="auth-link" id="authForgotBtn">비밀번호를 잊으셨나요?</button>
+      <button type="button" class="auth-link hidden" id="authResendBtn">인증 메일 다시 보내기</button>
+    </div>
+
+    <div class="auth-body hidden" id="authResetView">
+      <p class="auth-desc" id="authResetDesc">가입한 이메일로 비밀번호 재설정 메일을 보내 드려요.</p>
+      <form id="authResetForm" novalidate>
+        <label class="auth-field">
+          <span class="auth-label" id="authResetEmailLabel">이메일</span>
+          <input type="email" id="authResetEmail" class="auth-input" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@example.com" />
+        </label>
+        <div class="auth-msg hidden" id="authResetMsg" role="alert"></div>
+        <button type="submit" class="auth-submit prj-btn prj-btn-primary" id="authResetSubmitBtn">재설정 메일 보내기</button>
+      </form>
+      <button type="button" class="auth-link" id="authBackLoginBtn">← 로그인으로 돌아가기</button>
+    </div>
+
+    <a class="auth-link auth-back-list hidden" id="authBackList" href="blog.html">← 여백의 기록으로 돌아가기</a>
+  </div>
+</div>
+
 <script src="assets/font-select.js"></script>
 <script src="assets/font-size-toggle.js"></script>
 <script src="assets/prj-btn-style.js"></script>
+<script src="assets/pickle-toast.js"></script>
+<script src="assets/firebase-auth.js"></script>
+<script src="assets/inapp-browser-guard.js"></script>
+<script src="assets/auth-ui.js"></script>
 <script src="assets/blog-share-card.js"></script>
 <script src="assets/essay-store.js"></script>
 <script>
@@ -921,6 +1009,7 @@ html body .sc-backdrop.open .sc-sheet {
   }
   function openMore() {
     syncMoreShare();
+    updateAuthUi();
     moreBackdrop.classList.add('open');
     setMoreExpanded(true);
   }
@@ -1038,6 +1127,9 @@ html body .sc-backdrop.open .sc-sheet {
      - 렌더는 언제나 textContent 로만 한다(HTML 삽입 금지). */
   var ES = window.EssayStore;
   var currentPost = null;
+  var authUser = null;   /* Firebase Auth 로그인 계정 (emailVerified) — TldAuthUI.init onAuthChange 가 채운다 */
+  var authChecked = false;          /* 첫 인증 상태가 도착했는가 — 그 전에는 내 🔒 글을 모른 채 '없는 글'로 단정하지 않는다 */
+  var authWaitUntil = Date.now() + 6000;
 
   function srcOf(post) { return (post && post.source) || 'static'; }
 
@@ -1118,9 +1210,10 @@ html body .sc-backdrop.open .sc-sheet {
       bodyEl.appendChild(p);
     });
 
-    /* 작성자 작성 글(🌐 모두보기 · 🔒 나만보기)만 공개 전환 · 수정 · 삭제 — 기본 글(posts.json)은 불가 */
+    /* 로그인한 본인 글(authorUid === user.uid)에만 공개 전환 · 수정 · 삭제 — 기본 글·남의 글은 불가 */
+    disarmDelete();
     var owners = $('ownerActions');
-    var editable = srcOf(post) === 'public' || srcOf(post) === 'private';
+    var editable = (srcOf(post) === 'public' || srcOf(post) === 'private') && isOwner(post);
     owners.hidden = !editable;
     var tglBtn = $('toggleVisBtn');
     if (tglBtn) {
@@ -1222,8 +1315,10 @@ html body .sc-backdrop.open .sc-sheet {
   var missingToastId = null;
 
   function storeIsLoading() {
-    return !storeInfo || !storeInfo.staticLoaded ||
-      !!(storeInfo.firestore && storeInfo.firestore.status === 'loading');
+    if (!storeInfo || !storeInfo.staticLoaded) return true;
+    /* 로그인 복원 전에는 내 🔒 비공개 글이 아직 목록에 없다 — 6초까지는 '불러오는 중'으로 기다린다 */
+    if (!authChecked && Date.now() < authWaitUntil) return true;
+    return !!(storeInfo.firestore && storeInfo.firestore.status === 'loading');
   }
 
   function route() {
@@ -1308,144 +1403,99 @@ html body .sc-backdrop.open .sc-sheet {
     openShareCard();
   });
 
-  /* ---------------- 공개 전환 · 수정 · 삭제 — 비밀번호 확인 모달 ---------------- */
-  var pinState = { mode: null, post: null, busy: false, trusted: false };
-  var pinBackdrop = $('pinBackdrop');
-
-  function openPin(mode, post) {
-    pinState.mode = mode;
-    pinState.post = post;
-    pinState.busy = false;
-    /* 이 기기의 IndexedDB 프로필(tld_author_db)이 글의 salt·pinHash 와 같으면 비밀번호 없이 1탭으로 통과 */
-    var trusted = !!(ES && ES.isLocalProfileMatch && ES.isLocalProfileMatch(post));
-    pinState.trusted = trusted;
-
-    var src = srcOf(post);
-    var title, desc, confirmText;
-    if (mode === 'delete') {
-      title = '글 삭제';
-      confirmText = '삭제하기';
-      desc = '이 글을 삭제하려면 비밀번호(6자 이상)를 넣어 주세요.';
-    } else if (mode === 'edit') {
-      title = '글 수정';
-      confirmText = '확인';
-      desc = '이 글을 고치려면 비밀번호(6자 이상)를 넣어 주세요.';
+  /* ---------------- 작성자 액션 — 로그인한 본인 글만 (PIN 없음 · 2026-12-19) ----------------
+     · 글의 주인은 authorUid === 로그인한 user.uid — renderPost()가 본인 글일 때만 버튼을 노출한다.
+     · 🌐 ↔ 🔒 : #toggleVisBtn 원탭 — 같은 Firestore 문서의 visibility만 바꾼다(언제든 가능).
+     · ✏️ 수정 : write.html?edit={id} — 로그인 계정이 작성자와 같을 때만 편집기가 열린다.
+     · 🗑 삭제 : 두 번 눌러 확인(첫 탭 → '정말 삭제?', 3초 안에 한 번 더) — 모달 없음. */
+  function authToast(msg, type) {
+    if (window.PickleToast && typeof window.PickleToast.show === 'function') {
+      window.PickleToast.show(msg, { type: type || 'info' });
     } else {
-      title = src === 'private' ? '🌐 모두보기로 전환' : '🔒 나만보기로 전환';
-      confirmText = src === 'private' ? '🌐 공개로 전환' : '🔒 비공개로 전환';
-      desc = src === 'private'
-        ? '이 글을 🌐 모두보기로 올리려면 비밀번호(6자 이상)를 넣어 주세요.'
-        : '이 글을 🔒 나만보기로 내리려면 비밀번호(6자 이상)를 넣어 주세요.';
+      showBlogToast(msg);
     }
-    if (trusted) desc = '🔑 이 기기에서 인증됨 · 같은 비밀번호로 바로 진행할 수 있어요.';
-
-    $('pinTitle').textContent = title;
-    $('pinDesc').textContent = desc;
-    $('pinInput').value = '';
-    $('pinInput').hidden = trusted;
-    $('pinError').textContent = '';
-    $('pinConfirmBtn').disabled = false;
-    $('pinConfirmBtn').textContent = confirmText;
-    pinBackdrop.classList.add('open');
-    if (!trusted) setTimeout(function () { try { $('pinInput').focus(); } catch (e) {} }, 60);
-  }
-  function closePin() {
-    pinBackdrop.classList.remove('open');
-    pinState.mode = null;
-    pinState.post = null;
-    pinState.busy = false;
-    pinState.trusted = false;
   }
 
-  function submitPin() {
-    if (pinState.busy || !pinState.post) return;
-    if (!ES) return;
-    var errEl = $('pinError');
-    var pin = $('pinInput').value;
-    var mode = pinState.mode, post = pinState.post, trusted = pinState.trusted;
+  function isOwner(post) {
+    return !!(post && authUser && authUser.uid && post.authorUid && post.authorUid === authUser.uid);
+  }
 
-    if (!trusted) {
-      if (!/^\S{6,32}$/.test(pin)) { errEl.textContent = '비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'; return; }
-      if (!ES.isCryptoAvailable()) { errEl.textContent = 'https 주소에서만 비밀번호를 확인할 수 있어요.'; return; }
+  function updateAuthUi() {
+    var loggedIn = !!(authUser && authUser.uid);
+    var loginBtn = $('acctLoginBtn');
+    var userRow = $('acctUserRow');
+    if (loginBtn) loginBtn.hidden = loggedIn;
+    if (userRow) userRow.hidden = !loggedIn;
+    if (loggedIn) {
+      var email = authUser.email || authUser.displayName || '';
+      var em = $('acctEmail');
+      if (em) { em.textContent = email; em.title = email; }
     }
-    errEl.textContent = '';
-    pinState.busy = true;
-    $('pinConfirmBtn').disabled = true;
+  }
 
-    var checkP = trusted ? Promise.resolve(true) : ES.verifyPin(pin, post);
-    checkP.then(function (ok) {
-      if (!ok) {
-        pinState.busy = false;
-        $('pinConfirmBtn').disabled = false;
-        errEl.textContent = '비밀번호가 맞지 않아요.';
-        $('pinInput').value = '';
-        try { $('pinInput').focus(); } catch (e) {}
-        return;
-      }
-      /* 확인된 자격 증명은 이 기기 프로필(IndexedDB)에 기억해 다음부터 1탭으로 통과 */
-      if (!trusted) ES.rememberLocalProfile(post.author, post.pinHash, post.salt);
-      if (mode === 'edit') {
-        ES.grantEdit(post.id);
-        closePin();
-        window.location.href = 'write.html?edit=' + encodeURIComponent(post.id);
-        return;
-      }
-      if (mode === 'delete') {
-        ES.removeEssay(post.id, srcOf(post)).then(function () {
-          closePin();
-          showBlogToast(srcOf(post) === 'private' ? '🔒 나만보기 글을 삭제했어요' : '글을 삭제했어요');
-          goList();
-          if (ES.refresh) ES.refresh();
-        }).catch(function (err) {
-          pinState.busy = false;
-          $('pinConfirmBtn').disabled = false;
-          errEl.textContent = (err && err.message) || '삭제하지 못했어요.';
-        });
-        return;
-      }
-      /* toggle — 🌐 ↔ 🔒 원탭 전환. trusted 면 pin 없이(기기 프로필 일치 재확인) 전환한다 */
-      ES.toggleVisibility(post.id, trusted ? null : pin).then(function (res) {
-        closePin();
-        showBlogToast(res.to === 'public' ? '🌐 모두보기로 바꿨어요' : '🔒 나만보기로 바꿨어요');
-        if (ES.refresh) ES.refresh();
-      }).catch(function (err) {
-        pinState.busy = false;
-        $('pinConfirmBtn').disabled = false;
-        errEl.textContent = (err && err.message) || '공개 범위를 바꾸지 못했어요.';
-      });
-    }).catch(function () {
-      pinState.busy = false;
-      $('pinConfirmBtn').disabled = false;
-      errEl.textContent = '비밀번호를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
-    });
+  function openSignIn() {
+    closeMore();
+    if (window.TldAuthUI) window.TldAuthUI.open('login');
+  }
+
+  var deleteArmed = false;
+  var deleteArmTimer = null;
+  function disarmDelete() {
+    deleteArmed = false;
+    if (deleteArmTimer) { clearTimeout(deleteArmTimer); deleteArmTimer = null; }
+    var b = $('deleteBtn');
+    if (b) { b.textContent = '🗑 삭제'; b.classList.remove('is-armed'); }
   }
 
   $('toggleVisBtn').addEventListener('click', function () {
     var post = currentPost || findPost(currentId);
     if (!post) return;
     if (!(srcOf(post) === 'public' || srcOf(post) === 'private')) return;
-    openPin('toggle', post);
+    if (!isOwner(post)) { authToast('로그인한 작성자만 공개 범위를 바꿀 수 있어요', 'warning'); return; }
+    if (!ES) return;
+    var btn = $('toggleVisBtn');
+    if (btn) btn.disabled = true;
+    ES.toggleVisibility(post.id).then(function (res) {
+      if (btn) btn.disabled = false;
+      authToast(res.to === 'public' ? '🌐 모두보기로 바꿨어요' : '🔒 나만보기로 바꿨어요', 'success');
+      if (ES.refresh) ES.refresh();
+    }).catch(function (err) {
+      if (btn) btn.disabled = false;
+      authToast((err && err.message) || '공개 범위를 바꾸지 못했어요.', 'error');
+    });
   });
+
   $('editBtn').addEventListener('click', function () {
     var post = currentPost || findPost(currentId);
-    if (post) openPin('edit', post);
+    if (!post || !isOwner(post)) return;
+    window.location.href = 'write.html?edit=' + encodeURIComponent(post.id);
   });
+
   $('deleteBtn').addEventListener('click', function () {
     var post = currentPost || findPost(currentId);
-    if (post) openPin('delete', post);
-  });
-  $('pinConfirmBtn').addEventListener('click', submitPin);
-  $('pinCloseBtn').addEventListener('click', closePin);
-  pinBackdrop.addEventListener('click', function (e) { if (e.target === pinBackdrop) closePin(); });
-  $('pinInput').addEventListener('input', function () {
-    var v = this.value.replace(/\s+/g, '').slice(0, 32);
-    if (v !== this.value) this.value = v;
-  });
-  $('pinInput').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); submitPin(); }
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && pinBackdrop.classList.contains('open')) closePin();
+    if (!post || !isOwner(post) || !ES) return;
+    if (!deleteArmed) {
+      deleteArmed = true;
+      var b = $('deleteBtn');
+      if (b) { b.textContent = '🗑 정말 삭제?'; b.classList.add('is-armed'); }
+      authToast('한 번 더 누르면 삭제돼요', 'warning');
+      deleteArmTimer = setTimeout(disarmDelete, 3000);
+      return;
+    }
+    disarmDelete();
+    var src = srcOf(post);
+    var storage = ES.storageOf ? ES.storageOf(post) : (src === 'private' ? 'local' : 'cloud');
+    var btn = $('deleteBtn');
+    if (btn) btn.disabled = true;
+    ES.removeEssay(post.id, src, storage).then(function () {
+      if (btn) btn.disabled = false;
+      authToast(src === 'private' ? '🔒 나만보기 글을 삭제했어요' : '🌐 모두보기 글을 삭제했어요', 'success');
+      goList();
+      if (ES.refresh) ES.refresh();
+    }).catch(function (err) {
+      if (btn) btn.disabled = false;
+      authToast((err && err.message) || '삭제하지 못했어요.', 'error');
+    });
   });
 
   /* ---------------- 시작 ---------------- */
@@ -1472,6 +1522,28 @@ html body .sc-backdrop.open .sc-sheet {
     if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
   }
 
+  function onAuthChange(st) {
+    authChecked = true;
+    var user = (st && st.user) || null;
+    var prevUid = authUser && authUser.uid ? authUser.uid : null;
+    authUser = user;
+    var nextUid = user && user.uid ? user.uid : null;
+    if (nextUid && window.EssayStore && window.EssayStore.claimLegacyPrivateEssays) {
+      window.EssayStore.claimLegacyPrivateEssays(nextUid);
+    }
+    updateAuthUi();
+    if (nextUid !== prevUid) {
+      /* 로그인·로그아웃 — 🌐 공개 글 + (로그인한 본인의) 🔒 비공개 글을 다시 불러온다 */
+      if (window.EssayStore && window.EssayStore.reloadCloud) window.EssayStore.reloadCloud();
+    } else if (window.EssayStore && window.EssayStore.refresh) {
+      window.EssayStore.refresh();
+    }
+    if (currentId && !$('postView').hidden) {
+      var cur = findPost(currentId);
+      if (cur) renderPost(cur);
+    }
+  }
+
   function init() {
     syncThemeUI();
     if (window.BlogShareCard) window.BlogShareCard.init();
@@ -1482,11 +1554,20 @@ html body .sc-backdrop.open .sc-sheet {
       st.textContent = '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
       return;
     }
+    /* 🔐 로그인 UI — 더보기 시트의 계정 줄과 #authOverlay 모달 (TldAuthUI) */
+    var loginRow = $('acctLoginBtn');
+    if (loginRow) loginRow.addEventListener('click', openSignIn);
+    var logoutBtn = $('acctLogoutBtn');
+    if (logoutBtn) logoutBtn.addEventListener('click', function () {
+      if (window.TldAuthUI) window.TldAuthUI.logout();
+    });
+    updateAuthUi();
+    if (window.TldAuthUI) {
+      window.TldAuthUI.init({ forced: false, onAuthChange: onAuthChange });
+    }
     /* 직링크(?post={id} · #/post/{id})면 첫 페인트부터 로딩 뷰 — 데이터 도착 전에 목록이 비치지 않게 먼저 라우팅한다 */
     route();
-    /* 기기 프로필(IndexedDB tld_author_db) 캐시를 먼저 채워 1탭 빠른 통과를 준비한다 */
-    var warm = window.EssayStore.getLocalProfile ? window.EssayStore.getLocalProfile() : Promise.resolve(null);
-    warm.then(function () { window.EssayStore.loadAll(onStoreUpdate); });
+    window.EssayStore.loadAll(onStoreUpdate);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

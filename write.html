@@ -36,9 +36,10 @@
 <style>
 /*
   《여백의 기록》 — 긴 글 쓰기(write.html). blog.html 의 감성(민트·라벤더 아침빛 유리판)을 그대로 잇는다.
-  - 🔒 나만보기 : 이 기기의 localStorage 에만 저장 (서버로 보내지 않음)
-  - 🌐 모두보기 : Firebase Firestore essays 컬렉션
-  - 비밀번호 (6~32자 · 공백 제외 · 영문·숫자·특수문자) : SHA-256(salt + ":" + pin) 해시만 저장 (assets/essay-store.js)
+  - Firebase Auth(joshua-24f46) 로그인 + 이메일 인증이 필수다 — 로그인 전에는 #authOverlay(강제 모달)가 막는다.
+  - 🔒 나만보기 : Firestore essays/{id} 에 visibility:'private' · authorUid — 보안 규칙상 로그인한 본인만 읽는다.
+  - 🌐 모두보기 : Firestore essays/{id} 에 visibility:'public' · authorUid — 누구나 읽는다. 언제든 원탭 전환(blog.html).
+  - 비밀번호(PIN)·해시·기기 프로필은 없다 (2026-12-19 인증 일원화).
 */
 :root {
   --bg1: #f5fbf8;
@@ -408,25 +409,6 @@ main {
 }
 .save-btn:disabled { opacity: .62; }
 
-/* 비밀번호 입력 (수정 게이트) */
-.pin-input {
-  display: block;
-  width: 100%;
-  height: 56px;
-  margin-top: 14px;
-  padding: 0 10px 0 22px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--past-bg);
-  color: var(--ink);
-  text-align: left;
-  font-size: 17px;
-  letter-spacing: .08em;
-  outline: none;
-  font-variant-numeric: tabular-nums;
-}
-.pin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--press); }
-
 /* 수정 게이트 · 글 없음 */
 .gate-card, .missing-card { margin-top: 38px; padding: 28px 20px 22px; text-align: center; }
 .gate-lock { margin: 0 0 8px; font-size: 34px; line-height: 1; }
@@ -497,6 +479,40 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
   .fw-card, .fw-field, .icon-btn { transition: none; }
 }
 
+/* ── 🔐 로그인 모달 (2026-12-19, Firebase Auth) — tld-v32 롱 바텀시트(.fs-backdrop/.fs-sheet) 위에 인증 UI만 얹는다 ── */
+#authOverlay { z-index: 10007; --auth-muted: #4d5766; --auth-accent-ink: #0a6f60; }
+html[data-theme="dark"] #authOverlay { --auth-muted: #9aa3b2; --auth-accent-ink: #3ec9ae; }
+.auth-sheet { padding: 10px 20px max(24px, env(safe-area-inset-bottom)); }
+.auth-sheet .fs-head { padding: 0 0 2px; }
+.auth-sheet .fs-title { font-size: 17px; font-weight: 800; }
+.auth-desc { margin: 0 2px 12px; font-size: 13px; font-weight: 600; line-height: 1.55; color: var(--auth-muted); word-break: keep-all; overflow-wrap: anywhere; }
+.auth-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--past-bg); margin-bottom: 12px; }
+.auth-seg-btn { appearance: none; -webkit-appearance: none; border: 0; border-radius: 10px; background: transparent; color: var(--auth-muted); font-size: 13.5px; font-weight: 800; padding: 9px 8px; cursor: pointer; touch-action: manipulation; transition: background-color .18s ease, color .18s ease; }
+.auth-seg-btn.active { background: var(--accent); color: #ffffff; }
+html[data-theme="dark"] .auth-seg-btn.active { color: #04231d; }
+.auth-body { max-width: 100%; overflow-wrap: anywhere; }
+.auth-google-btn { width: 100%; min-height: 48px; border-radius: 16px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 14.5px; font-weight: 800; color: var(--ink); cursor: pointer; padding: 0 14px; overflow: hidden; }
+.auth-google-g { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+.auth-divider { display: flex; align-items: center; gap: 10px; margin: 12px 2px; color: var(--auth-muted); font-size: 11.5px; font-weight: 700; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth-field { display: block; margin-bottom: 9px; }
+.auth-label { display: block; font-size: 11.5px; font-weight: 800; color: var(--auth-muted); margin: 0 2px 4px; }
+.auth-input { display: block; width: 100%; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--past-bg); color: var(--ink); font-size: 16px; padding: 0 13px; outline: none; touch-action: manipulation; transition: border-color .16s ease, box-shadow .16s ease; }
+.auth-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--press); }
+.auth-input::placeholder { color: var(--hint); opacity: .82; }
+html[data-theme="dark"] .auth-input { background: rgba(255, 255, 255, .06); }
+html[data-theme="dark"] .auth-seg { background: rgba(255, 255, 255, .06); }
+.auth-msg { margin: 2px 2px 8px; font-size: 12.5px; font-weight: 700; line-height: 1.45; color: #b3261e; overflow-wrap: anywhere; }
+html[data-theme="dark"] .auth-msg { color: #ff9b8f; }
+.auth-submit { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 4px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--line); color: var(--ink); font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.auth-submit:disabled, .auth-google-btn:disabled, .auth-link:disabled { opacity: .55; }
+.auth-link { display: block; width: 100%; margin-top: 6px; border: 0; background: transparent; color: var(--auth-accent-ink); font-size: 13px; font-weight: 700; line-height: 1.4; padding: 10px 4px; text-align: center; text-decoration: none; cursor: pointer; border-radius: 10px; touch-action: manipulation; }
+.auth-link:active { transform: scale(.98); }
+.auth-back-list { margin-top: 10px; }
+.auth-sheet.is-busy .auth-seg-btn, .auth-sheet.is-busy .auth-link { opacity: .55; }
+.auth-desc.hidden { display: none !important; }
+.hidden { display: none !important; }
+
 /* ── tld-v32 · 모든 바텀시트·모달 공통: 화면 맨 아래에 딱 붙어 위로 주~욱 길게 올라오는 롱 바텀시트 ──
    font-select.js(.fs-*)가 런타임에 <head> 끝에 주입하는 기본 규칙보다 우선하도록
    `html body …`로 특이도를 올린다. */
@@ -550,19 +566,6 @@ html body .fs-backdrop.open .fs-sheet {
 
   <p class="load-status" id="loadStatus" role="status" hidden>글을 불러오는 중…</p>
 
-  <!-- 🔒 수정 모드 진입 확인 — blog.html 비밀번호 모달을 거치지 않고 ?edit= 로 바로 들어온 경우 -->
-  <section id="gateView" aria-label="비밀번호 확인" hidden>
-    <div class="fw-card gate-card">
-      <p class="gate-lock" aria-hidden="true">🔒</p>
-      <h2 class="gate-title">비밀번호 확인</h2>
-      <p class="gate-desc" id="gateDesc">이 글을 고치려면 비밀번호(6자 이상)가 필요해요.</p>
-      <input class="pin-input" id="gatePin" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호 (6자 이상)">
-      <p class="fw-error" id="gateError" role="alert" hidden></p>
-      <button type="button" class="save-btn prj-btn prj-btn-primary" id="gateBtn">확인</button>
-      <button type="button" class="save-btn prj-btn prj-btn-primary" id="gateQuickBtn" hidden>🔑 이 기기에서 인증됨 — 바로 열기</button>
-    </div>
-  </section>
-
   <!-- 글을 찾지 못했을 때 -->
   <section id="missingView" aria-label="글 없음" hidden>
     <div class="fw-card missing-card">
@@ -570,6 +573,7 @@ html body .fs-backdrop.open .fs-sheet {
       <h2 class="gate-title" id="missingTitle">글을 찾을 수 없어요</h2>
       <p class="gate-desc" id="missingDesc">이미 지워졌거나 주소가 바뀐 글일 수 있어요.</p>
       <a class="save-btn prj-btn prj-btn-primary" id="missingBack" href="blog.html">← 여백의 기록으로</a>
+      <button type="button" class="save-btn prj-btn" id="missingSwitchBtn" hidden>다른 계정으로 로그인</button>
     </div>
   </section>
 
@@ -589,35 +593,17 @@ html body .fs-backdrop.open .fs-sheet {
         <span class="fw-label">닉네임</span>
         <input class="fw-input" id="authorInput" type="text" maxlength="30" placeholder="이름 또는 별명" autocomplete="nickname">
       </label>
-      <label class="fw-field fw-field-pin" id="pinField" for="pinInput">
-        <span class="fw-label" id="pinLabel">비밀번호 (6자 이상)</span>
-        <input class="fw-input fw-pin" id="pinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="6자 이상">
-      </label>
     </div>
-    <p class="fw-hint" id="pinHint">수정·삭제 때 쓰는 비밀번호 · 영문·숫자·특수문자 6자 이상 · 평문으로 저장되지 않아요</p>
+    <p class="fw-hint" id="accountHint">🔐 로그인한 계정으로 발행돼요</p>
 
-    <!-- 기기 프로필(IndexedDB tld_author_db) 재사용 — 같은 비밀번호로 바로 발행, 누르면 새 비밀번호로 바꾸기 -->
-    <button type="button" class="chip-toggle prj-btn" id="profileReuseToggle" aria-pressed="true" hidden>
-      <span class="chip-toggle-label">🔑 이 기기에서 인증됨</span>
-      <span class="more-state" id="profileReuseState">같은 비번</span>
-    </button>
-
-    <!-- 수정 모드 전용: 비밀번호 확인됨 · 비밀번호 바꾸기 -->
+    <!-- 수정 모드 전용: 로그인한 계정 · 저장 결과 안내 -->
     <p class="fw-hint fw-verified" id="editHint" hidden></p>
-    <button type="button" class="chip-toggle prj-btn" id="newPinToggle" aria-pressed="false" hidden>
-      <span class="chip-toggle-label">🔑 비밀번호 바꾸기</span>
-      <span class="more-state" id="newPinState">안 함</span>
-    </button>
-    <label class="fw-field fw-field-newpin" id="newPinField" for="newPinInput" hidden>
-      <span class="fw-label">새 비밀번호 (6자 이상)</span>
-      <input class="fw-input fw-pin" id="newPinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="6자 이상">
-    </label>
 
     <!-- 공개 범위 순환토글: 🔒 나만보기 ↔ 🌐 모두보기 -->
     <button type="button" class="vis-toggle prj-btn" id="visToggle" data-vis="private" aria-label="공개 범위: 나만보기 (누르면 모두보기)">
       <span class="vis-main">
         <span class="vis-sample" id="visSample">🔒 나만보기</span>
-        <span class="vis-desc" id="visDesc">이 기기에만 저장 · 아무에게도 보이지 않아요</span>
+        <span class="vis-desc" id="visDesc">로그인한 나만 볼 수 있어요 · 언제든 모두보기로 바꿀 수 있어요</span>
       </span>
       <span class="vis-state" id="visState">나만</span>
     </button>
@@ -666,16 +652,78 @@ html body .fs-backdrop.open .fs-sheet {
 
 <div class="sc-toast" id="fwToast" role="status" aria-live="polite"></div>
 
+<!-- 🔐 로그인 모달 (Firebase Auth · 자동 생성 화면 아님, 직접 마크업) — tld-v32 롱 바텀시트 -->
+<div class="fs-backdrop auth-backdrop" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="fs-sheet auth-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title" id="authTitle">로그인</h2>
+      <button type="button" class="fs-close prj-btn" id="btnAuthClose">닫기</button>
+    </div>
+    <p class="auth-desc hidden" id="authDesc">✍️ 긴 글을 쓰려면 먼저 로그인해 주세요. Google 계정이나 이메일로 로그인하면 바로 쓸 수 있어요.</p>
+
+    <div class="auth-seg" id="authSeg" role="tablist">
+      <button type="button" class="auth-seg-btn active" id="authTabLogin" role="tab" aria-selected="true">로그인</button>
+      <button type="button" class="auth-seg-btn" id="authTabSignup" role="tab" aria-selected="false">회원가입</button>
+    </div>
+
+    <div class="auth-body" id="authMainView">
+      <button type="button" class="auth-google-btn prj-btn" id="authGoogleBtn">
+        <svg class="auth-google-g" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        <span id="authGoogleLabel">Google로 계속하기</span>
+      </button>
+      <div class="auth-divider"><span id="authOrLabel">또는</span></div>
+      <form id="authForm" novalidate>
+        <label class="auth-field">
+          <span class="auth-label" id="authEmailLabel">이메일</span>
+          <input type="email" id="authEmail" class="auth-input" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@example.com" />
+        </label>
+        <label class="auth-field">
+          <span class="auth-label" id="authPwLabel">비밀번호</span>
+          <input type="password" id="authPw" class="auth-input" autocomplete="current-password" placeholder="••••••••" />
+        </label>
+        <div class="auth-msg hidden" id="authMsg" role="alert"></div>
+        <button type="submit" class="auth-submit prj-btn prj-btn-primary" id="authSubmitBtn">로그인</button>
+      </form>
+      <button type="button" class="auth-link" id="authForgotBtn">비밀번호를 잊으셨나요?</button>
+      <button type="button" class="auth-link hidden" id="authResendBtn">인증 메일 다시 보내기</button>
+    </div>
+
+    <div class="auth-body hidden" id="authResetView">
+      <p class="auth-desc" id="authResetDesc">가입한 이메일로 비밀번호 재설정 메일을 보내 드려요.</p>
+      <form id="authResetForm" novalidate>
+        <label class="auth-field">
+          <span class="auth-label" id="authResetEmailLabel">이메일</span>
+          <input type="email" id="authResetEmail" class="auth-input" autocomplete="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@example.com" />
+        </label>
+        <div class="auth-msg hidden" id="authResetMsg" role="alert"></div>
+        <button type="submit" class="auth-submit prj-btn prj-btn-primary" id="authResetSubmitBtn">재설정 메일 보내기</button>
+      </form>
+      <button type="button" class="auth-link" id="authBackLoginBtn">← 로그인으로 돌아가기</button>
+    </div>
+
+    <a class="auth-link auth-back-list hidden" id="authBackList" href="blog.html">← 여백의 기록으로 돌아가기</a>
+  </div>
+</div>
+
 <script src="assets/font-select.js"></script>
 <script src="assets/font-size-toggle.js"></script>
 <script src="assets/prj-btn-style.js"></script>
+<script src="assets/pickle-toast.js"></script>
+<script src="assets/firebase-auth.js"></script>
+<script src="assets/inapp-browser-guard.js"></script>
+<script src="assets/auth-ui.js"></script>
 <script src="assets/essay-store.js"></script>
 <script>
 (function () {
   'use strict';
 
   var ES = window.EssayStore;
-  var LIMITS = (ES && ES.LIMITS) || { title: 120, body: 20000, author: 30, pin: 6 };
+  var LIMITS = (ES && ES.LIMITS) || { title: 120, body: 20000, author: 30 };
 
   function $(id) { return document.getElementById(id); }
 
@@ -713,7 +761,7 @@ html body .fs-backdrop.open .fs-sheet {
   /* 글씨체 고르기는 자기 시트를 따로 연다 — 더보기 시트는 닫는다 */
   $('fontSelectBtn').addEventListener('click', closeMore);
 
-  /* 토스트 */
+  /* 토스트 — 글쓰기 화면 자체 알림(상단 pill). 로그인 결과는 PickleToast 가 맡는다 */
   var toastEl = $('fwToast'), toastTimer = null;
   function showToast(msg) {
     if (!toastEl) return;
@@ -802,16 +850,20 @@ html body .fs-backdrop.open .fs-sheet {
     });
   }
 
-  /* ================= 글 쓰기 / 고치기 ================= */
+  /* ================= 글 쓰기 / 고치기 — Firebase Auth 필수 (2026-12-19) =================
+     · 로그인 + 이메일 인증(emailVerified) 전에는 #authOverlay(강제 모달)가 화면을 막는다.
+     · 글의 주인은 user.uid === essay.authorUid — 수정 모드도 같은 조건으로만 열린다.
+     · 비밀번호(PIN) 입력·기기 프로필·인증 토큰은 없다. */
   var mode = 'new';
   var editId = null;
   var editPost = null;
   var editSource = null;
+  var editStorage = null;
   var vis = 'private';
   var saving = false;
-  var changePinOn = false;
-  var localProfile = null;
-  var reuseProfileOn = true;
+  var authUser = null;
+  var pageEntered = false;
+  var loadedUid = null;
 
   /* ---- 본문 자동 높이 · 글자 수 ---- */
   function autoGrow() {
@@ -828,60 +880,14 @@ html body .fs-backdrop.open .fs-sheet {
   $('bodyInput').addEventListener('input', function () { syncCount(); autoGrow(); });
   window.addEventListener('resize', function () { autoGrow(); });
 
-  /* 비밀번호: 공백 제외 6~32자 (영문·숫자·특수문자 모두 허용) */
-  ['pinInput', 'newPinInput', 'gatePin'].forEach(function (id) {
-    var el = $(id);
-    if (!el) return;
-    el.addEventListener('input', function () {
-      var v = this.value.replace(/\s+/g, '').slice(0, 32);
-      if (v !== this.value) this.value = v;
-    });
-  });
-
-  /* ---- 기기 프로필(IndexedDB tld_author_db) — 재방문 시 닉네임 자동 채움 · 같은 비밀번호 재사용 ---- */
-  var PIN_HINT_DEFAULT = $('pinHint').textContent;
-  function canReuseProfile() {
-    if (mode !== 'new' || !localProfile || !localProfile.pinHash || !localProfile.salt) return false;
-    if ($('authorInput').value.trim() !== localProfile.nickname) return false;
-    return reuseProfileOn;
-  }
-  function syncProfileUi() {
-    var tgl = $('profileReuseToggle'), st = $('profileReuseState'), hint = $('pinHint');
-    if (!tgl || !hint) return;
-    if (mode !== 'new') { tgl.hidden = true; return; }
-    var nameMatches = !!(localProfile && localProfile.nickname && $('authorInput').value.trim() === localProfile.nickname);
-    if (!localProfile || !nameMatches) {
-      tgl.hidden = true;
-      $('pinField').hidden = false;
-      hint.textContent = PIN_HINT_DEFAULT;
-      hint.classList.remove('fw-verified');
-      return;
-    }
-    tgl.hidden = false;
-    tgl.setAttribute('aria-pressed', reuseProfileOn ? 'true' : 'false');
-    st.textContent = reuseProfileOn ? '같은 비번' : '새 비번';
-    $('pinField').hidden = reuseProfileOn;
-    hint.textContent = reuseProfileOn
-      ? '이 기기에 기억된 프로필로 바로 발행돼요 · 새 비밀번호로 바꾸려면 위 버튼을 누르세요'
-      : PIN_HINT_DEFAULT;
-    hint.classList.toggle('fw-verified', reuseProfileOn);
-  }
-  $('authorInput').addEventListener('input', syncProfileUi);
-  $('profileReuseToggle').addEventListener('click', function () {
-    reuseProfileOn = !reuseProfileOn;
-    if (reuseProfileOn) $('pinInput').value = '';
-    syncProfileUi();
-    if (!reuseProfileOn) setTimeout(function () { try { $('pinInput').focus(); } catch (e) {} }, 40);
-  });
-
   /* ---- 공개 범위 순환토글 ---- */
   function setVis(v) {
     vis = v === 'public' ? 'public' : 'private';
     var isPub = vis === 'public';
     $('visSample').textContent = isPub ? '🌐 모두보기' : '🔒 나만보기';
     $('visDesc').textContent = isPub
-      ? '여백의 기록에 올라가 누구나 읽을 수 있어요'
-      : '이 기기에만 저장 · 아무에게도 보이지 않아요';
+      ? '여백의 기록에 올라가 누구나 읽을 수 있어요 · 언제든 바꿀 수 있어요'
+      : '로그인한 나만 볼 수 있어요 · 언제든 모두보기로 바꿀 수 있어요';
     $('visState').textContent = isPub ? '모두' : '나만';
     $('visToggle').setAttribute('data-vis', vis);
     $('visToggle').setAttribute('aria-label', isPub ? '공개 범위: 모두보기 (누르면 나만보기)' : '공개 범위: 나만보기 (누르면 모두보기)');
@@ -889,27 +895,20 @@ html body .fs-backdrop.open .fs-sheet {
   }
   $('visToggle').addEventListener('click', function () { setVis(vis === 'public' ? 'private' : 'public'); });
 
+  function syncAccountHint() {
+    var el = $('accountHint');
+    if (!el) return;
+    if (authUser && authUser.email) el.textContent = '🔐 ' + authUser.email + ' 계정으로 발행돼요';
+    else el.textContent = '🔐 로그인한 계정으로 발행돼요';
+  }
+
   function updateEditHint() {
     var hint = $('editHint');
     if (!hint || mode !== 'edit' || !editPost) return;
-    var s = editSource, t = vis;
-    var msg;
-    if (s === 'private' && t === 'private') msg = '🔑 비밀번호 확인됨 · 이 글은 이 기기에만 저장돼 있어요';
-    else if (s === 'private' && t === 'public') msg = '🔑 비밀번호 확인됨 · 저장하면 🌐 모두보기로 올라가고 이 기기의 🔒 사본은 지워져요';
-    else if (s === 'public' && t === 'public') msg = '🔑 비밀번호 확인됨 · 저장하면 🌐 모두보기 글이 고쳐져요';
-    else msg = '🔑 비밀번호 확인됨 · 저장하면 🔒 나만보기로 옮겨져 이 기기에만 남아요';
-    hint.textContent = msg;
+    var who = (authUser && authUser.email) ? authUser.email : '내 계정';
+    var visMsg = vis === 'public' ? '🌐 모두보기' : '🔒 나만보기';
+    hint.textContent = '🔐 ' + who + ' 계정의 글 · 저장하면 ' + visMsg + '로 저장돼요';
   }
-
-  /* ---- 비밀번호 바꾸기 (수정 모드) ---- */
-  $('newPinToggle').addEventListener('click', function () {
-    changePinOn = !changePinOn;
-    this.setAttribute('aria-pressed', changePinOn ? 'true' : 'false');
-    $('newPinState').textContent = changePinOn ? '바꿈' : '안 함';
-    $('newPinField').hidden = !changePinOn;
-    if (changePinOn) setTimeout(function () { try { $('newPinInput').focus(); } catch (e) {} }, 40);
-    else $('newPinInput').value = '';
-  });
 
   /* ---- 보기 전환 ---- */
   function refreshFontSize() {
@@ -917,39 +916,26 @@ html body .fs-backdrop.open .fs-sheet {
     requestAnimationFrame(function () { autoGrow(); });
   }
   function showOnly(which) {
-    $('gateView').hidden = which !== 'gate';
     $('missingView').hidden = which !== 'missing';
     $('writeForm').hidden = which !== 'form';
     $('loadStatus').hidden = which !== 'loading';
     refreshFontSize();
   }
 
-  function showGate() {
-    showOnly('gate');
-    var quick = !!(ES && ES.isLocalProfileMatch && ES.isLocalProfileMatch(editPost));
-    $('gateQuickBtn').hidden = !quick;
-    $('gatePin').hidden = quick;
-    $('gateBtn').hidden = quick;
-    var descEl = $('gateDesc');
-    if (descEl) descEl.textContent = quick
-      ? '이 기기에서 인증된 작성자예요 — 비밀번호 없이 바로 열 수 있어요.'
-      : '이 글을 고치려면 비밀번호(6자 이상)가 필요해요.';
-    if (quick) {
-      $('gateQuickBtn').textContent = '🔑 ' + ((localProfile && localProfile.nickname) || '이 기기') + ' 인증됨 — 바로 열기';
-      $('gateError').hidden = true;
-    } else {
-      setTimeout(function () { try { $('gatePin').focus(); } catch (e) {} }, 60);
-    }
-  }
-
   function showMissing(res) {
     var st = res && res.status;
+    var sw = $('missingSwitchBtn');
+    if (sw) sw.hidden = true;
     if (st === 'static') {
       $('missingTitle').textContent = '기본 글은 고칠 수 없어요';
       $('missingDesc').textContent = '여백의 기록에 처음 올라간 기본 글은 이 화면에서 수정하거나 삭제할 수 없어요.';
-    } else if (st === 'unavailable' || st === 'permission-denied' || st === 'timeout' || st === 'offline' || st === 'unavailable' || st === 'error') {
+    } else if (st === 'not-owner') {
+      $('missingTitle').textContent = '이 글은 고칠 수 없어요';
+      $('missingDesc').textContent = '작성자 계정으로 로그인했을 때만 고칠 수 있어요.';
+      if (sw) sw.hidden = false;
+    } else if (st === 'unavailable' || st === 'permission-denied' || st === 'timeout' || st === 'offline' || st === 'error') {
       $('missingTitle').textContent = '지금은 글을 불러올 수 없어요';
-      $('missingDesc').textContent = '네트워크 연결이나 모두보기 권한 때문에 이 글을 열지 못했어요. 잠시 뒤 다시 열어 주세요.';
+      $('missingDesc').textContent = '네트워크 연결이나 권한 때문에 이 글을 열지 못했어요. 잠시 뒤 다시 열어 주세요.';
     } else {
       $('missingTitle').textContent = '글을 찾을 수 없어요';
       $('missingDesc').textContent = '이미 지워졌거나 주소가 바뀐 글일 수 있어요.';
@@ -972,58 +958,12 @@ html body .fs-backdrop.open .fs-sheet {
     $('titleInput').value = editPost.title || '';
     $('bodyInput').value = editPost.body || '';
     $('authorInput').value = editPost.author || '';
-    $('pinField').hidden = true;
-    $('pinHint').hidden = true;
     $('editHint').hidden = false;
-    $('newPinToggle').hidden = false;
     $('saveBtn').textContent = '수정 저장';
-    changePinOn = false;
-    $('newPinToggle').setAttribute('aria-pressed', 'false');
-    $('newPinState').textContent = '안 함';
-    $('newPinField').hidden = true;
     setVis(editPost.visibility === 'public' ? 'public' : 'private');
+    syncAccountHint();
     syncCount();
-    syncProfileUi();
   }
-
-  /* ---- 🔒 수정 게이트 (직접 ?edit= 로 들어온 경우) ---- */
-  function gateSubmit() {
-    var pin = $('gatePin').value;
-    var errEl = $('gateError');
-    function gateErr(msg) {
-      errEl.textContent = msg || '';
-      errEl.hidden = !msg;
-    }
-    if (!/^\S{6,32}$/.test(pin)) { gateErr('비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); return; }
-    if (!ES || !ES.isCryptoAvailable()) { gateErr('이 브라우저에서는 비밀번호를 확인할 수 없어요. https 주소에서 열어 주세요.'); return; }
-    if (!editPost) return;
-    gateErr('');
-    $('gateBtn').disabled = true;
-    ES.verifyPin(pin, editPost).then(function (ok) {
-      $('gateBtn').disabled = false;
-      if (!ok) {
-        gateErr('비밀번호가 맞지 않아요.');
-        $('gatePin').value = '';
-        try { $('gatePin').focus(); } catch (e) {}
-        return;
-      }
-      ES.grantEdit(editPost.id);
-      $('gatePin').value = '';
-      ES.rememberLocalProfile(editPost.author, editPost.pinHash, editPost.salt).then(function (p) { if (p) localProfile = p; });
-      showEditor();
-    }).catch(function () {
-      $('gateBtn').disabled = false;
-      gateErr('비밀번호를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-    });
-  }
-  $('gateBtn').addEventListener('click', gateSubmit);
-  $('gateQuickBtn').addEventListener('click', function () {
-    if (!editPost || !ES) return;
-    ES.grantEdit(editPost.id);
-    showEditor();
-    showToast('🔑 이 기기에서 인증됨 — 바로 열었어요');
-  });
-  $('gatePin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); gateSubmit(); } });
 
   /* ---- 저장 ---- */
   function showError(msg) {
@@ -1046,6 +986,11 @@ html body .fs-backdrop.open .fs-sheet {
     if (saving) return;
     showError('');
     if (!ES) { showError('저장 모듈을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'); return; }
+    if (!authUser || !authUser.uid) {
+      showError('로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
+      if (window.TldAuthUI) window.TldAuthUI.open('login');
+      return;
+    }
 
     var title = $('titleInput').value.trim();
     var body = $('bodyInput').value.replace(/^\s+|\s+$/g, '');
@@ -1057,14 +1002,10 @@ html body .fs-backdrop.open .fs-sheet {
     if (title.length > LIMITS.title) { showError('제목은 ' + LIMITS.title + '자까지 쓸 수 있어요.'); return; }
     if (body.length > LIMITS.body) { showError('본문은 ' + LIMITS.body.toLocaleString('en-US') + '자까지 쓸 수 있어요.'); return; }
     if (author.length > LIMITS.author) { showError('닉네임은 ' + LIMITS.author + '자까지 쓸 수 있어요.'); return; }
-    if (!ES.isCryptoAvailable()) { showError('이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'); return; }
 
     if (mode === 'new') {
-      var reuse = canReuseProfile();
-      var pin = reuse ? '' : $('pinInput').value;
-      if (!reuse && !/^\S{6,32}$/.test(pin)) { showError('비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); try { $('pinInput').focus(); } catch (e) {} return; }
       setBusy(true);
-      ES.createEssay({ title: title, body: body, author: author, pin: pin, reuseProfile: reuse, visibility: vis }).then(function (res) {
+      ES.createEssay({ title: title, body: body, author: author, visibility: vis }).then(function (res) {
         ES.saveAuthor(author);
         goToPost(res.post.id);
       }).catch(function (err) {
@@ -1074,24 +1015,20 @@ html body .fs-backdrop.open .fs-sheet {
       return;
     }
 
-    /* 수정 모드 */
-    var newPin = '';
-    if (changePinOn) {
-      newPin = $('newPinInput').value;
-      if (!/^\S{6,32}$/.test(newPin)) { showError('새 비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); try { $('newPinInput').focus(); } catch (e) {} return; }
+    /* 수정 모드 — 작성자 본인만 */
+    if (!editPost || editPost.authorUid !== authUser.uid) {
+      showError('이 글의 작성자만 수정할 수 있어요.');
+      return;
     }
     setBusy(true);
     ES.updateEssay({
       post: editPost,
-      source: editSource,
       title: title,
       body: body,
       author: author,
-      visibility: vis,
-      newPin: newPin || null
+      visibility: vis
     }).then(function (res) {
       ES.saveAuthor(author);
-      ES.clearEditGrant();
       goToPost(res.post.id);
     }).catch(function (err) {
       setBusy(false);
@@ -1104,51 +1041,87 @@ html body .fs-backdrop.open .fs-sheet {
     submitSave();
   });
 
-  /* ---- 시작 ---- */
-  function boot() {
-    syncThemeUI();
+  $('missingSwitchBtn').addEventListener('click', function () {
+    if (window.TldAuthUI) window.TldAuthUI.logout();
+  });
 
+  /* ---- 로그인 계정 확인 뒤 화면 진입 ---- */
+  function enterPage() {
     if (!ES) {
       $('missingTitle').textContent = '저장 모듈을 불러오지 못했어요';
       $('missingDesc').textContent = '잠시 뒤 다시 열어 주세요.';
       showOnly('missing');
       return;
     }
+    if (!authUser || !authUser.uid) return;   /* 강제 로그인 모달이 막고 있다 */
+    showError('');
+    $('editHint').hidden = true;
 
     var params = new URLSearchParams(location.search);
-    var eid = params.get('edit');
+    var eid = params.get('edit') || editId;
 
     if (eid) {
-      mode = 'edit';
       editId = eid;
+      mode = 'edit';
+      editPost = null;
+      editSource = null;
+      editStorage = null;
       $('writeTitle').textContent = '✍️ 글 고치기';
       document.title = '글 고치기 · 여백의 기록';
       showOnly('loading');
-      ES.getLocalProfile().then(function (prof) { localProfile = prof; return ES.getEssay(eid); }).then(function (res) {
+      ES.getEssay(eid).then(function (res) {
         if (!res || !res.post) { showMissing(res || { status: 'missing' }); return; }
         if (res.source === 'static') { showMissing({ status: 'static' }); return; }
+        if (res.post.authorUid !== authUser.uid) { showMissing({ status: 'not-owner' }); return; }
         editPost = res.post;
         editSource = res.source;
+        editStorage = res.storage || (ES.storageOf ? ES.storageOf(res.post) : 'cloud');
         applyEditPost();
-        if (ES.hasEditGrant(eid)) showEditor();
-        else showGate();
+        showEditor();
       }).catch(function () {
         showMissing({ status: 'error' });
       });
       return;
     }
 
-    /* 새 글 — 기본은 🔒 나만보기 · 기기 프로필이 있으면 닉네임을 자동으로 채우고 같은 비밀번호를 재사용한다 */
+    /* 새 글 — 기본은 🔒 나만보기 · 닉네임은 지난번 닉네임 → Google 표시 이름 → 이메일 앞부분 순으로 채운다 */
     mode = 'new';
-    ES.getLocalProfile().then(function (prof) {
-      localProfile = prof;
-      var saved = ES.getSavedAuthor();
-      $('authorInput').value = (prof && prof.nickname) ? prof.nickname : saved;
-      reuseProfileOn = !!(prof && prof.pinHash && prof.salt);
-      setVis('private');
-      showOnly('form');
-      syncProfileUi();
-    });
+    editId = null;
+    editPost = null;
+    var saved = ES.getSavedAuthor ? ES.getSavedAuthor() : '';
+    var dn = (authUser && authUser.displayName) ? String(authUser.displayName).trim() : '';
+    var emailName = (authUser && authUser.email) ? String(authUser.email).split('@')[0] : '';
+    $('authorInput').value = saved || dn || emailName;
+    setVis('private');
+    syncAccountHint();
+    showOnly('form');
+  }
+
+  function onAuthChange(st) {
+    var user = (st && st.user) || null;
+    authUser = user;
+    syncAccountHint();
+    if (!user || !user.uid) return;   /* TldAuthUI(강제) 가 로그인 모달을 띄운다 */
+    if (ES && ES.claimLegacyPrivateEssays) ES.claimLegacyPrivateEssays(user.uid);
+    if (!pageEntered || loadedUid !== user.uid) {
+      pageEntered = true;
+      loadedUid = user.uid;
+      enterPage();
+    }
+  }
+
+  /* ---- 시작 ---- */
+  function boot() {
+    syncThemeUI();
+
+    if (!window.TldAuthUI) {
+      $('missingTitle').textContent = '로그인 모듈을 불러오지 못했어요';
+      $('missingDesc').textContent = '잠시 뒤 다시 열어 주세요.';
+      showMissing({ status: 'error' });
+      return;
+    }
+    /* 로그인 전에는 #authOverlay(강제 모달)가 화면을 막는다 — 인증되면 onAuthChange → enterPage() */
+    window.TldAuthUI.init({ forced: true, onAuthChange: onAuthChange });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

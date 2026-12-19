@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tld-v33';
+const CACHE_NAME = 'tld-v34';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,10 @@ const ASSETS = [
   './assets/blog-share-card.js',
   './assets/prj-btn-style.js',
   './assets/essay-store.js',
+  './assets/auth-ui.js',
+  './assets/inapp-browser-guard.js',
+  './assets/pickle-toast.js',
+  './assets/firebase-auth.js',
   './assets/rtdb-i18n.js',
   './apple-touch-icon.png',
   './icon-192.png',
