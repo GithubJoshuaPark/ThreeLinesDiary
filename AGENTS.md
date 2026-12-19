@@ -27,7 +27,7 @@
 | 저장소 | `GithubJoshuaPark/ThreeLinesDiary` (`main`) |
 | 목적 | 매일 세 줄(**오늘 마음에 남은 것 · 감사한 것 하나 · 내일의 우선순위 하나**)을 유리판 UI 위에 가볍게 적고 돌아보는 극단적 단순 일기 웹앱 + 같은 지붕 아래 긴 글 페이지 |
 | 기술 스택 | 단일 Vanilla HTML/CSS/JS: `index.html`(약 4,600줄 · 173 KB) + 차일드 `blog.html`(약 946줄 · 32 KB) + 정적 데이터 `data/posts.json` + PWA(`sw.js`, `manifest.webmanifest`). 프레임워크·번들러·빌드 없음. 외부 네트워크 요청 없음(글씨체 선택 시에만 웹폰트 로드) |
-| Service Worker | `sw.js` — 캐시 이름 **`tld-v25`**, **Cache-First** 전략(§3.5) |
+| Service Worker | `sw.js` — 캐시 이름 **`tld-v26`**, **Cache-First** 전략(§3.5) |
 | 현재 글 | `data/posts.json` `posts` 1편 — `id: "2026-12-19-unfinished-floor-house"`, `trackId: "simpleEssay"`, 2026-12-19 |
 | 기본 테마 | **화이트(라이트)** → `tld_theme === 'dark'`일 때만 다크 |
 
@@ -50,7 +50,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 ├── README.md                         # 프로젝트 소개·구조·실행·배포
 ├── index.html                        # ★ 본체 — 유리판 세 줄 일기 (마크업+CSS+JS, 약 4,600줄)
 ├── blog.html                         # ★ 차일드 《여백의 기록》 — 긴 글 목록·읽기(#/post/{id})·공유 카드
-├── sw.js                             # Service Worker (CACHE_NAME = 'tld-v25')
+├── sw.js                             # Service Worker (CACHE_NAME = 'tld-v26')
 ├── manifest.webmanifest              # PWA (name "세 줄 일기 · Three Lines Diary", theme #e3f6ee)
 ├── data/
 │   └── posts.json                    # 통합 글 자료 (version 1 · tracks · posts[], §4 스키마)
@@ -59,7 +59,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 │   ├── font-size-toggle.js           # PickleFontSize (storageKey 'tld_font_size_step', 0/+2/+4/+6px)
 │   ├── prj-btn-style.js              # PrjBtnStyle (투명 유리 버튼 + 물 수제비 3중 파동 + G5 783.99Hz 솔 음)
 │   ├── share-card.js                 # ShareCard — 《세 줄 일기》 전용 1080×1350 4계층 유리 공유 카드 + 배경 저장(IndexedDB). 덮어쓰기 금지
-│   ├── blog-share-card.js            # BlogShareCard — 《여백의 기록》 전용 1080×1350 공유 카드. share-card.js와 별개
+│   ├── blog-share-card.js            # BlogShareCard — 《여백의 기록》 전용 1080×1350 공유 카드(꼬리말 QR 포함). share-card.js와 별개
 │   └── splash/                       # iOS 네이티브 런치 이미지 (light/dark)
 ├── og-image.png                      # 1200×630 공유 이미지 (index: og-image.png?v=4, blog: og-image.png)
 ├── apple-touch-icon.png (180×180) / icon-192.png / icon-512.png / favicon-32.png
@@ -105,7 +105,11 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 - **읽기 뷰(`#postView`, 해시 라우팅 `#/post/{id}`)**: 헤더 `←`(`#backBtn`, 목록으로) · `···`(`#moreBtnPost`), `#postTitle` · `#postLocation` · `#postBody`(문단 줄간격 1.85, `white-space: pre-wrap`, **`textContent`로만 렌더링 — HTML 삽입 금지**) · `✨ 공유 카드`(`#shareBtn`) · `#postNav`(글이 2편 이상일 때만 노출: `#prevBtn`, `#nextBtn`).
 - **더보기 시트(`#moreBackdrop`, `#moreCloseBtn`)** — **4개만**: `#fontSelectBtn`(가 글씨체 고르기, `#fontCurrent`) · `#fontSizeMount`(글자 크기, PickleFontSize) · `#themeBtn`(테마, `#themeDesc`, `#themeState`) · `#clearCacheBtn`(🧹 로컬캐시 초기화). `《세 줄 일기》 열기` 링크는 두지 않는다(`←`가 복귀).
 - **공유 카드 모달(`#shareBackdrop`, z-index 10006)**: `#scSheet`, `#scCloseBtn`, `#scPreviewImg`, `#scLoading`, `#scShareBtn`, `#scSaveBtn`, `#scToast`. `window.BlogShareCard.open(post)` / `BlogShareCard.init()`. 파일명 `여백의기록_{date}.png`.
-- **BlogShareCard(`assets/blog-share-card.js`)**: 1080×1350 4계층 유리 카드(배경 → 글래스 → 유리 카드 → 얼굴·장소 줄·블로그 이름·제목·첫 문장·워터마크). 얼굴은 `tld_face_v1`이 있으면 그것, 없으면 `./icon-192.png`. `--app-font`(tld_font)·`tld_theme` 상속.
+- **BlogShareCard(`assets/blog-share-card.js`)**: 1080×1350 4계층 유리 카드(배경 → 글래스 → 유리 카드 → 얼굴·장소 줄·블로그 이름·제목·첫 문장) + **꼬리말**. 얼굴은 `tld_face_v1`이 있으면 그것, 없으면 `./icon-192.png`. `--app-font`(tld_font)·`tld_theme` 상속.
+  - **꼬리말**: 왼쪽에 워터마크 `여백의 기록 · 세 줄 일기의 짝꿍` + 민트색 `전문 읽기 →`, 오른쪽 아래에 흰 둥근 패드(rx 30) 안의 **글 직링크 QR**. 패드 크기는 QR 모듈 수에서 계산(`qrFooterMetrics` · 3px/모듈 · 조용한 영역 4모듈 · 흰 패드 163px 내외), 본문 영역은 패드 위 30px 에서 끝난다.
+  - **글 직링크** `BlogShareCard.buildUrl()` = `location.href.split('#')[0].split('?')[0] + '#/post/' + encodeURIComponent(post.id)`. `buildText()` 끝줄도 이 직링크를 쓴다.
+  - **QR 인코더 `QRMini`(같은 파일 내부)**: 외부 API·네트워크 요청 0. 바이트 모드 · ECC M · Version 1~10(213바이트까지) · GF(256) `0x11d` 리드솔로몬 · BCH 포맷/버전 정보 · 마스크 8종 페널티 평가. `BlogShareCard.qr.encode(text)` → `{version,size,mask,modules}`.
+  - **공유하기 자동 복사**: `navigator.share({files,title,text})` 호출과 동시에 글 직링크를 `navigator.clipboard.writeText`(실패 시 `execCommand`)로도 복사해 두고, 완료 토스트에 `글 링크도 클립보드에 복사해 두었어요`를 붙인다. 복사 실패는 공유를 막지 않는다. 버튼은 `공유하기` · `카드 저장 (PNG)` 둘만 유지.
 - **메타**: `og:url` = `…/blog.html`, `og:image` = `…/og-image.png`, `apple-mobile-web-app-title` = `여백의 기록`.
 - **초기화 스크립트**: `FontSelect.init({storageKey:'tld_font', defaultFontId:'gaegu', cssVar:'--app-font', scaleVar:'--font-scale'})`, `PickleFontSize.mount($('fontSizeMount'), {storageKey:'tld_font_size_step', compact:true, showBadge:true})`, `PrjBtnStyle.init({selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary, .share-btn', iconSelector:'.sc-close, .icon-btn'})`, SW 등록.
 
@@ -145,12 +149,12 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 
 **IndexedDB**: DB `tld_share_bg_db` · object store `backgrounds`(keyPath `id`, index `createdAt`) — 레코드 `{ id, dataUrl, createdAt }`. 업로드 사진은 최대 변 1200px 리사이징 · JPEG 0.86, 최근 8장 보관(초과 시 가장 오래된 것 삭제), 개별 삭제 `×` 가능.
 
-### 3.5 `sw.js` 캐싱 전략 (현재 `CACHE_NAME = 'tld-v25'`)
+### 3.5 `sw.js` 캐싱 전략 (현재 `CACHE_NAME = 'tld-v26'`)
 
 - **ASSETS**(설치 시 `c.addAll`): `./`, `./index.html`, `./blog.html`, `./data/posts.json`, `./manifest.webmanifest`, `./assets/font-select.js`, `./assets/font-size-toggle.js`, `./assets/share-card.js`, `./assets/blog-share-card.js`, `./assets/prj-btn-style.js`, `./apple-touch-icon.png`, `./icon-192.png`, `./icon-512.png`, `./favicon-32.png`.
 - `install`: `c.addAll(ASSETS)` + `self.skipWaiting()`. `activate`: 현재 `CACHE_NAME`이 아닌 캐시 삭제 + `self.clients.claim()`.
 - `fetch`: GET만. **Cache-First** — `caches.match(request)`가 있으면 캐시 반환, 없으면 네트워크(`fetch`). 네트워크 결과를 캐시에 저장하지 않는다(동적 캐시 없음).
-- **함의**: `index.html`·`blog.html`·`data/posts.json`·`assets/*.js`·`og-image.png`(HTML meta) 등 내용이 바뀌면 반드시 `CACHE_NAME`을 올려야 사용자에게 반영된다. 현재 `tld-v25` → **다음 변경 시 `tld-v26`**. `og-image.png`는 `sw.js` ASSETS에 없지만 HTML meta·HTTP 캐시를 고려해 바꾸면 `?v=` 쿼리를 올린다(index는 `?v=4`).
+- **함의**: `index.html`·`blog.html`·`data/posts.json`·`assets/*.js`·`og-image.png`(HTML meta) 등 내용이 바뀌면 반드시 `CACHE_NAME`을 올려야 사용자에게 반영된다. 현재 `tld-v26` → **다음 변경 시 `tld-v27`**. `og-image.png`는 `sw.js` ASSETS에 없지만 HTML meta·HTTP 캐시를 고려해 바꾸면 `?v=` 쿼리를 올린다(index는 `?v=4`).
 - **🧹 로컬캐시 초기화(본체 `#clearCacheBtn` / 차일드 `#clearCacheBtn`)**: 본체는 `flush()` → 토스트 → `caches.keys()` 전부 삭제 → SW 등록 전부 `unregister()` → `location.href`에 `_cb=<Date.now()>`를 붙여 새로고침. 차일드는 `closeMore()` → 토스트 → 같은 과정. **`localStorage`(일기 `j|*`·설정 `tld_*`)와 IndexedDB(`tld_share_bg_db`)는 지우지 않는다.**
 
 ---
@@ -220,7 +224,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 | 단계 | 무엇을 | 정본 |
 |---|---|---|
 | 1 | 새 글(`data/posts.json`)·공유 카드·설정 변경 — 글 원문 보존 | `.agents/skills/manage-diary-and-essay/SKILL.md` |
-| 2 | `sw.js` `CACHE_NAME` 상향(현재 `tld-v25` → `tld-v26` 이상) | 같은 스킬 4단계 |
+| 2 | `sw.js` `CACHE_NAME` 상향(현재 `tld-v26` → `tld-v27` 이상) | 같은 스킬 4단계 |
 | 3 | 390×844 로컬 검증(본체 + `blog.html`, 라이트/다크) | `verify-mobile-390` 스킬 |
 | 4 | `main` 커밋·푸시 → raw MD5·라이브 HTTP 200·Playwright 라이브 | `01-deploy-and-verify.md` |
 | 5 | `pickle-prjs-dash-board/data/dashboard.json` 동기화 | `manage-diary-and-essay` 스킬 6단계 |
@@ -245,7 +249,7 @@ python3 -m http.server 8000       # → http://localhost:8000/  (차일드: /blo
 
 - **Cache-First SW**: 파일 내용을 바꾸고 `CACHE_NAME`을 올리지 않으면 사용자는 이전 버전을 계속 본다. 배포 체크리스트에서 가장 흔한 실수다. `🧹 로컬캐시 초기화`가 사용자 우회 수단이다.
 - **공유 카드 모듈 분리**: `assets/share-card.js`(《세 줄 일기》)와 `assets/blog-share-card.js`(《여백의 기록》)는 서로 다른 파일이다. 한쪽을 다른 쪽으로 덮어쓰지 않는다.
-- **고정 워터마크·공유 문구**: 공유 카드 워터마크 `세 줄 · githubjoshuapark.github.io/ThreeLinesDiary` / `여백의 기록 · 세 줄 일기의 짝꿍` — 디자인이 바뀌지 않는 한 유지.
+- **고정 워터마크·공유 문구**: 공유 카드 워터마크 `세 줄 · githubjoshuapark.github.io/ThreeLinesDiary` / `여백의 기록 · 세 줄 일기의 짝꿍` — 디자인이 바뀌지 않는 한 유지. 《여백의 기록》 카드는 그 옆에 `전문 읽기 →` 안내를 두고 글 직링크 QR 을 함께 그린다.
 - **`data/posts.json` 직접 수정**: `blog.html`이 `fetch('./data/posts.json')`로 읽는다. 배열·잘못된 JSON이면 목록이 비어 보인다. 수정 후 `python3 -m json.tool data/posts.json`으로 검증한다.
 - **얼굴 사진·배경 사진**: 서버로 전송하지 않고 `tld_face_v1`(localStorage)·IndexedDB에만 저장한다. 개인정보 안내 문구를 유지한다.
-- **README 이력**: 2026-12-19에 `tld-v24`·차일드 더보기 3개 서술을 `tld-v25`·현행 4개 기준으로 정정했다. 문서와 코드가 어긋나면 코드·이 AGENTS.md가 정본이다.
+- **README 이력**: 2026-12-19에 `tld-v24`·차일드 더보기 3개 서술을 `tld-v25`·현행 4개 기준으로 정정했다. 같은 날 공유 카드 QR·글 직링크 자동복사 배포에서 `tld-v26`으로 올렸다. 문서와 코드가 어긋나면 코드·이 AGENTS.md가 정본이다.
