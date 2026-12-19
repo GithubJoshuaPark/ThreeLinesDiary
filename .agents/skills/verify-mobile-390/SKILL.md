@@ -227,7 +227,7 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 ## 4. 배포 후 라이브 검증
 
 1. 같은 스크립트에 라이브 URL을 넘긴다. 이 앱의 SW는 **Cache-First**라 기존에 방문했던 브라우저 컨텍스트는 옛 파일을 준다 — 스크립트의 `new_context`처럼 새 컨텍스트로 열어야 한다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v29`) 확인.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v30`) 확인.
 3. 응답 HTML MD5를 로컬 `index.html`·`blog.html`과 비교한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -248,11 +248,11 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | # | 확인 | 합격 기준 |
 |---|---|---|
 | 18 | blog 목록 | `#writeBtn`(`href="write.html"`) 보임·터치 44px, 카드 배지 `기본 글`/`🌐 모두보기`/`🔒 나만보기`, `·` 작성자·날짜 |
-| 19 | 기본 글 | 정적 기본 글(`data/posts.json`)이 있을 때만 — 배지 `기본 글`, `#ownerActions` hidden, 공유 카드 QR·직링크(`BlogShareCard.buildText()`에 `#/post/`) 정상. 2026-12-19 현재 `posts: []`로 정적 기본 글은 없다 |
+| 19 | 기본 글 | 정적 기본 글(`data/posts.json`)이 있을 때만 — 배지 `기본 글`, `#ownerActions` hidden, 공유 카드 QR·직링크(`BlogShareCard.buildText()`에 `?post=`) 정상. 2026-12-19 현재 `posts: []`로 정적 기본 글은 없다 |
 | 20 | 글쓰기 새 글 | `#visToggle` 기본 `data-vis="private"`, `#bodyCount` `0 / 20,000`, `#pinInput` `inputmode=text maxlength=32`(공백 제외 6~32자 — 영문·숫자·특수문자 허용, 라벨 `비밀번호 (6자 이상)`, 숫자 6자리 거부·영문+특수문자 허용), 글자 수 갱신, 본문 자동 높이 |
 | 21 | 🔒 저장 | `발행하기` → `blog.html#/post/{id}`, `localStorage.tld_private_essays_v1`에 레코드 1건(`visibility:"private"`, `pinHash` 64hex·`salt`, 평문 PIN 없음), Firestore 공개 0건 |
 | 22 | 상세·수정·삭제 UI | 배지 `🔒 나만보기`, 작성자·날짜, `#ownerActions`(`#editBtn`·`#deleteBtn`) 보임, `#postNav` 2편 이상 노출 |
-| 23 | 🔒 공유 카드 | `#shareBackdrop.open`, 프리뷰 1080×1350, 토스트 `나만보기 글은 링크 공유가 제한`, `buildText()`에 URL·`#/post/` 없음 |
+| 23 | 🔒 공유 카드 | `#shareBackdrop.open`, 프리뷰 1080×1350, 토스트 `나만보기 글은 링크 공유가 제한`, `buildText()`에 URL·`?post=`·`#/post/` 없음 |
 | 24 | PIN 모달 | `✏️ 수정` → `#pinBackdrop.open` `글 수정`, 틀린 PIN → `#pinError` `맞지 않`, 맞으면 `write.html?edit={id}` |
 | 25 | 수정 모드 | `#writeTitle` `✍️ 글 고치기`, 값 미리 채움, `#pinField` hidden, `#editHint` 보임, `#saveBtn` `수정 저장`; 저장 후 제목·본문 반영, `pinHash`·`salt` 유지, `updatedAt > createdAt` |
 | 26 | 직접 `?edit=` | 토큰 없으면 `#gateView`, 틀린 PIN 거부, 맞으면 `#writeForm`; `#newPinToggle` → `#newPinField` 보임, 새 PIN 저장 후 새 해시로만 검증 통과 |
@@ -262,12 +262,12 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | 30 | `--app-font` 상속 | `#titleInput`·`#bodyInput`·`#authorInput`·`#pinInput`·`#saveBtn`·`#visToggle`·`#backLink`·`#moreBtn` 모두 `Gaegu`(기본) 포함 |
 | 31 | 글 없음·기본 글 | `?edit=no-such-id…` → `#missingView`(`글을 찾을 수 없어요`). 정적 기본 글(`posts.json`)이 있으면 `?edit={그 id}` → `기본 글은 고칠 수 없어요`. 2026-12-19 현재 `posts: []`라 `?edit=2026-12-19-unfinished-floor-house`(Firestore 🌐 모두보기)는 `#gateView` 비밀번호 게이트가 열린다 — 비밀번호 없이 내용을 수정·삭제하지 않는다 |
 | 32 | 캐시 초기화 | `#clearCacheBtn` → `_cb=` URL, `tld_private_essays_v1`·`tld_theme`·`tld_font`·`tld_font_size_step`·sentinel 보존 |
-| 33 | SW | `caches.keys()`에 `tld-v29`, 프리캐시에 `write.html`·`assets/essay-store.js`, Firestore·gstatic 등 외부 오리진 항목 없음 |
+| 33 | SW | `caches.keys()`에 `tld-v30`, 프리캐시에 `write.html`·`assets/essay-store.js`, Firestore·gstatic 등 외부 오리진 항목 없음 |
 
 - 🌐 모두보기 실제 쓰기/읽기/삭제는 Firestore 보안 규칙이 게시돼 있어야 통한다. 규칙이 막혀 있으면(`permission-denied`) 그 상태를 결과에 남기고, 테스트 문서를 남기지 않는다(가능하면 앱의 실제 삭제 경로로 정리).
 - `write.html`·`blog.html` 검증 스크립트도 저장소 **밖** 임시 폴더에 두고 커밋하지 않는다. 스크린샷은 보고용으로만 쓴다.
 
-## 7. 👤 작성자 프로필(IndexedDB·`user_profile`) · 공개↔비공개 원탭 전환 검증 (2026-12-19 · tld-v29)
+## 7. 👤 작성자 프로필(IndexedDB·`user_profile`) · 공개↔비공개 원탭 전환 검증 (2026-12-19 · tld-v29→v30)
 
 390×844 새 컨텍스트, 콘솔 에러·`pageerror` 0건, 가로 넘침 0px, 라이트/다크 공통. IndexedDB는 페이지 안에서 `indexedDB.open('tld_author_db')` → `transaction('profiles').objectStore('profiles').get('current')`로 읽는다.
 
@@ -283,5 +283,23 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | 41 | 🌐 → 🔒 | 1탭(또는 pin) → 배지 `🔒 나만보기`, 토스트 `🔒 나만보기로 바꿨어요`, localStorage 사본 복원(`visibility:"private"`) · Firestore 문서 404, 중복 1건 |
 | 42 | 롤백 | 🌐 글을 오프라인(`context.set_offline(True)`)에서 🔒 전환 시도 → `#pinError` 안내, localStorage 사본 제거(되돌림) · 배지 `🌐 모두보기` 유지 · Firestore 문서 그대로. 온라인 복귀 후 재시도 → 🔒 성공 · Firestore 404 |
 | 43 | `user_profile` | 공개 글 저장 뒤 `summary().userProfile.status`가 `ok`면 `user_profile/{profileId}` 문서에 `id`·`nickname`·`pinHash`(64)·`salt`·`project_keys`(기본값 `["[PKL:PRJ:three-lines-diary] 세 줄 일기"]` 포함·기존 키와 합집합)·`createdAt`·`updatedAt` · 평문 0건, 글의 해시와 일치. `verifyAuthorProfile(nickname, 맞는pin)` → `ok:true`, 틀린 pin → `status:'mismatch'`. 규칙 미게시면 `permission-denied`만 기록되고 글 저장은 성공 |
-| 44 | 캐시·유지 | `🧹 로컬캐시 초기화` → `_cb=` URL, IndexedDB `tld_author_db` 프로필·`tld_private_essays_v1` 보존. `caches.keys()`에 `tld-v29`, 프리캐시에 `write.html`·`assets/essay-store.js`, 외부 오리진 0 |
+| 44 | 캐시·유지 | `🧹 로컬캐시 초기화` → `_cb=` URL, IndexedDB `tld_author_db` 프로필·`tld_private_essays_v1` 보존. `caches.keys()`에 `tld-v30`, 프리캐시에 `write.html`·`assets/essay-store.js`, 외부 오리진 0 |
 | 45 | 정리 | 테스트로 만든 공개 글은 🔒 전환 또는 삭제로 Firestore에서 지운다(`essays` 목록에 오늘 글 1건만). `user_profile` 테스트 문서는 delete 규칙이 없으면 콘솔에서 지워야 한다 — 남은 문서를 보고에 적는다 |
+
+## 8. 📤 더보기 공유하기 · `?post=` / `#/post/` 직링크 진입 검증 (2026-12-19 · tld-v30)
+
+390×844 새 컨텍스트, 콘솔 에러·`pageerror` 0건, 가로 넘침 0px, 라이트/다크 공통. 공개 글은 `2026-12-19-unfinished-floor-house`(Firestore `essays`, 🌐 모두보기)를 쓴다. 직링크 진입 확인은 `document.addEventListener('DOMContentLoaded')`부터 `#listView`·`#postView`·`#postLoading`의 표시 상태를 `MutationObserver`+`requestAnimationFrame`으로 기록해 `#postView`가 처음 보이기 전까지 `#listView`가 한 번도 보이지 않았는지를 판정한다(첫 페인트 전 `html[data-boot="post"]` + `#postLoading`).
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 46 | 더보기 시트 — 🌐 공개 글 상세 | `#moreBtnPost` → `#moreBackdrop.open`, `#sharePostBtn` 보임(`hidden` 아님, 높이 ≥ 44px, `--app-font` 상속, 390px 넘침 0). 항목 5개(공유하기 + 기본 4). |
+| 47 | 📤 공유하기 클릭 | `#moreBackdrop`이 닫히고 `#shareBackdrop.open`, 미리보기 1080×1350, `BlogShareCard.buildUrl()` = `…/blog.html?post={id}`, `buildText()` 끝줄이 같은 URL(`#/post/` 없음), `BlogShareCard.qr.encode(buildUrl())` 성공 |
+| 48 | 더보기 시트 — 목록 | `#moreBtn` → `#sharePostBtn` `hidden`·비표시, 보이는 항목 4개 |
+| 49 | 더보기 시트 — 🔒 나만보기 글 상세 | `#moreBtnPost` → `#sharePostBtn` `hidden`·비표시, 항목 4개. `#shareBtn`(✨ 공유 카드)은 그대로 열리고 `buildText()`에 URL 없음·토스트 `나만보기 글은 링크 공유가 제한` |
+| 50 | `?post={id}` 직링크 | `blog.html?post=2026-12-19-unfinished-floor-house` → 로딩 뷰 뒤 곧바로 `#postView`(제목·`🌐 모두보기`·본문), 그 전에 `#listView`가 보인 적 없음. `#backBtn` → 목록, URL에서 `post=` 제거·`#/` |
+| 51 | `#/post/{id}` 직링크 | `blog.html#/post/2026-12-19-unfinished-floor-house` → 위와 같이 목록 비침 없이 상세 진입, `#sharePostBtn` 보임, 목록 카드 클릭(`#/post/…`)과 동일 동선 유지 |
+| 52 | 없는 글 직링크 | `blog.html?post=no-such-id` → 로딩 뷰 뒤 목록, 토스트 `글을 찾을 수 없어요` |
+| 53 | Firestore 지연 | `firestore.googleapis.com` 요청을 1.5초 지연해도 그동안 `#postLoading`만 보이고 `#listView`는 숨김 → 응답 후 상세 뷰 자동 진입 |
+| 54 | SW | `caches.keys()` = `['tld-v30']`, 프리캐시 16개에 `blog.html`·`assets/blog-share-card.js` 포함, 외부 오리진 항목 0. `fetch`는 `caches.match(request, { ignoreSearch: true })`로 `?post=` 직링크도 프리캐시 매칭 |
+
+- 스크린샷 저장 권장: 🌐 공개 글 더보기(공유하기 보임) · 클릭 뒤 공유 카드 · 목록 더보기(숨김) · 🔒 글 더보기(숨김) · `?post=` 진입 상세 · `#/post/` 진입 상세 · 다크 더보기 · (지연 시) 로딩 뷰. 저장소 밖 임시 폴더에만 둔다.
