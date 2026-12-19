@@ -19,7 +19,7 @@
 ## 2. 화면 구조 불변식
 
 - [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
-- [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화`. 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
+- [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체` · `Aa 글자 크기` · `☀️ 테마` · `🧹 캐시 초기화`(2026-12-19 `tld-v31` 극단적 단순화 — 시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 없음 · 행 `min-height: 48px` · 오른쪽 값/화살표). 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
 - [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="blog.html"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
 - [ ] **작성자 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 `source`가 `public`/`private`일 때만 보인다(기본 글 `posts.json`은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` 원탭 전환) · `#editBtn` `✏️ 수정` · `#deleteBtn` `🗑 삭제`. 셋 다 비밀번호(6자 이상 · 공백 제외 · 영문·숫자·특수문자) 모달(`#pinBackdrop`)을 거치며, 이 기기의 IndexedDB 프로필(`tld_author_db`)이 글의 `salt`·`pinHash`와 같으면 1탭 빠른 통과. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
 - [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="blog.html"`인 `<a class="tap past-toggle prj-btn">`.
@@ -68,7 +68,7 @@
 
 - [ ] 두 페이지의 `#clearCacheBtn`은 **일기·설정을 남기고 화면 캐시만** 비운다: (본체) `flush()` → `caches.keys()` 전부 삭제 → SW 등록 전부 해제 → `?_cb=<timestamp>` 쿼리로 `location.replace()`. 차일드도 같은 과정(더보기 시트 닫기 포함).
 - [ ] **절대 지우지 않는다**: `localStorage`의 모든 일기 키 `j|YYYY-MM-DD|*`(1·2·3·rank·status·done), 설정 `tld_theme`·`tld_font`·`tld_font_size_step`·`tld_face_v1`·`tld_mission_v1`·`tld_share_bg_id`·`tld_share_bg_ls`, 🔒 나만보기 글 `tld_private_essays_v1`·`tld_essay_author_v1`, IndexedDB `tld_share_bg_db`(배경 사진)·`tld_author_db`(기기 작성자 프로필). `localStorage.clear()`나 `indexedDB.deleteDatabase()`를 넣지 않는다.
-- [ ] 라벨·설명은 `🧹 로컬캐시 초기화` / `일기·설정은 남기고 화면 캐시만 새로고침`을 유지한다.
+- [ ] 라벨·설명은 본체·`write.html`에서 `🧹 로컬캐시 초기화` / `일기·설정은 남기고 화면 캐시만 새로고침`을 유지한다. 차일드 `blog.html` 더보기 시트는 `tld-v31` 극단적 단순화로 `🧹 캐시 초기화` 라벨만 두고 부연설명을 두지 않는다.
 
 ---
 
