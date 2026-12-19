@@ -1,6 +1,6 @@
 ---
 name: manage-diary-and-essay
-description: 세 줄 일기·여백의 기록(blog.html)의 구조를 지키며 data/posts.json에 긴 글(trackId simpleEssay)을 원문 그대로 추가하고, 공유 카드·설정 공유(localStorage)를 확인하고, sw.js 캐시(tld-v25→v26+)를 올려 배포·검증·대시보드 동기화까지 끝내는 레시피.
+description: 세 줄 일기·여백의 기록(blog.html)의 구조를 지키며 data/posts.json에 긴 글(trackId simpleEssay)을 원문 그대로 추가하고, 공유 카드·설정 공유(localStorage)를 확인하고, sw.js 캐시(tld-v26→v27+)를 올려 배포·검증·대시보드 동기화까지 끝내는 레시피.
 ---
 
 # manage-diary-and-essay — 일기·긴 글·공유 카드 관리 레시피
@@ -13,7 +13,7 @@ description: 세 줄 일기·여백의 기록(blog.html)의 구조를 지키며 
 - `id`는 바꾸지 않는다(해시 라우팅 `#/post/{id}`).
 - 허용 `trackId`는 정확히 **`"threeLineDiary"` | `"simpleEssay"`** 둘뿐이다. 《SimpleLife》 같은 옛 이름을 쓰지 않는다.
 - `assets/share-card.js`(《세 줄 일기》)와 `assets/blog-share-card.js》(《여백의 기록》)는 **서로 덮어쓰지 않는다.**
-- 캐시 대상 파일이 바뀌면 `sw.js` `CACHE_NAME`을 올린다(현재 `tld-v25` → `tld-v26` 이상).
+- 캐시 대상 파일이 바뀌면 `sw.js` `CACHE_NAME`을 올린다(현재 `tld-v26` → `tld-v27` 이상).
 
 ---
 
@@ -29,7 +29,7 @@ print('version', d.get('version'), 'tracks', d.get('tracks'), 'posts', len(d.get
 for p in d.get('posts', []):
     print(' -', p.get('id'), '|', p.get('trackId'), '|', p.get('date'), '|', p.get('title'), '| body', len(p.get('body','')), 'chars')
 PY
-grep -n "CACHE_NAME" sw.js               # 현재 tld-v25
+grep -n "CACHE_NAME" sw.js               # 현재 tld-v26
 ```
 
 ## 2. 긴 글 추가 (trackId `"simpleEssay"`)
@@ -95,9 +95,9 @@ python3 -m json.tool data/posts.json > /dev/null && echo "JSON OK"
 ## 4. `sw.js` 캐시 버전 상향
 
 ```bash
-sed -n 1p sw.js      # const CACHE_NAME = 'tld-v25';
+sed -n 1p sw.js      # const CACHE_NAME = 'tld-v26';
 ```
-- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v25` → `tld-v26`** (예: `sed -i "s/tld-v25/tld-v26/" sw.js`).
+- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v26` → `tld-v27`** (예: `sed -i "s/tld-v26/tld-v27/" sw.js`).
 - 새 정적 파일을 추가하면 `ASSETS` 배열에도 넣는다(`./index.html`, `./blog.html`, `./data/posts.json`, `./manifest.webmanifest`, `./assets/*.js`, 아이콘 4종).
 - `og-image.png`를 교체하면 본체 meta의 `?v=4`도 올린다.
 
@@ -131,7 +131,7 @@ sed -n 1p sw.js      # const CACHE_NAME = 'tld-v25';
 - [ ] 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB(tld_share_bg_db)를 보존
 
 [배포]
-- [ ] sw.js CACHE_NAME을 tld-v26+로 상향, 새 정적 자산은 ASSETS에 추가
+- [ ] sw.js CACHE_NAME을 tld-v27+로 상향, 새 정적 자산은 ASSETS에 추가
 - [ ] 로컬 390×844 Playwright: 본체 + blog.html, 라이트/다크, 콘솔 에러 0 · 가로 넘침 0px
 - [ ] main 커밋·푸시 → raw HTTP 200 + MD5 일치 → 라이브 HTTP 200 + sw.js 새 CACHE_NAME + 라이브 Playwright
 - [ ] 대시보드 dashboard.json 동기화 → validate_tokens 0건 → 재배포
