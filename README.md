@@ -16,12 +16,13 @@
 - **지난 일기 펼침**: 하단 `지난 일기`를 누르면 이전 날짜들의 기록이 최신순으로 펼쳐지고 다시 누르면 닫힙니다.
 - **긴 글 (차일드 페이지 《여백의 기록》)**: 하단 `긴 글` 버튼(`href="blog.html"`)으로 들어가는 《세 줄 일기》의 긴 글 페이지입니다. 목록 상단은 `←`(《세 줄 일기》로 복귀) · `여백의 기록` · `✍️ 글쓰기`(`write.html`) · `···` 더보기이고, 본문 읽기(`blog.html?post={id}` 또는 `blog.html#/post/{id}` — 둘 다 같은 글을 연다) · `✨ 공유 카드`(1080×1350 PNG)가 있습니다. `🌐 모두보기` 공개 글 상세에서는 `···` 더보기 시트에 `📤 공유하기` 1줄이 더 보여 더보기 시트를 닫고 공유 카드를 바로 엽니다(목록·`🔒 나만보기` 글에서는 숨김). 공유 카드 꼬리말에는 글 직링크(`blog.html?post={id}`)를 담은 **QR 코드**(외부 API 없는 순수 JS 인코더)와 `전문 읽기 →` 안내가 있고, `공유하기`를 누르면 `navigator.share`와 함께 **글 직링크가 클립보드에도 자동 복사**됩니다. `···` 더보기 시트는 시트 한 장 안에 상자 없는 플랫 1줄 목록(1px 헤어라인 구분)으로, 기본 4줄 `가 글씨체`(현재 글씨체명) · `Aa 글자 크기`(4도트) · `☀️ 테마`(라이트/다크) · `🧹 캐시 초기화`이고, `🌐 모두보기` 공개 글 상세에서만 맨 위에 `📤 공유하기`가 함께 보이고, 맨 아래에는 계정 줄(`👤 로그인` 또는 이메일+`로그아웃`)이 보입니다(부연설명 없음 · 행 터치 48px). 본체의 `···` 더보기 시트에는 공유하기 · 글씨체 · 글자 크기 · 테마 · 월간 비교·연간 회고 · 로컬캐시 초기화 6개가 있습니다.
 - **로그인하고 긴 글 쓰기 (`write.html`) — 2026-12-19 Firebase Auth**: `✍️ 글쓰기`로 들어가면 먼저 로그인 모달이 열립니다(Google 즉시 로그인 · 이메일/비밀번호 로그인·회원가입(인증 메일)·비밀번호 찾기). 로그인 + 이메일 인증 전에는 글을 쓰거나 발행할 수 없습니다. 로그인하면 제목(≤120자) · 본문(≤20,000자, 글자 수 표시) · 닉네임(≤30자)을 넣고 `발행하기`로 남깁니다. 공개 범위는 순환토글로 **`🔒 나만보기`**(Firestore `essays/{id}` 에 `visibility:'private'` · `authorUid` — 보안 규칙상 로그인한 본인만 읽음) ↔ **`🌐 모두보기`**(`visibility:'public'` — 누구나 읽음)를 오갑니다. 글의 주인은 `authorUid === user.uid` 이며, 본인 글일 때만 읽기 화면에 `🌐 공개로`/`🔒 비공개로` **원탭 전환** · `✏️ 수정` · `🗑 삭제`(두 번 눌러 확인)가 보입니다 — 예전 PIN 비밀번호 모달은 없앴습니다. `write.html?edit={id}` 는 작성자 계정일 때만 열립니다. `🔒 나만보기` 글은 공유 카드에서 QR·직링크를 넣지 않고 카드 이미지만 저장·공유합니다. 예전 기기(`localStorage` `tld_private_essays_v1`)의 🔒 글은 하위 호환으로 계속 읽히고, 첫 로그인에 `authorUid` 가 채워진 뒤 수정·전환 시 Firestore 로 옮겨집니다.
+- **📷 긴 글 사진 — 최대 5장 · WebP 압축 · 기기 IndexedDB 캐시 · 갤러리·라이트박스 (2026-12-19 · tld-v38)**: `write.html` 본문 카드 안 `📷 사진 추가` 칩(`#photoAddBtn`, `#photoCount` `0 / 5`)으로 사진을 고르면 공통 모듈 `assets/image-compress.js`(`PickleImageCompress` — `maxDim 1600 · image/webp · quality 0.82 · maxBytes 350KB · minQuality 0.55`, 용량 초과 시 품질 단계 하향, WebP 미지원 시 JPEG 폴백)가 압축해 썸네일 스트립(`WebP · 33KB` · 개별 `×`)에 보여 줍니다. 발행하면 ① Firestore `essays/{postId}` 문서 확정 → ② Firebase Storage `essays/{uid}/{postId}/{idx}_{rand}.webp` 업로드 → ③ 문서 `images[]` 갱신 순으로 저장합니다. `blog.html` 글 읽기 화면은 본문 바로 아래 가로 갤러리(`#postGallery`)로 사진을 보여 주고, 가장자리는 같은 사진을 블러한 앰비언트 글로우와 방사형 `mask-image` 페더로 라이트/다크 배경에 부드럽게 녹아들게 했습니다. 사진을 탭 하면 풀스크린 라이트박스(`#lightbox`)로 확대됩니다. 이미지는 기기 IndexedDB 캐시(`assets/image-cache.js` · `PickleImageCache` · DB `tld_image_cache_v1`)에 업로드 즉시 선저장되고, 두 번째 방문부터는 캐시 히트로 네트워크 요청 0 으로 표시됩니다(공개 글 URL fetch · 🔒 비공개 글은 작성자 인증 `getBlob`). 글 수정·삭제 시 빠진 사진은 Storage 와 캐시에서 정리되고, `🧹 로컬캐시 초기화`는 이미지 캐시만 비웁니다(일기·설정 보존). `🌐↔🔒` 전환 때 각 사진의 Storage `metadata.visibility` 도 함께 바꿉니다.
 - **계정 · 프로필 (`user_profile/{uid}`)**: 로그인 계정은 Firebase Auth(`joshua-24f46`)가 관리하고, `user_profile/{uid}` 는 그 계정의 동기화 문서(`isEmailVerified`, `joinedDt`, `roles`, `email`, `updatedAt`, `latestLoginDt`)로 본인만 읽습니다. 예전 기기 작성자 프로필(IndexedDB `tld_author_db`)과 닉네임+비밀번호 `user_profile` 문서는 더 이상 쓰지 않습니다. `blog.html` 의 `···` 더보기 시트 맨 아래에서 현재 로그인 이메일을 보고 `로그아웃` 하거나, 로그아웃 상태면 `👤 로그인` 으로 로그인 모달을 열 수 있습니다(실수로 로그아웃이 눌리지 않도록 계정 줄은 시트 맨 아래에 둡니다).
 - **인앱 브라우저 가드 (`assets/inapp-browser-guard.js`)**: 카카오톡·NAVER·Instagram·Facebook·LINE·Android WebView 처럼 Google 로그인이 막히는(403 `disallowed_useragent`) 인앱 브라우저가 감지되면 로그인 모달 상단에 안내 배너를 띄웁니다(액션 버튼 행 `.inapp-guard-actions` 가운데 정렬) — Android 는 `🌐 외부 브라우저로 열기`(`kakaotalk://web/openExternal?url=…` 또는 `intent://…` Chrome) · `🔗 링크 복사`, iOS 는 `🔗 링크 복사` 와 `우측 하단 ··· → Safari로 열기` 안내. 이메일/비밀번호 로그인은 인앱에서도 바로 가능하며 Google 버튼은 403 대신 안내 토스트로 막힙니다. 공통 복사용 모듈(범용 API: `detect` · `buildExternalUrl` · `openExternal` · `copyUrl` · `renderBanner`)입니다.
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
 - **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `<style>` 끝 오버라이드로 통일합니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
-- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `langs: ["ko"]` · 33키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 각 HTML 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
+- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `langs: ["ko"]` · 46키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 각 HTML 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
 
 ## 디렉터리 구조
 
@@ -32,11 +33,13 @@ ThreeLinesDiary/
 ├── write.html                  # ✍️ 긴 글 쓰기 / 고치기 — Firebase Auth 로그인 강제 · authorUid 소유권 · 🔒 나만보기 ↔ 🌐 모두보기 (PIN 없음)
 ├── data/
 │   └── posts.json              # 정적 기본 글 데이터 (최신 글이 앞, 원문 보존 · 수정/삭제 불가) — 2026-12-19 현재 posts: [] (오늘 글은 Firestore 🌐 모두보기로 이관)
-│   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 1 · ko 33키)
+│   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 2 · ko 46키)
 ├── assets/
 │   ├── font-select.js          # FontSelect 공통 글씨체 선택 시트 (tld_font)
 │   ├── font-size-toggle.js     # PickleFontSize 4단계 글자 크기 순환토글 (tld_font_size_step)
 │   ├── prj-btn-style.js        # PrjBtnStyle 공통 유리 버튼
+│   ├── image-compress.js       # PickleImageCompress — 공통 WebP 이미지 압축(공통 복사용 · Dashboard 사본과 동일)
+│   ├── image-cache.js          # PickleImageCache — 기기 IndexedDB 이미지 캐시 db tld_image_cache_v1(공통 복사용 · Dashboard 사본과 동일)
 │   ├── share-card.js           # 《세 줄 일기》 전용 1080×1350 유리 공유 카드
 │   ├── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 + 글 직링크 QR (BlogShareCard)
 │   ├── essay-store.js          # EssayStore — Firestore essays(🌐 public · 🔒 private 본인만) · authorUid 소유권 · 예전 localStorage 🔒 하위 호환 · 원탭 toggleVisibility
@@ -49,7 +52,7 @@ ThreeLinesDiary/
 ├── scripts/
 │   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·data-i18n 참조·내장 사본) — 정본은 pickle-prjs-dash-board/scripts/
 │   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify·--embed)
-├── sw.js                       # 서비스 워커 (tld-v37 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
+├── sw.js                       # 서비스 워커 (tld-v38 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)

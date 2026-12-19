@@ -287,6 +287,111 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+/* ── 📷 사진 추가 (tld-v38) — 본문 카드 안 사진 칩 · 개수 · 가로 썸네일 스트립 ── */
+.fw-photo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.fw-photo-bar .fw-photo-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.fw-photo-bar .fw-photo-add:disabled { opacity: .55; }
+.fw-photo-count {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fw-photo-strip {
+  list-style: none;
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 2px 0 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+.fw-photo-strip::-webkit-scrollbar { display: none; }
+.fw-photo {
+  position: relative;
+  flex: 0 0 auto;
+  width: 92px;
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  background: var(--past-bg);
+  box-shadow: 0 10px 22px rgba(22, 26, 34, .10);
+}
+html[data-theme="dark"] .fw-photo { box-shadow: 0 10px 24px rgba(0, 0, 0, .38); }
+.fw-photo img {
+  display: block;
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  background: var(--line);
+}
+.fw-photo .fw-photo-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(22, 26, 34, .74);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none;
+}
+.fw-photo .fw-photo-x::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
+.fw-photo-meta {
+  display: block;
+  padding: 5px 6px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  color: var(--soft);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 닉네임 · 비밀번호 한 줄 */
 .fw-row { display: flex; gap: 10px; margin-top: 14px; }
 .fw-field {
@@ -586,6 +691,15 @@ html body .fs-backdrop.open .fs-sheet {
       <label class="sr-label" for="bodyInput">본문 (최대 20,000자)</label>
       <textarea class="fw-body" id="bodyInput" maxlength="20000" placeholder="오늘의 여백을 천천히 적어 보세요" spellcheck="false"></textarea>
       <div class="fw-count" id="bodyCount" aria-live="off">0 / 20,000</div>
+      <!-- 📷 사진 추가 — 최대 5장 · WebP 압축 · 기기 IndexedDB 선저장 (tld-v38) -->
+      <div class="fw-photo-bar">
+        <button type="button" class="fw-photo-add prj-btn" id="photoAddBtn" aria-label="사진 추가 (최대 5장)" data-i18n-aria-label="photoAddAria">
+          <span data-i18n="photoAdd">📷 사진 추가</span>
+        </button>
+        <span class="fw-photo-count" id="photoCount" aria-live="polite">0 / 5</span>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" multiple hidden>
+      <ul class="fw-photo-strip" id="photoStrip" aria-label="선택한 사진" data-i18n-aria-label="photoStripAria" hidden></ul>
     </div>
 
     <div class="fw-row">
@@ -717,6 +831,8 @@ html body .fs-backdrop.open .fs-sheet {
 <script src="assets/firebase-auth.js"></script>
 <script src="assets/inapp-browser-guard.js"></script>
 <script src="assets/auth-ui.js"></script>
+<script src="assets/image-compress.js"></script>
+<script src="assets/image-cache.js"></script>
 <script src="assets/essay-store.js"></script>
 <script>
 (function () {
@@ -776,6 +892,7 @@ html body .fs-backdrop.open .fs-sheet {
     closeMore();
     showToast('캐시를 비우고 새로고침합니다');
     var jobs = [];
+    try { if (window.PickleImageCache && window.PickleImageCache.clear) jobs.push(window.PickleImageCache.clear()); } catch (e) {}
     try {
       if (window.caches && caches.keys) {
         jobs.push(caches.keys().then(function (keys) {
@@ -895,6 +1012,158 @@ html body .fs-backdrop.open .fs-sheet {
   }
   $('visToggle').addEventListener('click', function () { setVis(vis === 'public' ? 'private' : 'public'); });
 
+  /* ================= 📷 사진 추가 — 최대 5장 · WebP 압축 · 기기 IndexedDB 선저장 (tld-v38) ================= */
+  var PIC_LIMIT = (LIMITS && LIMITS.images) || 5;
+  var photoInput = $('photoInput'), photoAddBtn = $('photoAddBtn'), photoStrip = $('photoStrip'), photoCountEl = $('photoCount');
+  var pendingImages = [];   /* 새로 고른 사진 — { blob, mimeType, fileName, width, height, originalBytes, compressedBytes, ratio, previewUrl } */
+  var keptImages = [];      /* 수정 모드에서 유지 중인 기존 images[] — { path, url, width, height, sizeBytes, previewUrl } */
+  var compressingPhotos = false;
+  var photoSeq = 0;
+
+  function tldText(key, fallback) {
+    try {
+      if (typeof window.tldT === 'function') {
+        var v = window.tldT(key);
+        if (v && v !== key) return v;
+      }
+    } catch (e) {}
+    return fallback;
+  }
+  function formatKB(bytes) {
+    var n = Number(bytes) || 0;
+    return Math.max(1, Math.round(n / 1024)) + 'KB';
+  }
+  function mimeFromPath(path) {
+    if (/\.jpe?g$/i.test(String(path || ''))) return 'image/jpeg';
+    if (/\.png$/i.test(String(path || ''))) return 'image/png';
+    return 'image/webp';
+  }
+  function photoMetaLabel(mime, bytes) {
+    var type = mime === 'image/jpeg' ? 'JPEG' : (mime === 'image/png' ? 'PNG' : 'WebP');
+    return type + ' · ' + formatKB(bytes);
+  }
+  function photoTotal() { return keptImages.length + pendingImages.length; }
+
+  function renderPhotoItem(item, kind) {
+    var li = document.createElement('li');
+    li.className = 'fw-photo';
+    li.setAttribute('data-photo-kind', kind);
+    li.setAttribute('data-photo-key', kind === 'kept' ? String(item.path) : ('new-' + item.uid));
+    var img = document.createElement('img');
+    img.alt = tldText('photoAlt', '사진');
+    img.decoding = 'async';
+    if (item.previewUrl) img.src = item.previewUrl;
+    li.appendChild(img);
+
+    var removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'fw-photo-x prj-btn';
+    removeBtn.textContent = '×';
+    removeBtn.setAttribute('aria-label', tldText('photoRemoveAria', '사진 빼기'));
+    removeBtn.addEventListener('click', function () {
+      if (kind === 'new') {
+        pendingImages = pendingImages.filter(function (p) { return p !== item; });
+        if (item.previewUrl) { try { URL.revokeObjectURL(item.previewUrl); } catch (e) {} item.previewUrl = ''; }
+      } else {
+        keptImages = keptImages.filter(function (p) { return p.path !== item.path; });
+      }
+      syncPhotoUI();
+    });
+    li.appendChild(removeBtn);
+
+    var meta = document.createElement('span');
+    meta.className = 'fw-photo-meta';
+    meta.textContent = kind === 'new'
+      ? photoMetaLabel(item.mimeType, item.compressedBytes)
+      : photoMetaLabel(mimeFromPath(item.path), item.sizeBytes);
+    li.appendChild(meta);
+    return li;
+  }
+
+  function syncPhotoUI() {
+    if (!photoStrip || !photoCountEl || !photoAddBtn) return;
+    var total = photoTotal();
+    photoCountEl.textContent = total + ' / ' + PIC_LIMIT;
+    photoAddBtn.disabled = compressingPhotos || total >= PIC_LIMIT;
+    photoStrip.innerHTML = '';
+    keptImages.forEach(function (img) { photoStrip.appendChild(renderPhotoItem(img, 'kept')); });
+    pendingImages.forEach(function (item) { photoStrip.appendChild(renderPhotoItem(item, 'new')); });
+    photoStrip.hidden = total === 0;
+  }
+
+  function loadKeptPreviews() {
+    if (!editPost || !keptImages.length || !ES || typeof ES.getImageDisplayUrl !== 'function') return;
+    keptImages.forEach(function (item) {
+      ES.getImageDisplayUrl(editPost, item).then(function (res) {
+        if (!res || !res.url) return;
+        var still = keptImages.some(function (k) { return k.path === item.path; });
+        if (!still) return;
+        item.previewUrl = res.url;
+        syncPhotoUI();
+      }).catch(function () {});
+    });
+  }
+
+  function compressSelected(files) {
+    var picked = Array.prototype.slice.call(files || []);
+    if (!picked.length) return;
+    var remaining = PIC_LIMIT - photoTotal();
+    if (remaining <= 0) {
+      showToast(tldText('photoLimitToast', '사진은 최대 5장까지 넣을 수 있어요'));
+      photoInput.value = '';
+      return;
+    }
+    var accepted = picked;
+    if (picked.length > remaining) {
+      accepted = picked.slice(0, remaining);
+      showToast(tldText('photoLimitToast', '사진은 최대 5장까지 넣을 수 있어요'));
+    }
+    var compressor = window.PickleImageCompress;
+    if (!compressor || typeof compressor.compressImages !== 'function') {
+      showToast(tldText('photoFailToast', '사진을 읽지 못했어요. 다른 사진을 골라 주세요.'));
+      photoInput.value = '';
+      return;
+    }
+    compressingPhotos = true;
+    var addLabel = photoAddBtn.querySelector('[data-i18n="photoAdd"]');
+    if (addLabel) addLabel.textContent = tldText('photoBusy', '사진 압축 중…');
+    syncPhotoUI();
+
+    compressor.compressImages(accepted, {
+      maxDim: 1600, mimeType: 'image/webp', quality: 0.82, maxBytes: 350 * 1024, minQuality: 0.55
+    }).then(function (results) {
+      results.forEach(function (r) {
+        photoSeq += 1;
+        pendingImages.push({
+          uid: photoSeq,
+          blob: r.blob,
+          fileName: r.fileName,
+          mimeType: r.mimeType,
+          width: r.width,
+          height: r.height,
+          originalBytes: r.originalBytes,
+          compressedBytes: r.compressedBytes,
+          ratio: r.ratio,
+          previewUrl: URL.createObjectURL(r.blob)
+        });
+      });
+    }).catch(function () {
+      showToast(tldText('photoFailToast', '사진을 읽지 못했어요. 다른 사진을 골라 주세요.'));
+    }).then(function () {
+      compressingPhotos = false;
+      var lab = photoAddBtn.querySelector('[data-i18n="photoAdd"]');
+      if (lab) lab.textContent = tldText('photoAdd', '📷 사진 추가');
+      syncPhotoUI();
+      photoInput.value = '';
+    });
+  }
+
+  photoAddBtn.addEventListener('click', function () {
+    if (compressingPhotos || photoTotal() >= PIC_LIMIT) return;
+    try { photoInput.click(); } catch (e) {}
+  });
+  photoInput.addEventListener('change', function () { compressSelected(photoInput.files); });
+
   function syncAccountHint() {
     var el = $('accountHint');
     if (!el) return;
@@ -963,6 +1232,13 @@ html body .fs-backdrop.open .fs-sheet {
     setVis(editPost.visibility === 'public' ? 'public' : 'private');
     syncAccountHint();
     syncCount();
+    /* 기존 사진(유지 목록)을 썸네일 스트립에 채운다 — IndexedDB 캐시 우선 */
+    pendingImages = [];
+    keptImages = (Array.isArray(editPost.images) ? editPost.images : []).map(function (img) {
+      return { path: img.path, url: img.url, width: img.width, height: img.height, sizeBytes: img.sizeBytes, previewUrl: '' };
+    });
+    syncPhotoUI();
+    loadKeptPreviews();
   }
 
   /* ---- 저장 ---- */
@@ -986,6 +1262,7 @@ html body .fs-backdrop.open .fs-sheet {
     if (saving) return;
     showError('');
     if (!ES) { showError('저장 모듈을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'); return; }
+    if (compressingPhotos) { showError(tldText('photoBusyWait', '사진을 압축하는 중이에요. 잠시만 기다려 주세요.')); return; }
     if (!authUser || !authUser.uid) {
       showError('로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
       if (window.TldAuthUI) window.TldAuthUI.open('login');
@@ -1005,7 +1282,7 @@ html body .fs-backdrop.open .fs-sheet {
 
     if (mode === 'new') {
       setBusy(true);
-      ES.createEssay({ title: title, body: body, author: author, visibility: vis }).then(function (res) {
+      ES.createEssay({ title: title, body: body, author: author, visibility: vis, images: pendingImages }).then(function (res) {
         ES.saveAuthor(author);
         goToPost(res.post.id);
       }).catch(function (err) {
@@ -1026,7 +1303,9 @@ html body .fs-backdrop.open .fs-sheet {
       title: title,
       body: body,
       author: author,
-      visibility: vis
+      visibility: vis,
+      images: keptImages,
+      newImages: pendingImages
     }).then(function (res) {
       ES.saveAuthor(author);
       goToPost(res.post.id);
@@ -1088,6 +1367,9 @@ html body .fs-backdrop.open .fs-sheet {
     mode = 'new';
     editId = null;
     editPost = null;
+    pendingImages = [];
+    keptImages = [];
+    syncPhotoUI();
     var saved = ES.getSavedAuthor ? ES.getSavedAuthor() : '';
     var dn = (authUser && authUser.displayName) ? String(authUser.displayName).trim() : '';
     var emailName = (authUser && authUser.email) ? String(authUser.email).split('@')[0] : '';
@@ -1139,7 +1421,7 @@ html body .fs-backdrop.open .fs-sheet {
      ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
 <script src="assets/rtdb-i18n.js"></script>
 <script>
-  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침"}}};
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기"}}};
   (function initTldI18n() {
     function applyTldI18n() {
       var ctrl = window.__tldI18n;

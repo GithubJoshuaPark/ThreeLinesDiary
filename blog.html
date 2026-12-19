@@ -376,6 +376,149 @@ html[data-theme="dark"] .vis-badge.vis-public { border-color: rgba(62, 201, 174,
   color: var(--ink);
 }
 .post-body .para + .para { margin-top: 1.5em; }
+
+/* ── 📖 본문 바로 아래 가로 갤러리 (tld-v38) ──
+   사진 가장자리가 페이지 배경(라이트/다크)에 부드럽게 녹아들도록
+   ① 같은 사진을 크게 블러한 앰비언트 글로우(.post-shot-aura)를 뒤에 깔고
+   ② 앞의 사진(.post-shot-img)은 방사형 mask-image 페더로 네모 박스 테두리를 없앤다.
+   가로 스크롤은 이 컨테이너 안에서만 일어난다(페이지 scrollWidth 390 유지). */
+.post-gallery {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 12px -22px 0;
+  padding: 26px 22px 30px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 22px;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+.post-gallery::-webkit-scrollbar { display: none; }
+.post-gallery[hidden] { display: none !important; }
+.post-shot {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(232px, 64vw);
+  aspect-ratio: 4 / 3;
+  margin: 0 -5px;
+  padding: 0;
+  border: 0;
+  border-radius: 30px;
+  background: transparent;
+  cursor: zoom-in;
+  scroll-snap-align: start;
+  touch-action: manipulation;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+.post-shot-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 34px;
+  background-image: var(--shot, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(20px) saturate(1.4);
+  opacity: var(--shot-aura, .5);
+  transform: scale(1.05);
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 38%, transparent 76%);
+  mask-image: radial-gradient(ellipse at center, #000 38%, transparent 76%);
+}
+.post-shot-img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 24px;
+  background: transparent;
+  box-shadow: 0 18px 34px rgba(22, 26, 34, .16);
+  -webkit-mask-image: radial-gradient(ellipse 110% 110% at 50% 50%, #000 62%, rgba(0, 0, 0, .94) 84%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(ellipse 110% 110% at 50% 50%, #000 62%, rgba(0, 0, 0, .94) 84%, rgba(0, 0, 0, 0) 100%);
+  transition: transform .2s ease;
+}
+.post-shot:active .post-shot-img { transform: scale(.97); }
+html[data-theme="dark"] .post-shot-aura { opacity: var(--shot-aura, .44); }
+html[data-theme="dark"] .post-shot-img { box-shadow: 0 20px 40px rgba(0, 0, 0, .55); }
+.post-body:has(+ .post-gallery:not([hidden])) { margin-bottom: 0; }
+
+/* 🖼 사진 라이트박스 — 갤러리 사진 탭 시 풀스크린 확대 */
+.lb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(env(safe-area-inset-top, 0px), 16px) 16px max(env(safe-area-inset-bottom, 0px), 16px);
+  background: rgba(10, 14, 22, .88);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease;
+}
+.lb-backdrop.open { opacity: 1; pointer-events: auto; }
+.lb-backdrop[hidden] { display: none !important; }
+.lb-figure {
+  position: relative;
+  margin: 0;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.lb-img {
+  display: block;
+  max-width: 100%;
+  max-height: 72dvh;
+  object-fit: contain;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, .04);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, .55);
+}
+.lb-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: rgba(255, 255, 255, .84);
+  font-variant-numeric: tabular-nums;
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+.lb-backdrop .lb-close {
+  position: fixed;
+  top: max(env(safe-area-inset-top, 0px), 14px);
+  right: 14px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .26);
+  background: rgba(22, 26, 34, .62);
+  color: #ffffff;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-shot-img, .lb-backdrop { transition: none; }
+}
 .post-actions { margin-top: 42px; }
 /* 작성자 작성 글(🌐 모두보기 · 🔒 나만보기)에만 보이는 공개 전환 · 수정 · 삭제 */
 .owner-actions {
@@ -807,6 +950,8 @@ html body .sc-backdrop.open .sc-sheet {
         </p>
       </div>
       <div class="post-body" id="postBody"></div>
+      <!-- 📖 본문 바로 아래 가로 갤러리 — 글 사진(images[]). 사진 탭 → 풀스크린 라이트박스 -->
+      <div class="post-gallery" id="postGallery" role="group" aria-label="글 사진" data-i18n-aria-label="galleryAria" hidden></div>
       <div class="post-actions">
         <button class="share-btn prj-btn prj-btn-primary" id="shareBtn" type="button">✨ 공유 카드</button>
         <div class="owner-actions" id="ownerActions" hidden>
@@ -897,6 +1042,15 @@ html body .sc-backdrop.open .sc-sheet {
 </div>
 <div class="sc-toast" id="scToast" role="status" aria-live="polite"></div>
 
+<!-- 🖼 사진 라이트박스 — 갤러리 사진 탭 시 풀스크린 확대 (tld-v38) -->
+<div class="lb-backdrop" id="lightbox" role="dialog" aria-modal="true" aria-label="사진 크게 보기" data-i18n-aria-label="lightboxAria" hidden>
+  <button type="button" class="lb-close prj-btn" id="lightboxClose" aria-label="사진 닫기" data-i18n-aria-label="lightboxClose">✕</button>
+  <figure class="lb-figure">
+    <img class="lb-img" id="lightboxImg" alt="" decoding="async">
+    <figcaption class="lb-count" id="lightboxCount"></figcaption>
+  </figure>
+</div>
+
 <!-- 🔐 로그인 모달 (Firebase Auth · 자동 생성 화면 아님, 직접 마크업) — tld-v32 롱 바텀시트 -->
 <div class="fs-backdrop auth-backdrop" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
   <div class="fs-sheet auth-sheet">
@@ -963,6 +1117,7 @@ html body .sc-backdrop.open .sc-sheet {
 <script src="assets/inapp-browser-guard.js"></script>
 <script src="assets/auth-ui.js"></script>
 <script src="assets/blog-share-card.js"></script>
+<script src="assets/image-cache.js"></script>
 <script src="assets/essay-store.js"></script>
 <script>
 (function () {
@@ -1041,12 +1196,26 @@ html body .sc-backdrop.open .sc-sheet {
     if (scToastTimer) clearTimeout(scToastTimer);
     scToastTimer = setTimeout(function () { scToastEl.classList.remove('show'); }, 2100);
   }
+
+  /* i18n 문구 helper — 사전이 준비되기 전에는 fallback */
+  function tldText(key, fallback) {
+    try {
+      if (typeof window.tldT === 'function') {
+        var v = window.tldT(key);
+        if (v && v !== key) return v;
+      }
+    } catch (e) {}
+    return fallback;
+  }
   var clearCacheBtn = $('clearCacheBtn');
   if (clearCacheBtn) {
     clearCacheBtn.addEventListener('click', function () {
       closeMore();
       showBlogToast('캐시를 비우고 새로고침합니다');
       var jobs = [];
+      try {
+        if (window.PickleImageCache && window.PickleImageCache.clear) jobs.push(window.PickleImageCache.clear());
+      } catch (e) {}
       try {
         if (window.caches && caches.keys) {
           jobs.push(caches.keys().then(function (keys) {
@@ -1208,6 +1377,7 @@ html body .sc-backdrop.open .sc-sheet {
       p.textContent = chunk;
       bodyEl.appendChild(p);
     });
+    renderGallery(post);
 
     /* 로그인한 본인 글(authorUid === user.uid)에만 공개 전환 · 수정 · 삭제 — 기본 글·남의 글은 불가 */
     disarmDelete();
@@ -1257,7 +1427,122 @@ html body .sc-backdrop.open .sc-sheet {
     return null;
   }
 
+  /* ================= 📖 글 사진 갤러리 + 라이트박스 (tld-v38) =================
+     · 표시 URL 은 EssayStore.getImageDisplayUrl(post, image) — 기기 IndexedDB 캐시(tld_image_cache_v1) 히트 우선
+       (히트 시 네트워크 0 → URL.createObjectURL), 미스 시 공개 URL fetch 또는 작성자 인증 Storage getBlob → 캐시 저장.
+     · 갤러리 컨테이너(#postGallery) 안에서만 가로 스크롤 — 페이지 가로 넘침 0.
+     · 사진 탭 → 풀스크린 라이트박스(#lightbox) / 닫기(✕ · 배경 탭 · Esc). */
+  var galleryItems = [];    /* [{ src, img, aura, btn, image, fromCache }] */
+  var galleryUrls = [];     /* 이 화면이 만든 object URL — 다시 그리거나 목록으로 갈 때 revoke */
+
+  function revokeGalleryUrls() {
+    galleryUrls.forEach(function (u) {
+      if (window.PickleImageCache && typeof window.PickleImageCache.revoke === 'function') window.PickleImageCache.revoke(u);
+      else { try { URL.revokeObjectURL(u); } catch (e) {} }
+    });
+    galleryUrls = [];
+  }
+
+  function closeLightbox() {
+    var lb = $('lightbox');
+    if (!lb || lb.hidden) return;
+    lb.classList.remove('open');
+    document.documentElement.style.overflow = '';
+    setTimeout(function () {
+      if (!lb.classList.contains('open')) {
+        lb.hidden = true;
+        var img = $('lightboxImg');
+        if (img) img.removeAttribute('src');
+      }
+    }, 220);
+  }
+
+  function openLightbox(index) {
+    var item = galleryItems[index];
+    var lb = $('lightbox'), img = $('lightboxImg'), count = $('lightboxCount');
+    if (!item || !item.src || !lb || !img) return;
+    img.src = item.src;
+    img.alt = tldText('photoAlt', '글 사진') + ' ' + (index + 1);
+    if (count) count.textContent = (index + 1) + ' / ' + galleryItems.length;
+    lb.hidden = false;
+    requestAnimationFrame(function () { lb.classList.add('open'); });
+    document.documentElement.style.overflow = 'hidden';
+  }
+
+  function applyGallerySrc(item, url, fromCache) {
+    item.src = url;
+    item.fromCache = !!fromCache;
+    item.img.src = url;
+    item.aura.style.setProperty('--shot', 'url("' + String(url).replace(/"/g, '\\"') + '")');
+    item.btn.setAttribute('data-cache', fromCache ? 'hit' : 'miss');
+    item.btn.classList.add('is-loaded');
+  }
+
+  function renderGallery(post) {
+    var host = $('postGallery');
+    if (!host) return;
+    revokeGalleryUrls();
+    galleryItems = [];
+    host.innerHTML = '';
+    var images = (post && Array.isArray(post.images)) ? post.images : [];
+    if (!images.length) { host.hidden = true; return; }
+    host.hidden = false;
+    var baseAria = tldText('galleryOpenAria', '사진 크게 보기');
+    var baseAlt = tldText('photoAlt', '글 사진');
+    images.forEach(function (image, index) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'post-shot';
+      btn.setAttribute('data-index', String(index));
+      btn.setAttribute('data-path', String(image.path || ''));
+      btn.setAttribute('aria-label', baseAria + ' ' + (index + 1));
+
+      var aura = document.createElement('span');
+      aura.className = 'post-shot-aura';
+      aura.setAttribute('aria-hidden', 'true');
+
+      var img = document.createElement('img');
+      img.className = 'post-shot-img';
+      img.alt = baseAlt + ' ' + (index + 1);
+      img.loading = 'lazy';
+      img.decoding = 'async';
+
+      btn.appendChild(aura);
+      btn.appendChild(img);
+      btn.addEventListener('click', function () { openLightbox(index); });
+      host.appendChild(btn);
+
+      var item = { src: '', img: img, aura: aura, btn: btn, image: image, fromCache: false };
+      galleryItems.push(item);
+
+      if (window.EssayStore && typeof window.EssayStore.getImageDisplayUrl === 'function') {
+        window.EssayStore.getImageDisplayUrl(post, image).then(function (res) {
+          if (!res || !res.url) return;
+          if (galleryItems.indexOf(item) < 0) {
+            if (window.PickleImageCache && typeof window.PickleImageCache.revoke === 'function') window.PickleImageCache.revoke(res.url);
+            return;
+          }
+          if (res.fromCache) galleryUrls.push(res.url);
+          applyGallerySrc(item, res.url, res.fromCache);
+        }).catch(function () {});
+      } else if (image.url) {
+        applyGallerySrc(item, image.url, false);
+      }
+    });
+  }
+
+  (function bindLightbox() {
+    var lb = $('lightbox'), closeBtn = $('lightboxClose');
+    if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
+    if (lb) lb.addEventListener('click', function (e) { if (e.target === lb) closeLightbox(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb && !lb.hidden) closeLightbox();
+    });
+  })();
+
   function showList() {
+    closeLightbox();
+    revokeGalleryUrls();
     currentId = null;
     currentPost = null;
     document.documentElement.removeAttribute('data-boot');
@@ -1281,6 +1566,8 @@ html body .sc-backdrop.open .sc-sheet {
 
   /* 글 직링크(?post={id} · #/post/{id})로 열었는데 Firestore 응답 전이면 목록 대신 로딩 뷰를 보여 준다 */
   function showLoading() {
+    closeLightbox();
+    revokeGalleryUrls();
     currentId = null;
     currentPost = null;
     document.documentElement.removeAttribute('data-boot');
@@ -1486,7 +1773,7 @@ html body .sc-backdrop.open .sc-sheet {
     var storage = ES.storageOf ? ES.storageOf(post) : (src === 'private' ? 'local' : 'cloud');
     var btn = $('deleteBtn');
     if (btn) btn.disabled = true;
-    ES.removeEssay(post.id, src, storage).then(function () {
+    ES.removeEssay(post.id, src, storage, post.images).then(function () {
       if (btn) btn.disabled = false;
       authToast(src === 'private' ? '🔒 나만보기 글을 삭제했어요' : '🌐 모두보기 글을 삭제했어요', 'success');
       goList();
@@ -1584,7 +1871,7 @@ html body .sc-backdrop.open .sc-sheet {
      ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
 <script src="assets/rtdb-i18n.js"></script>
 <script>
-  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침"}}};
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":1,"updatedAt":"2026-12-19T19:05:00+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기"}}};
   (function initTldI18n() {
     function applyTldI18n() {
       var ctrl = window.__tldI18n;
