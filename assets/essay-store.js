@@ -12,13 +12,25 @@
  *             수정·전환하는 순간 Firestore `essays/{id}` 로 올린다(이후 localStorage 사본 삭제).
  *  - 글의 주인(로그인한 본인)만 수정·삭제·공개 범위 전환을 할 수 있다(UI 노출 + Firestore 규칙 이중 차단).
  *  - 비밀번호(PIN)·해시·기기 프로필(IndexedDB)·`user_profile` 작성자 문서는 더 이상 쓰지 않는다 — 인증은 Firebase Auth 하나.
- *  - Firestore JS SDK 는 필요할 때만 gstatic CDN ESM 을 동적 import() 한다(빌드 도구 없음).
+ *  - Firestore·Storage JS SDK 는 필요할 때만 gstatic CDN ESM 을 동적 import() 한다(빌드 도구 없음).
  *  - 오프라인·권한 오류가 나도 정적 글은 그대로 동작하고, 목록 조회는 예외를 밖으로 던지지 않는다.
+ *
+ *  사진(2026-12-19 · tld-v38) — 로그인 사용자 긴 글 이미지 최대 5장:
+ *    · 압축은 공통 모듈 PickleImageCompress(assets/image-compress.js) — WebP · 최대 변 1600 · ≤350KB 목표
+ *    · 저장 경로: Storage `essays/{uid}/{postId}/{idx}_{rand}.webp` (최대 2MB · image/webp|jpeg|png)
+ *    · 저장 순서: ① essays/{postId} 문서 생성/확정 → ② Storage 업로드 → ③ 문서 images[] 갱신
+ *    · 읽기 권한: Storage 규칙 — 작성자 본인(auth.uid == uid) 또는 객체 customMetadata.visibility == 'public'.
+ *      🌐↔🔒 전환(toggleVisibility) 때 앱이 각 이미지 metadata.visibility 도 함께 바꾼다.
+ *    · 기기 IndexedDB 캐시 PickleImageCache(assets/image-cache.js · db `tld_image_cache_v1`) —
+ *      업로드 직후 선저장, 상세/라이트박스 표시 시 캐시 우선(히트 시 네트워크 0 → object URL).
+ *    · 글 수정: 유지된 기존 이미지 + 새 이미지 합산 ≤5장, 뺀 기존 이미지는 Storage·IndexedDB 에서 정리.
+ *    · 글 삭제: 연결된 Storage 이미지와 IndexedDB 캐시 키 모두 정리.
  *
  *  문서 필드(공개·비공개 공통):
  *    id, trackId:"simpleEssay", title, body, excerpt, author, authorUid, date, locationLine,
  *    visibility("public"|"private"), createdAt, updatedAt,
- *    tags:[], keywords:[], embedding:null, relatedIds:[]
+ *    tags:[], keywords:[], embedding:null, relatedIds:[],
+ *    images:[{ path, url, width, height, sizeBytes }]
  */
 (function (global) {
   'use strict';
@@ -41,8 +53,21 @@
   var PRIVATE_KEY = 'tld_private_essays_v1';   /* 예전 🔒 나만보기 글 배열 (JSON) — 하위 호환으로 읽기만 */
   var AUTHOR_KEY = 'tld_essay_author_v1';      /* 마지막으로 쓴 닉네임 (편의용) */
   var FS_TIMEOUT_MS = 9000;
+  var UPLOAD_TIMEOUT_MS = 30000;
 
-  var LIMITS = { title: 120, body: 20000, author: 30 };
+  var LIMITS = { title: 120, body: 20000, author: 30, images: 5 };
+
+  /* 기기 IndexedDB 이미지 캐시 — 공통 모듈 PickleImageCache(assets/image-cache.js) */
+  var IMAGE_CACHE_DB = 'tld_image_cache_v1';
+  var IMAGE_CACHE_STORE = 'images';
+  var IMAGE_CACHE_MAX = 80;
+  var IMAGE_STORAGE_PREFIX = 'essays';
+
+  if (global.PickleImageCache && typeof global.PickleImageCache.configure === 'function') {
+    try {
+      global.PickleImageCache.configure({ dbName: IMAGE_CACHE_DB, storeName: IMAGE_CACHE_STORE, maxEntries: IMAGE_CACHE_MAX });
+    } catch (e) {}
+  }
 
   /* ------------------------------------------------------------------ *
    * 공통 유틸
@@ -126,6 +151,73 @@
   /* ------------------------------------------------------------------ *
    * 레코드 정규화 · 문서 필드 만들기
    * ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------ *
+   * 사진 레코드 정규화 — documents images[] : [{ path, url, width, height, sizeBytes }]
+   * ------------------------------------------------------------------ */
+  function normalizeImage(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.path) return null;
+    var path = String(raw.path);
+    return {
+      path: path,
+      url: String(raw.url || imagePublicUrl(path)),
+      width: Number(raw.width) || 0,
+      height: Number(raw.height) || 0,
+      sizeBytes: Number(raw.sizeBytes) || 0
+    };
+  }
+
+  function normalizeImages(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < LIMITS.images; i++) {
+      var img = normalizeImage(list[i]);
+      if (img) out.push(img);
+    }
+    return out;
+  }
+
+  /* Firebase Storage 공개 다운로드 주소(토큰 없음 — Storage 규칙을 그대로 따른다) */
+  function imagePublicUrl(path) {
+    if (!path) return '';
+    return 'https://firebasestorage.googleapis.com/v0/b/' + FIREBASE_CONFIG.storageBucket +
+      '/o/' + encodeURIComponent(String(path)) + '?alt=media';
+  }
+
+  function randomHex(byteCount) {
+    var arr = new Uint8Array(byteCount || 8);
+    var ok = false;
+    try {
+      if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
+        global.crypto.getRandomValues(arr);
+        ok = true;
+      }
+    } catch (e) { ok = false; }
+    var hex = '';
+    for (var i = 0; i < arr.length; i++) {
+      var v = ok ? arr[i] : Math.floor(Math.random() * 256);
+      hex += ('0' + v.toString(16)).slice(-2);
+    }
+    return hex;
+  }
+
+  function imageExtension(mimeType) {
+    var m = String(mimeType || '').toLowerCase();
+    if (m === 'image/jpeg' || m === 'image/jpg') return 'jpg';
+    if (m === 'image/png') return 'png';
+    return 'webp';
+  }
+
+  /* Storage 경로 — essays/{uid}/{postId}/{idx}_{rand}.webp */
+  function imageStoragePath(uid, postId, index, mimeType) {
+    return IMAGE_STORAGE_PREFIX + '/' + uid + '/' + postId + '/' + index + '_' + randomHex(8) + '.' + imageExtension(mimeType);
+  }
+
+  function imageCacheApi() {
+    var c = global.PickleImageCache;
+    return (c && typeof c.resolve === 'function') ? c : null;
+  }
+
+  /* 반환 기록 · 오류 분류 */
   function buildFields(o) {
     var date = o.date || todayKey();
     var author = String(o.author || '').trim() || '익명';
@@ -147,7 +239,8 @@
       tags: Array.isArray(o.tags) ? o.tags.slice() : [],
       keywords: Array.isArray(o.keywords) ? o.keywords.slice() : [],
       embedding: o.embedding === undefined ? null : o.embedding,
-      relatedIds: Array.isArray(o.relatedIds) ? o.relatedIds.slice() : []
+      relatedIds: Array.isArray(o.relatedIds) ? o.relatedIds.slice() : [],
+      images: normalizeImages(o.images)
     };
   }
 
@@ -169,7 +262,8 @@
       tags: Array.isArray(o.tags) ? o.tags : [],
       keywords: Array.isArray(o.keywords) ? o.keywords : [],
       embedding: o.embedding === undefined ? null : o.embedding,
-      relatedIds: Array.isArray(o.relatedIds) ? o.relatedIds : []
+      relatedIds: Array.isArray(o.relatedIds) ? o.relatedIds : [],
+      images: normalizeImages(o.images)
     };
     if (!rec.locationLine) rec.locationLine = dateLine(rec.date, rec.author);
     return rec;
@@ -255,12 +349,14 @@
     if (_fbPromise) return _fbPromise;
     _fbPromise = Promise.all([
       import(FIREBASE_CDN + 'firebase-app.js'),
-      import(FIREBASE_CDN + 'firebase-firestore.js')
+      import(FIREBASE_CDN + 'firebase-firestore.js'),
+      import(FIREBASE_CDN + 'firebase-storage.js')
     ]).then(function (mods) {
-      var A = mods[0], F = mods[1];
+      var A = mods[0], F = mods[1], S = mods[2];
       var app = A.getApps().length ? A.getApp() : A.initializeApp(FIREBASE_CONFIG);
       var db = F.getFirestore(app);
-      return { fs: F, db: db };
+      var storage = S.getStorage(app);
+      return { fs: F, db: db, sts: S, storage: storage };
     }).catch(function (err) {
       _fbPromise = null;
       throw err;
@@ -353,6 +449,194 @@
       var F = fb.fs;
       return withTimeout(F.deleteDoc(F.doc(fb.db, COLLECTION, id)), FS_TIMEOUT_MS);
     });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Firebase Storage — 글 사진 (essays/{uid}/{postId}/{idx}_{rand}.webp)
+   *   · uploadEssayImages(uid, postId, compressedItems, visibility)
+   *   · deleteEssayImages(paths)            — Storage 객체 + 기기 IndexedDB 캐시 정리
+   *   · updateEssayImageVisibility(paths, visibility) — 🌐↔🔒 전환 때 customMetadata.visibility 동기화
+   *   · getImageDisplayUrl(post, image)     — IndexedDB 캐시 히트 우선(히트 시 네트워크 0) → object URL
+   * ------------------------------------------------------------------ */
+  function mapStorageError(err) {
+    var code = String((err && err.code) || '');
+    if (code.indexOf('storage/') === 0) {
+      if (code.indexOf('unauthorized') >= 0 || code.indexOf('unauthenticated') >= 0) {
+        return codeErr('permission-denied', fsUserMessage('permission-denied'));
+      }
+      if (code.indexOf('retry-limit') >= 0 || code.indexOf('canceled') >= 0) {
+        return codeErr('timeout', fsUserMessage('timeout'));
+      }
+      return codeErr('error', '사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
+    if (code && code.indexOf('storage/') < 0 && code !== 'internal') return err;
+    return mapFsError(err);
+  }
+
+  function cacheRemoveMany(paths) {
+    var c = global.PickleImageCache;
+    if (!c || typeof c.removeMany !== 'function') return;
+    try { c.removeMany(paths); } catch (e) {}
+  }
+
+  /* 압축 결과(compressedItems: [{ blob, mimeType, width, height, ... }])를 Storage 에 올리고 images[] 레코드를 돌려준다 */
+  function uploadEssayImages(uid, postId, compressedItems, visibility) {
+    var list = Array.isArray(compressedItems) ? compressedItems : [];
+    if (!list.length) return Promise.resolve([]);
+    if (!uid || !postId) return Promise.reject(codeErr('invalid-image', '사진을 올릴 글 정보가 없어요.'));
+    var targetVis = visibility === 'public' ? 'public' : 'private';
+    return loadFirebase().then(function (fb) {
+      var S = fb.sts;
+      var uploaded = [];
+      var chain = Promise.resolve();
+      list.forEach(function (item, index) {
+        chain = chain.then(function () {
+          var blob = item && item.blob;
+          if (!blob) throw codeErr('invalid-image', '압축된 사진이 없어요.');
+          var mime = item.mimeType || blob.type || 'image/webp';
+          var path = imageStoragePath(uid, postId, index, mime);
+          var refObj = S.ref(fb.storage, path);
+          return withTimeout(S.uploadBytes(refObj, blob, {
+            contentType: mime,
+            cacheControl: 'public, max-age=31536000',
+            customMetadata: { visibility: targetVis, postId: String(postId), uid: String(uid) }
+          }), UPLOAD_TIMEOUT_MS).then(function () {
+            var rec = {
+              path: path,
+              url: imagePublicUrl(path),
+              width: Number(item.width) || 0,
+              height: Number(item.height) || 0,
+              sizeBytes: Number(blob.size) || 0
+            };
+            uploaded.push(rec);
+            /* 업로드 즉시 기기 IndexedDB 에 선저장 → 상세로 넘어가도 0ms 로딩 */
+            var c = global.PickleImageCache;
+            if (c && typeof c.put === 'function') {
+              try {
+                c.put(path, blob, { mimeType: mime, width: rec.width, height: rec.height }).catch(function () {});
+              } catch (e) {}
+            }
+          });
+        });
+      });
+      return chain.then(function () {
+        return uploaded;
+      }, function (err) {
+        /* 부분 실패 롤백 — 이미 올라간 객체와 캐시를 정리한다 */
+        var done = uploaded.map(function (x) { return x.path; });
+        if (done.length) {
+          cacheRemoveMany(done);
+          return deleteEssayImages(done).catch(function () {}).then(function () {
+            throw mapStorageError(err);
+          });
+        }
+        throw mapStorageError(err);
+      });
+    });
+  }
+
+  /* Storage 객체 삭제 + 기기 IndexedDB 캐시 키 삭제 — { deleted:[path], failed:[{path, code, message}] } */
+  function deleteEssayImages(paths) {
+    var list = (Array.isArray(paths) ? paths : []).filter(Boolean).map(String);
+    if (!list.length) return Promise.resolve({ deleted: [], failed: [] });
+    cacheRemoveMany(list);
+    return loadFirebase().then(function (fb) {
+      var S = fb.sts;
+      var deleted = [];
+      var failed = [];
+      var chain = Promise.resolve();
+      list.forEach(function (path) {
+        chain = chain.then(function () {
+          return withTimeout(S.deleteObject(S.ref(fb.storage, path)), FS_TIMEOUT_MS).then(function () {
+            deleted.push(path);
+          }, function (err) {
+            var code = String((err && err.code) || '');
+            if (code.indexOf('object-not-found') >= 0) { deleted.push(path); return; }
+            failed.push({ path: path, code: code, message: String((err && err.message) || err) });
+          });
+        });
+      });
+      return chain.then(function () { return { deleted: deleted, failed: failed }; });
+    });
+  }
+
+  /* 이미지 customMetadata.visibility 를 글의 공개 범위와 동기화 — 🌐 공개: 익명 read 200 / 🔒 비공개: 403 */
+  function updateEssayImageVisibility(paths, visibility) {
+    var list = (Array.isArray(paths) ? paths : []).filter(Boolean).map(String);
+    var targetVis = visibility === 'public' ? 'public' : 'private';
+    if (!list.length) return Promise.resolve({ updated: [], failed: [] });
+    return loadFirebase().then(function (fb) {
+      var S = fb.sts;
+      var updated = [];
+      var failed = [];
+      var chain = Promise.resolve();
+      list.forEach(function (path) {
+        chain = chain.then(function () {
+          var parts = path.split('/');
+          var meta = { visibility: targetVis };
+          if (parts.length >= 4 && parts[0] === IMAGE_STORAGE_PREFIX) {
+            meta.uid = parts[1];
+            meta.postId = parts[2];
+          }
+          return withTimeout(S.updateMetadata(S.ref(fb.storage, path), { customMetadata: meta }), FS_TIMEOUT_MS).then(function () {
+            updated.push(path);
+          }, function (err) {
+            var code = String((err && err.code) || '');
+            if (code.indexOf('object-not-found') >= 0) { updated.push(path); return; }
+            failed.push({ path: path, code: code, message: String((err && err.message) || err) });
+          });
+        });
+      });
+      return chain.then(function () { return { updated: updated, failed: failed }; });
+    });
+  }
+
+  function fetchPublicImageBlob(image) {
+    var url = (image && image.url) || imagePublicUrl(image && image.path);
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw codeErr('not-found', '사진을 불러오지 못했어요. (HTTP ' + res.status + ')');
+      return res.blob();
+    });
+  }
+
+  function fetchOwnerImageBlob(path) {
+    return loadFirebase().then(function (fb) {
+      var S = fb.sts;
+      return withTimeout(S.getBlob(S.ref(fb.storage, path)), FS_TIMEOUT_MS);
+    });
+  }
+
+  /* 글 사진의 표시용 object URL — ① IndexedDB 캐시 히트(네트워크 0) → ② 공개 글은 URL fetch,
+     비공개 글(작성자 본인)은 인증된 Storage SDK getBlob → 캐시 저장 뒤 URL.
+     반환: Promise<{ url, blob, fromCache, key } | null> */
+  function getImageDisplayUrl(post, image) {
+    if (!image || !image.path) return Promise.resolve(null);
+    var src = post && post.source;
+    var visibility = (src === 'public' || src === 'static') ? 'public' : 'private';
+    var key = String(image.path);
+    var meta = { mimeType: 'image/webp', width: image.width, height: image.height };
+    var cache = imageCacheApi();
+
+    function fetcher() {
+      if (visibility === 'public') {
+        return fetchPublicImageBlob(image).catch(function (err) {
+          /* 공개→비공개 전환 직후의 캐시 미스 — 작성자 로그인 상태면 인증 경로로 재시도 */
+          if (authUser()) return fetchOwnerImageBlob(key);
+          throw err;
+        });
+      }
+      return fetchOwnerImageBlob(key);
+    }
+
+    if (cache) {
+      return cache.resolve(key, fetcher, meta).catch(function () { return null; });
+    }
+    if (visibility === 'public' && image.url) {
+      return Promise.resolve({ url: image.url, blob: null, fromCache: false, key: key });
+    }
+    return fetcher().then(function (blob) {
+      return { url: URL.createObjectURL(blob), blob: blob, fromCache: false, key: key };
+    }).catch(function () { return null; });
   }
 
   /* 문서 하나 — 비공개 글은 보안 규칙상 작성자 본인만 읽을 수 있다(다른 사람은 permission-denied → null) */
@@ -532,15 +816,20 @@
   /* ------------------------------------------------------------------ *
    * 생성 · 수정 · 삭제 · 공개 범위 전환 — 모두 Firestore essays/{id}
    * ------------------------------------------------------------------ */
-  /* createEssay({ title, body, author, visibility }) — 로그인한 본인 uid 를 authorUid 로 저장 */
+  /* createEssay({ title, body, author, visibility, images }) — 로그인한 본인 uid 를 authorUid 로 저장
+     · images: PickleImageCompress 결과 배열([{ blob, mimeType, width, height, ... }]) — 최대 5장
+     · 저장 순서: ① essays/{postId} 문서 생성/확정 → ② Storage essays/{uid}/{postId}/… 업로드 → ③ 문서 images[] 갱신 */
   function createEssay(input) {
     var u;
     try { u = requireAuth(); } catch (e) { return Promise.reject(e); }
+    var pending = Array.isArray(input.images) ? input.images : [];
+    if (pending.length > LIMITS.images) {
+      return Promise.reject(codeErr('too-many-images', '사진은 최대 ' + LIMITS.images + '장까지 넣을 수 있어요.'));
+    }
     var visibility = input.visibility === 'public' ? 'public' : 'private';
     var author = String(input.author || '').trim() || String(u.displayName || '').trim() || '익명';
     var now = nowIso();
-    var rec = buildFields({
-      id: newId(),
+    var fields = {
       title: input.title,
       body: input.body,
       author: author,
@@ -549,15 +838,61 @@
       visibility: visibility,
       createdAt: now,
       updatedAt: now
+    };
+    var rec = buildFields({
+      id: newId(),
+      title: fields.title,
+      body: fields.body,
+      author: fields.author,
+      authorUid: fields.authorUid,
+      date: fields.date,
+      visibility: fields.visibility,
+      createdAt: fields.createdAt,
+      updatedAt: fields.updatedAt,
+      images: []
     });
+    var docCreated = false;
+    var uploaded = [];
     return setCloudRecord(rec).then(function () {
+      docCreated = true;                                  /* ① 문서 확정 */
+      if (!pending.length) return null;
+      return uploadEssayImages(u.uid, rec.id, pending, visibility).then(function (imgs) {   /* ② Storage 업로드 */
+        uploaded = imgs;
+        var finalRec = buildFields({
+          id: rec.id,
+          title: fields.title,
+          body: fields.body,
+          author: fields.author,
+          authorUid: fields.authorUid,
+          date: fields.date,
+          visibility: fields.visibility,
+          createdAt: fields.createdAt,
+          updatedAt: nowIso(),
+          images: imgs
+        });
+        return setCloudRecord(finalRec).then(function () { rec = finalRec; });        /* ③ images[] 갱신 */
+      });
+    }).then(function () {
       var item = upsertCloudCache(rec);
       saveAuthor(author);
       return { post: item, source: visibility, storage: 'cloud' };
-    }).catch(function (err) { throw mapFsError(err); });
+    }).catch(function (err) {
+      /* 롤백 — 올라간 사진 객체·캐시와 새 문서를 정리한다 */
+      var cleanup = Promise.resolve();
+      if (uploaded.length) {
+        var paths = uploaded.map(function (x) { return x.path; });
+        cacheRemoveMany(paths);
+        cleanup = deleteEssayImages(paths).catch(function () {});
+      }
+      return cleanup.then(function () {
+        if (docCreated) return deleteCloudRecord(rec.id).catch(function () {});
+      }).then(function () { throw mapStorageError(err); });
+    });
   }
 
-  /* updateEssay({ post, title, body, author, visibility }) — 작성자 본인만. 공개 범위도 함께 바뀐다 */
+  /* updateEssay({ post, title, body, author, visibility, images, newImages }) — 작성자 본인만. 공개 범위도 함께 바뀐다
+     · images: 유지할 기존 images[] (생략 시 전부 유지) · newImages: 새로 압축한 PickleImageCompress 결과 배열
+     · 유지 기존 + 새 이미지 ≤ 5장 · 뺀 기존 이미지는 Storage(deleteObject) + IndexedDB 에서 정리 */
   function updateEssay(input) {
     var post = input.post;
     if (!post || !post.id) return Promise.reject(codeErr('not-found', '고칠 글을 찾지 못했어요.'));
@@ -565,9 +900,18 @@
     try { u = requireAuth(); } catch (e) { return Promise.reject(e); }
     if (!ownedByUser(post, u)) return Promise.reject(codeErr('not-owner', '이 글의 작성자만 수정할 수 있어요.'));
     var target = input.visibility === 'public' ? 'public' : 'private';
+    var oldVisibility = post.visibility === 'public' ? 'public' : 'private';
+    var previous = normalizeImages(post.images);
+    var kept = Array.isArray(input.images) ? normalizeImages(input.images) : previous;
+    var newImages = Array.isArray(input.newImages) ? input.newImages : [];
+    if (kept.length + newImages.length > LIMITS.images) {
+      return Promise.reject(codeErr('too-many-images', '사진은 최대 ' + LIMITS.images + '장까지 넣을 수 있어요.'));
+    }
+    var keptPaths = {};
+    kept.forEach(function (img) { keptPaths[img.path] = true; });
+    var removedPaths = previous.filter(function (img) { return !keptPaths[img.path]; }).map(function (img) { return img.path; });
     var now = nowIso();
-    var rec = buildFields({
-      id: post.id,
+    var baseFields = {
       title: input.title,
       body: input.body,
       author: input.author,
@@ -580,15 +924,78 @@
       keywords: post.keywords,
       embedding: post.embedding,
       relatedIds: post.relatedIds
+    };
+    var rec = buildFields({
+      id: post.id,
+      title: baseFields.title,
+      body: baseFields.body,
+      author: baseFields.author,
+      authorUid: baseFields.authorUid,
+      date: baseFields.date,
+      visibility: baseFields.visibility,
+      createdAt: baseFields.createdAt,
+      updatedAt: baseFields.updatedAt,
+      tags: baseFields.tags,
+      keywords: baseFields.keywords,
+      embedding: baseFields.embedding,
+      relatedIds: baseFields.relatedIds,
+      images: kept
     });
     var legacyLocal = storageOf(post) === 'local';
+    var imageSync = { updated: [], failed: [] };
+    var uploaded = [];
+
+    /* ① 문서 확정(제목·본문·공개 범위·유지 이미지) — 뺀 이미지는 문서에서 먼저 빠진다 */
     return setCloudRecord(rec).then(function () {
+      if (!kept.length || target === oldVisibility) return null;
+      /* ② 공개 범위가 바뀌면 유지 이미지의 Storage metadata.visibility 도 맞춘다 */
+      return updateEssayImageVisibility(kept.map(function (x) { return x.path; }), target).then(function (r) {
+        imageSync = r || imageSync;
+      });
+    }).then(function () {
+      if (!newImages.length) return null;
+      /* ③ 새 이미지 업로드 → 문서 images[] 를 합산 결과로 갱신 */
+      return uploadEssayImages(u.uid, post.id, newImages, target).then(function (imgs) {
+        uploaded = imgs;
+        var finalRec = buildFields({
+          id: post.id,
+          title: baseFields.title,
+          body: baseFields.body,
+          author: baseFields.author,
+          authorUid: baseFields.authorUid,
+          date: baseFields.date,
+          visibility: baseFields.visibility,
+          createdAt: baseFields.createdAt,
+          updatedAt: nowIso(),
+          tags: baseFields.tags,
+          keywords: baseFields.keywords,
+          embedding: baseFields.embedding,
+          relatedIds: baseFields.relatedIds,
+          images: kept.concat(imgs)
+        });
+        return setCloudRecord(finalRec).then(function () { rec = finalRec; });
+      });
+    }).then(function () {
+      /* ④ 뺀 기존 이미지 정리(Storage deleteObject + IndexedDB 캐시) — 실패해도 저장 자체는 성공 */
+      if (!removedPaths.length) return null;
+      return deleteEssayImages(removedPaths).then(function (r) {
+        imageSync.removed = r.deleted;
+        if (r.failed && r.failed.length) imageSync.failed = (imageSync.failed || []).concat(r.failed);
+      }).catch(function () {});
+    }).then(function () {
       if (legacyLocal) removePrivateRecord(post.id);   /* 예전 기기 전용 글 → Firestore 로 올린다 */
       var item = upsertCloudCache(rec);
       saveAuthor(rec.author);
       emit();
-      return { post: item, source: target, storage: 'cloud' };
-    }).catch(function (err) { throw mapFsError(err); });
+      return { post: item, source: target, storage: 'cloud', imagesSync: imageSync };
+    }).catch(function (err) {
+      if (uploaded.length) {
+        var paths = uploaded.map(function (x) { return x.path; });
+        cacheRemoveMany(paths);
+        deleteEssayImages(paths).catch(function () {});
+      }
+      throw mapStorageError(err);
+    });
   }
 
   function resolveForToggle(id) {
@@ -639,20 +1046,35 @@
         tags: post.tags,
         keywords: post.keywords,
         embedding: post.embedding,
-        relatedIds: post.relatedIds
+        relatedIds: post.relatedIds,
+        images: post.images
       });
       var legacyLocal = storageOf(post) === 'local';
-      return setCloudRecord(rec).then(function () {
+      var imagePaths = normalizeImages(post.images).map(function (x) { return x.path; });
+      function syncImageVisibility() {
+        if (!imagePaths.length) return Promise.resolve({ updated: [], failed: [] });
+        return updateEssayImageVisibility(imagePaths, target).catch(function () { return { updated: [], failed: imagePaths.map(function (p) { return { path: p }; }) }; });
+      }
+      /* 🔒 → 🌐: 문서를 먼저 공개로 바꾸고 이미지 metadata.visibility='public'.
+         🌐 → 🔒: 이미지 metadata.visibility='private' 를 먼저 바꾼 뒤 문서를 🔒 로. */
+      var flow;
+      if (target === 'public') {
+        flow = setCloudRecord(rec).then(function () { return syncImageVisibility(); });
+      } else {
+        flow = syncImageVisibility().then(function (sync) { return setCloudRecord(rec).then(function () { return sync; }); });
+      }
+      return flow.then(function (imageSync) {
         if (legacyLocal) removePrivateRecord(post.id);
         var item = upsertCloudCache(rec);
         emit();
-        return { post: item, source: target, storage: 'cloud', from: found.source, to: target };
+        return { post: item, source: target, storage: 'cloud', from: found.source, to: target, imagesSync: imageSync || { updated: [], failed: [] } };
       }).catch(function (err) { throw mapFsError(err); });
     });
   }
 
-  /* removeEssay(id, source, storage) — 작성자 본인만. storage:'local' 이면 예전 기기 글이고, 아니면 Firestore */
-  function removeEssay(id, source, storage) {
+  /* removeEssay(id, source, storage, images) — 작성자 본인만. storage:'local' 이면 예전 기기 글이고, 아니면 Firestore.
+     cloud 글은 연결된 Storage 사진(deleteObject)과 기기 IndexedDB 캐시 키도 함께 정리한다. */
+  function removeEssay(id, source, storage, images) {
     if (!id) return Promise.reject(codeErr('not-found', '지울 글을 찾지 못했어요.'));
     if (source === 'static') return Promise.reject(codeErr('static-readonly', '기본 글은 수정하거나 삭제할 수 없어요.'));
     var u;
@@ -666,10 +1088,23 @@
       emit();
       return Promise.resolve({ ok: true });
     }
+    var known = null;
+    if (Array.isArray(images)) known = images;
+    else {
+      for (var i = 0; i < _cloudCache.length; i++) {
+        if (_cloudCache[i].id === id) { known = _cloudCache[i].images || []; break; }
+      }
+    }
+    var imagePaths = normalizeImages(known).map(function (x) { return x.path; });
     return deleteCloudRecord(id).then(function () {
       removeFromCloudCache(id);
       emit();
-      return { ok: true };
+      if (!imagePaths.length) return { ok: true, imagesRemoved: 0, imagesFailed: [] };
+      return deleteEssayImages(imagePaths).then(function (r) {
+        return { ok: true, imagesRemoved: r.deleted.length, imagesFailed: r.failed };
+      }).catch(function () {
+        return { ok: true, imagesRemoved: 0, imagesFailed: imagePaths.map(function (p) { return { path: p }; }) };
+      });
     }).catch(function (err) { throw mapFsError(err); });
   }
 
@@ -720,6 +1155,13 @@
     } catch (e) {}
   }
 
+  /* 🧹 로컬캐시 초기화 — 기기 IndexedDB 이미지 캐시만 비운다(일기·설정 localStorage 는 건드리지 않는다) */
+  function clearImageCache() {
+    var c = global.PickleImageCache;
+    if (!c || typeof c.clear !== 'function') return Promise.resolve(false);
+    return Promise.resolve(c.clear()).then(function () { return true; }).catch(function () { return false; });
+  }
+
   global.EssayStore = {
     FIREBASE_CONFIG: FIREBASE_CONFIG,
     FIREBASE_SDK_VERSION: FIREBASE_SDK_VERSION,
@@ -728,6 +1170,7 @@
     PRIVATE_KEY: PRIVATE_KEY,
     AUTHOR_KEY: AUTHOR_KEY,
     LIMITS: LIMITS,
+    IMAGE_CACHE_DB: IMAGE_CACHE_DB,
     buildExcerpt: buildExcerpt,
     koreanDate: koreanDate,
     dateLine: dateLine,
@@ -735,6 +1178,8 @@
     todayKey: todayKey,
     newId: newId,
     buildFields: buildFields,
+    normalizeImages: normalizeImages,
+    imagePublicUrl: imagePublicUrl,
     loadAll: loadAll,
     reloadCloud: reloadCloud,
     refresh: refresh,
@@ -745,6 +1190,11 @@
     updateEssay: updateEssay,
     removeEssay: removeEssay,
     toggleVisibility: toggleVisibility,
+    uploadEssayImages: uploadEssayImages,
+    deleteEssayImages: deleteEssayImages,
+    updateEssayImageVisibility: updateEssayImageVisibility,
+    getImageDisplayUrl: getImageDisplayUrl,
+    clearImageCache: clearImageCache,
     readPrivateList: readPrivateList,
     claimLegacyPrivateEssays: claimLegacyPrivateEssays,
     storageOf: storageOf,
