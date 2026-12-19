@@ -153,17 +153,52 @@ main {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1 1 auto;
+}
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 a.icon-btn { text-decoration: none; }
 .blog-title {
   margin: 0;
+  min-width: 0;
   font-family: var(--app-font, 'Pretendard', sans-serif);
-  font-size: calc(24px * var(--font-scale, 1));
+  font-size: calc(23px * var(--font-scale, 1));
   font-weight: 400;
   line-height: 1.3;
-  letter-spacing: .06em;
+  letter-spacing: .05em;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* ✍️ 글쓰기 — write.html 이동 (헤더 오른쪽 · 터치 44px) */
+.write-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.write-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .icon-btn {
   appearance: none;
   -webkit-appearance: none;
@@ -237,11 +272,37 @@ a.icon-btn { text-decoration: none; }
 }
 .card-loc {
   margin: 0 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-size: calc(12.5px * var(--font-scale, 1));
   line-height: 1.5;
   letter-spacing: .02em;
   color: var(--soft);
 }
+.card-byline { min-width: 0; overflow-wrap: anywhere; }
+/* 공개 범위 배지 — 기본 글 · 🌐 모두보기 · 🔒 나만보기 (과하지 않게 작은 칩 하나) */
+.vis-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  font-size: calc(11px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .01em;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.vis-badge.vis-public { color: var(--accent); border-color: rgba(11, 143, 122, .38); background: var(--press); }
+.vis-badge.vis-private { color: var(--ink); }
+.vis-badge.vis-default { color: var(--soft); }
+html[data-theme="dark"] .vis-badge.vis-public { border-color: rgba(62, 201, 174, .45); }
 .card-excerpt {
   margin: 0;
   font-size: calc(15.5px * var(--font-scale, 1));
@@ -265,11 +326,20 @@ a.icon-btn { text-decoration: none; }
   color: var(--ink);
 }
 .post-location {
-  margin: 10px 0 0;
+  margin: 0;
+  min-width: 0;
   font-size: calc(13px * var(--font-scale, 1));
   line-height: 1.5;
   letter-spacing: .02em;
   color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.post-sub {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .post-body { margin-top: 30px; }
 .post-body .para {
@@ -284,6 +354,15 @@ a.icon-btn { text-decoration: none; }
 }
 .post-body .para + .para { margin-top: 1.5em; }
 .post-actions { margin-top: 42px; }
+/* 작성자 작성 글(🌐 모두보기 · 🔒 나만보기)에만 보이는 수정 · 삭제 */
+.owner-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 10px;
+}
+.owner-actions[hidden] { display: none !important; }
+.owner-actions .nav-btn { color: var(--ink); }
+.owner-actions #deleteBtn { color: var(--soft); }
 .share-btn {
   appearance: none;
   -webkit-appearance: none;
@@ -323,6 +402,32 @@ a.icon-btn { text-decoration: none; }
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* 🔒 6자리 비밀번호 확인 모달 (수정 · 삭제) */
+#pinBackdrop { z-index: 10005; }
+.pin-sheet { padding: 16px 16px 16px; }
+.pin-desc { margin: 2px 2px 14px; font-size: 14px; line-height: 1.6; color: var(--soft); }
+.pin-input {
+  display: block;
+  width: 100%;
+  height: 56px;
+  padding: 0 10px 0 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  color: var(--ink);
+  text-align: center;
+  font-size: 24px;
+  letter-spacing: .42em;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.pin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--press); }
+.pin-input::placeholder { color: var(--hint); opacity: .82; }
+.pin-error { margin: 10px 2px 0; min-height: 19px; font-size: 13px; font-weight: 600; line-height: 1.5; color: #b3261e; }
+html[data-theme="dark"] .pin-error { color: #ff9b8f; }
+.pin-sheet .sc-btn { margin-top: 12px; }
+.pin-sheet .sc-btn:disabled { opacity: .62; }
 
 /* 더보기(···) 시트 */
 #moreBackdrop { z-index: 10003; }
@@ -519,7 +624,10 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
         <a class="icon-btn prj-btn" id="homeBtn" href="./" aria-label="세 줄 일기로 돌아가기" title="세 줄 일기로 돌아가기">←</a>
         <h1 class="blog-title">여백의 기록</h1>
       </div>
-      <button class="icon-btn more-menu-btn prj-btn" id="moreBtn" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+      <div class="head-right">
+        <a class="write-btn prj-btn" id="writeBtn" href="write.html" aria-label="긴 글 쓰기">✍️ 글쓰기</a>
+        <button class="icon-btn more-menu-btn prj-btn" id="moreBtn" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+      </div>
     </header>
     <p class="list-status" id="listStatus" role="status">글을 불러오는 중…</p>
     <ol class="post-list" id="postList"></ol>
@@ -534,11 +642,18 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     <div class="post-inner">
       <div class="post-meta">
         <h1 class="post-title" id="postTitle"></h1>
-        <p class="post-location" id="postLocation"></p>
+        <p class="post-sub">
+          <span class="vis-badge" id="postVisBadge"></span>
+          <span class="post-location" id="postLocation"></span>
+        </p>
       </div>
       <div class="post-body" id="postBody"></div>
       <div class="post-actions">
         <button class="share-btn prj-btn prj-btn-primary" id="shareBtn" type="button">✨ 공유 카드</button>
+        <div class="owner-actions" id="ownerActions" hidden>
+          <button class="nav-btn prj-btn" id="editBtn" type="button">✏️ 수정</button>
+          <button class="nav-btn prj-btn" id="deleteBtn" type="button">🗑 삭제</button>
+        </div>
       </div>
       <nav class="post-nav" id="postNav" aria-label="이전·다음 글" hidden>
         <button class="nav-btn prj-btn" id="prevBtn" type="button"></button>
@@ -585,6 +700,20 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   </div>
 </div>
 
+<!-- 🔒 6자리 비밀번호 확인 모달 (수정 · 삭제) -->
+<div class="fs-backdrop pin-backdrop" id="pinBackdrop" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+  <div class="fs-sheet pin-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title" id="pinTitle">비밀번호 확인</h2>
+      <button type="button" class="fs-close prj-btn" id="pinCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <p class="pin-desc" id="pinDesc">6자리 비밀번호를 넣어 주세요.</p>
+    <input class="pin-input" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="● ● ● ● ● ●" aria-label="6자리 비밀번호">
+    <p class="pin-error" id="pinError" role="alert" aria-live="assertive"></p>
+    <button type="button" class="sc-btn sc-btn-primary prj-btn" id="pinConfirmBtn">확인</button>
+  </div>
+</div>
+
 <!-- ✨ 공유 카드 모달 -->
 <div class="sc-backdrop" id="shareBackdrop" role="dialog" aria-modal="true" aria-label="공유 카드">
   <div class="sc-sheet" id="scSheet">
@@ -610,6 +739,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
 <script src="assets/font-size-toggle.js"></script>
 <script src="assets/prj-btn-style.js"></script>
 <script src="assets/blog-share-card.js"></script>
+<script src="assets/essay-store.js"></script>
 <script>
 (function () {
   'use strict';
@@ -752,28 +882,33 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   }
 
   /* ---------------- 글 목록 · 읽기 ----------------
-     data/posts.json 은 《세 줄 일기》와 함께 쓰는 통합 자료 파일이다(확장 스키마).
-       {
-         "version": 1,
-         "tracks": ["threeLineDiary", "simpleEssay"],
-         "embeddingModel": null, "embeddingDim": null,
-         "posts": [ { id, trackId, title, date, locationLine, excerpt, body,
-                      tags: [], keywords: [], embedding: null, relatedIds: [] } ]
-       }
-     trackId 허용 리터럴: "threeLineDiary" | "simpleEssay"
+     글은 세 곳에서 모여 온다(assets/essay-store.js 가 병합·최신순 정렬):
+       1) data/posts.json — 기본 글(정적 · 수정/삭제 불가 · source "static")
+       2) Firestore essays — 🌐 모두보기 (source "public")
+       3) localStorage tld_private_essays_v1 — 🔒 나만보기 (source "private")
      - 이 차일드 페이지(blog.html)는 그중 trackId === 'simpleEssay'인 글만 그린다
-       (trackId가 없는 예전 글은 simpleEssay로 본다). "threeLineDiary" 글이 같은 파일에
-       추가되어도 이 목록·읽기·이전/다음에는 섞이지 않는다.
-     - tags · keywords · embedding · relatedIds 처럼 앞으로 붙을 확장 필드는
-       있든 없든 이 화면 동작에 영향을 주지 않는다(아래에서 쓰는 필드만 읽는다). */
-  var TRACK_BLOG = 'simpleEssay';
+       (trackId가 없는 예전 글은 simpleEssay로 본다). "threeLineDiary" 글은 섞이지 않는다.
+     - 렌더는 언제나 textContent 로만 한다(HTML 삽입 금지). */
+  var ES = window.EssayStore;
+  var currentPost = null;
 
-  function blogPosts(raw) {
-    var list = Array.isArray(raw) ? raw : ((raw && raw.posts) || []);
-    return list.filter(function (post) {
-      return post && (post.trackId || TRACK_BLOG) === TRACK_BLOG;
-    });
+  function srcOf(post) { return (post && post.source) || 'static'; }
+
+  function visBadge(post) {
+    var s = srcOf(post);
+    if (s === 'private') return { cls: 'vis-private', text: '🔒 나만보기' };
+    if (s === 'public') return { cls: 'vis-public', text: '🌐 모두보기' };
+    return { cls: 'vis-default', text: '기본 글' };
   }
+
+  function authorLine(post) {
+    if (srcOf(post) === 'static') return post.locationLine || '';
+    var parts = [];
+    if (post.author) parts.push(post.author);
+    if (post.date) parts.push(ES.shortDate(post.date));
+    return parts.join(' · ');
+  }
+
   function renderList() {
     var listEl = $('postList');
     listEl.innerHTML = '';
@@ -781,9 +916,12 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
       var li = document.createElement('li');
       li.className = 'post-li';
       li.style.setProperty('--d', (i * 70) + 'ms');
+
       var a = document.createElement('a');
       a.className = 'post-card';
       a.href = '#/post/' + encodeURIComponent(post.id);
+      a.setAttribute('data-source', srcOf(post));
+      a.setAttribute('data-post-id', post.id);
 
       var title = document.createElement('h2');
       title.className = 'card-title';
@@ -791,7 +929,15 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
 
       var loc = document.createElement('p');
       loc.className = 'card-loc';
-      loc.textContent = post.locationLine || '';
+      var bi = visBadge(post);
+      var badge = document.createElement('span');
+      badge.className = 'vis-badge ' + bi.cls;
+      badge.textContent = bi.text;
+      var by = document.createElement('span');
+      by.className = 'card-byline';
+      by.textContent = authorLine(post);
+      loc.appendChild(badge);
+      loc.appendChild(by);
 
       var ex = document.createElement('p');
       ex.className = 'card-excerpt';
@@ -807,8 +953,14 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
 
   function renderPost(post) {
     currentId = post.id;
+    currentPost = post;
     $('postTitle').textContent = post.title || '';
-    $('postLocation').textContent = post.locationLine || '';
+
+    var bi = visBadge(post);
+    var badgeEl = $('postVisBadge');
+    badgeEl.className = 'vis-badge ' + bi.cls;
+    badgeEl.textContent = bi.text;
+    $('postLocation').textContent = authorLine(post);
 
     var bodyEl = $('postBody');
     bodyEl.innerHTML = '';
@@ -818,6 +970,10 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
       p.textContent = chunk;
       bodyEl.appendChild(p);
     });
+
+    /* 작성자 작성 글(🌐 모두보기 · 🔒 나만보기)만 수정 · 삭제 — 기본 글(posts.json)은 불가 */
+    var owners = $('ownerActions');
+    owners.hidden = !(srcOf(post) === 'public' || srcOf(post) === 'private');
 
     var idx = -1;
     for (var i = 0; i < POSTS.length; i++) { if (POSTS[i].id === post.id) { idx = i; break; } }
@@ -855,6 +1011,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
 
   function showList() {
     currentId = null;
+    currentPost = null;
     $('postView').hidden = true;
     $('listView').hidden = false;
     document.title = '여백의 기록';
@@ -872,8 +1029,14 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   function route() {
     var m = String(location.hash || '').match(/^#\/post\/(.+)$/);
     if (m) {
-      var post = findPost(decodeURIComponent(m[1]));
-      if (post) { showPost(post); return; }
+      var id = decodeURIComponent(m[1]);
+      var post = findPost(id);
+      if (post) {
+        /* 같은 글을 이미 보고 있으면 Firestore 응답 등으로 다시 그려 스크롤을 튀게 하지 않는다 */
+        if (currentId === post.id && !$('postView').hidden) return;
+        showPost(post);
+        return;
+      }
     }
     showList();
   }
@@ -898,37 +1061,142 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   $('prevBtn').addEventListener('click', function () { goToPost(this.getAttribute('data-target')); });
   $('nextBtn').addEventListener('click', function () { goToPost(this.getAttribute('data-target')); });
 
+  /* 공유 카드 — 🔒 나만보기 글은 이 기기에만 있어 다른 사람이 링크로 열 수 없다
+     (noLink: QR·직링크 제외, 카드 이미지만 저장·공유) */
   $('shareBtn').addEventListener('click', function () {
-    var post = findPost(currentId);
-    if (post && window.BlogShareCard) window.BlogShareCard.open(post);
+    var post = currentPost || findPost(currentId);
+    if (!post || !window.BlogShareCard) return;
+    if (srcOf(post) === 'private') {
+      var copy = {};
+      for (var k in post) if (Object.prototype.hasOwnProperty.call(post, k)) copy[k] = post[k];
+      copy.noLink = true;
+      window.BlogShareCard.open(copy);
+    } else {
+      window.BlogShareCard.open(post);
+    }
+  });
+
+  /* ---------------- 수정 · 삭제 — 6자리 비밀번호 확인 모달 ---------------- */
+  var pinState = { mode: null, post: null, busy: false };
+  var pinBackdrop = $('pinBackdrop');
+
+  function openPin(mode, post) {
+    pinState.mode = mode;
+    pinState.post = post;
+    pinState.busy = false;
+    $('pinTitle').textContent = mode === 'delete' ? '글 삭제' : '글 수정';
+    $('pinDesc').textContent = mode === 'delete'
+      ? '이 글을 삭제하려면 6자리 비밀번호를 넣어 주세요.'
+      : '이 글을 고치려면 6자리 비밀번호를 넣어 주세요.';
+    $('pinInput').value = '';
+    $('pinError').textContent = '';
+    $('pinConfirmBtn').disabled = false;
+    $('pinConfirmBtn').textContent = mode === 'delete' ? '삭제하기' : '확인';
+    pinBackdrop.classList.add('open');
+    setTimeout(function () { try { $('pinInput').focus(); } catch (e) {} }, 60);
+  }
+  function closePin() {
+    pinBackdrop.classList.remove('open');
+    pinState.mode = null;
+    pinState.post = null;
+    pinState.busy = false;
+  }
+
+  function submitPin() {
+    if (pinState.busy || !pinState.post) return;
+    if (!ES) return;
+    var errEl = $('pinError');
+    var pin = $('pinInput').value;
+    if (!/^\d{6}$/.test(pin)) { errEl.textContent = '6자리 숫자를 넣어 주세요.'; return; }
+    if (!ES.isCryptoAvailable()) { errEl.textContent = 'https 주소에서만 비밀번호를 확인할 수 있어요.'; return; }
+    var mode = pinState.mode, post = pinState.post;
+    errEl.textContent = '';
+    pinState.busy = true;
+    $('pinConfirmBtn').disabled = true;
+
+    ES.verifyPin(pin, post).then(function (ok) {
+      if (!ok) {
+        pinState.busy = false;
+        $('pinConfirmBtn').disabled = false;
+        errEl.textContent = '비밀번호가 맞지 않아요.';
+        $('pinInput').value = '';
+        try { $('pinInput').focus(); } catch (e) {}
+        return;
+      }
+      if (mode === 'edit') {
+        ES.grantEdit(post.id);
+        closePin();
+        window.location.href = 'write.html?edit=' + encodeURIComponent(post.id);
+        return;
+      }
+      ES.removeEssay(post.id, srcOf(post)).then(function () {
+        closePin();
+        showBlogToast(srcOf(post) === 'private' ? '🔒 나만보기 글을 삭제했어요' : '글을 삭제했어요');
+        if (location.hash && location.hash !== '#/' && location.hash !== '#') location.hash = '#/';
+        else showList();
+        if (ES.refresh) ES.refresh();
+      }).catch(function (err) {
+        pinState.busy = false;
+        $('pinConfirmBtn').disabled = false;
+        errEl.textContent = (err && err.message) || '삭제하지 못했어요.';
+      });
+    }).catch(function () {
+      pinState.busy = false;
+      $('pinConfirmBtn').disabled = false;
+      errEl.textContent = '비밀번호를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+    });
+  }
+
+  $('editBtn').addEventListener('click', function () {
+    var post = currentPost || findPost(currentId);
+    if (post) openPin('edit', post);
+  });
+  $('deleteBtn').addEventListener('click', function () {
+    var post = currentPost || findPost(currentId);
+    if (post) openPin('delete', post);
+  });
+  $('pinConfirmBtn').addEventListener('click', submitPin);
+  $('pinCloseBtn').addEventListener('click', closePin);
+  pinBackdrop.addEventListener('click', function (e) { if (e.target === pinBackdrop) closePin(); });
+  $('pinInput').addEventListener('input', function () {
+    var v = this.value.replace(/\D/g, '').slice(0, 6);
+    if (v !== this.value) this.value = v;
+  });
+  $('pinInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); submitPin(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && pinBackdrop.classList.contains('open')) closePin();
   });
 
   /* ---------------- 시작 ---------------- */
+  function updateListStatus(info) {
+    var el = $('listStatus');
+    if (POSTS.length) { el.hidden = true; return; }
+    el.hidden = false;
+    if (!info || !info.staticLoaded) { el.textContent = '글을 불러오는 중…'; return; }
+    if (info.staticError) { el.textContent = '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'; return; }
+    el.textContent = '아직 남긴 긴 글이 없어요.';
+  }
+
+  function onStoreUpdate(list, info) {
+    POSTS = list;
+    updateListStatus(info);
+    renderList();
+    route();
+    if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
+  }
+
   function init() {
     syncThemeUI();
     if (window.BlogShareCard) window.BlogShareCard.init();
-
-    var listStatus = $('listStatus');
-    fetch('data/posts.json', { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        POSTS = blogPosts(data);
-        listStatus.hidden = true;
-        if (!POSTS.length) {
-          listStatus.textContent = '아직 남긴 긴 글이 없어요.';
-          listStatus.hidden = false;
-        }
-        renderList();
-        route();
-        if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
-      })
-      .catch(function (err) {
-        listStatus.textContent = '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
-        console.warn('[blog] posts load failed', err);
-      });
+    if (!window.EssayStore) {
+      var st = $('listStatus');
+      st.hidden = false;
+      st.textContent = '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
+      return;
+    }
+    window.EssayStore.loadAll(onStoreUpdate);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

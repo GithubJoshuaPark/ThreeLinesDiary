@@ -14,8 +14,9 @@
   3. 내일의 우선순위 하나
 - **날짜·줄별 로컬 저장**: `localStorage`에 `j|YYYY-MM-DD|1`, `j|YYYY-MM-DD|2`, `j|YYYY-MM-DD|3` 키로 300ms 디바운스 자동 저장됩니다. 날짜가 바뀌면 오늘 칸은 비워지고 지난 기록은 그대로 남습니다.
 - **지난 일기 펼침**: 하단 `지난 일기`를 누르면 이전 날짜들의 기록이 최신순으로 펼쳐지고 다시 누르면 닫힙니다.
-- **긴 글 (차일드 페이지 《여백의 기록》)**: 하단 `긴 글` 버튼(`href="blog.html"`)으로 들어가는 《세 줄 일기》의 긴 글 페이지입니다. 목록 상단은 `←`(《세 줄 일기》로 복귀) · `여백의 기록` · `···` 더보기만 있고, 본문 읽기(`blog.html#/post/{id}`) · `✨ 공유 카드`(1080×1350 PNG)가 있습니다. 공유 카드 꼬리말에는 글 직링크(`blog.html#/post/{id}`)를 담은 **QR 코드**(외부 API 없는 순수 JS 인코더)와 `전문 읽기 →` 안내가 있고, `공유하기`를 누르면 `navigator.share`와 함께 **글 직링크가 클립보드에도 자동 복사**됩니다. `···` 더보기에는 `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화` 4개만 두어 중복을 없앴습니다. 본체의 `···` 더보기 시트에는 공유하기 · 글씨체 · 글자 크기 · 테마 · 월간 비교·연간 회고 · 로컬캐시 초기화 6개가 있습니다.
-- **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
+- **긴 글 (차일드 페이지 《여백의 기록》)**: 하단 `긴 글` 버튼(`href="blog.html"`)으로 들어가는 《세 줄 일기》의 긴 글 페이지입니다. 목록 상단은 `←`(《세 줄 일기》로 복귀) · `여백의 기록` · `✍️ 글쓰기`(`write.html`) · `···` 더보기이고, 본문 읽기(`blog.html#/post/{id}`) · `✨ 공유 카드`(1080×1350 PNG)가 있습니다. 공유 카드 꼬리말에는 글 직링크(`blog.html#/post/{id}`)를 담은 **QR 코드**(외부 API 없는 순수 JS 인코더)와 `전문 읽기 →` 안내가 있고, `공유하기`를 누르면 `navigator.share`와 함께 **글 직링크가 클립보드에도 자동 복사**됩니다. `···` 더보기에는 `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화` 4개만 두어 중복을 없앴습니다. 본체의 `···` 더보기 시트에는 공유하기 · 글씨체 · 글자 크기 · 테마 · 월간 비교·연간 회고 · 로컬캐시 초기화 6개가 있습니다.
+- **누구나 긴 글 쓰기 (`write.html`)**: `✍️ 글쓰기`로 들어가 제목(≤120자) · 본문(≤20,000자, 글자 수 표시) · 닉네임(≤30자) · **6자리 비밀번호**를 넣고 `발행하기`로 남깁니다. 공개 범위는 순환토글로 **`🔒 나만보기`**(이 기기의 `localStorage` `tld_private_essays_v1`에만 저장, 서버로 보내지 않음) ↔ **`🌐 모두보기`**(Firebase Firestore `joshua-24f46`의 `essays` 컬렉션)를 오갑니다. 비밀번호는 평문 저장 없이 `SHA-256(salt + ":" + pin)` 해시(Web Crypto, 무작위 salt)만 저장합니다. 목록·읽기에는 `기본 글` · `🌐 모두보기` · `🔒 나만보기` 배지와 작성자·날짜가 붙고, 작성자 작성 글은 읽기 화면의 `✏️ 수정` · `🗑 삭제` → 6자리 비밀번호 모달로 이어집니다. `write.html?edit={id}`는 진입 시 비밀번호를 확인하고(블로그 모달을 거치면 15분 확인 토큰 `tld_edit_grant_v1`), 수정·비밀번호 변경·공개 범위 이동(`private ↔ public`)을 지원합니다. `🔒 나만보기` 글은 공유 카드에서 QR·직링크를 넣지 않고 카드 이미지만 저장·공유합니다.
+- **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
 
 ## 디렉터리 구조
@@ -23,17 +24,19 @@
 ```text
 ThreeLinesDiary/
 ├── index.html                  # 본체 — 유리판 세 줄 일기 (HTML + CSS + Vanilla JS)
-├── blog.html                   # 차일드 페이지 《여백의 기록》 — 긴 글 목록 · 읽기 · ✨ 공유 카드
+├── blog.html                   # 차일드 페이지 《여백의 기록》 — 긴 글 목록 · 읽기 · ✨ 공유 카드 · 수정/삭제(6자리 비밀번호)
+├── write.html                  # ✍️ 긴 글 쓰기 / 고치기 — 🔒 나만보기 ↔ 🌐 모두보기 · 6자리 비밀번호
 ├── data/
-│   └── posts.json              # 긴 글 목록 데이터 (최신 글이 앞, 원문 보존)
+│   └── posts.json              # 정적 기본 글 데이터 (최신 글이 앞, 원문 보존 · 수정/삭제 불가)
 ├── assets/
 │   ├── font-select.js          # FontSelect 공통 글씨체 선택 시트 (tld_font)
 │   ├── font-size-toggle.js     # PickleFontSize 4단계 글자 크기 순환토글 (tld_font_size_step)
 │   ├── prj-btn-style.js        # PrjBtnStyle 공통 유리 버튼
 │   ├── share-card.js           # 《세 줄 일기》 전용 1080×1350 유리 공유 카드
-│   └── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 + 글 직링크 QR (BlogShareCard)
+│   ├── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 + 글 직링크 QR (BlogShareCard)
+│   └── essay-store.js          # EssayStore — SHA-256(salt:pin) 해시 · 🔒 localStorage · 🌐 Firestore essays · 병합 조회
 ├── manifest.webmanifest        # PWA 홈 화면 추가 매니페스트
-├── sw.js                       # 서비스 워커 (tld-v26 · index.html·blog.html·data/posts.json·blog-share-card.js 캐시, Cache-First)
+├── sw.js                       # 서비스 워커 (tld-v27 · write.html·essay-store.js 프리캐시, 같은 오리진만 Cache-First)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)
@@ -74,6 +77,22 @@ ThreeLinesDiary/
 ```
 
 `body`는 원문의 토씨와 줄바꿈을 그대로 옮겨 적습니다. `tags` · `keywords` · `embedding` · `relatedIds`는 향후 코사인 유사도 연결 자리로, 지금은 비어 있어도 화면은 그대로 동작합니다. 글이 2편 이상이 되면 읽기 화면에 이전/다음 글이 나타납니다.
+
+## 글의 세 곳 (병합 조회)
+
+`blog.html`의 목록은 `assets/essay-store.js`가 세 곳을 병합해 최신순(`date` 내림차순, 같으면 `createdAt` 내림차순)으로 그립니다.
+
+| 출처 | 저장 위치 | 배지 | 수정 · 삭제 |
+|---|---|---|---|
+| `static` | `data/posts.json` (`trackId: "simpleEssay"`) | `기본 글` | 불가 |
+| `public` | Firestore `joshua-24f46` 의 `essays` 컬렉션 (문서 ID = 글 `id`) | `🌐 모두보기` | 6자리 비밀번호 확인 후 가능 |
+| `private` | 이 기기의 `localStorage` `tld_private_essays_v1` | `🔒 나만보기` | 6자리 비밀번호 확인 후 가능 |
+
+- Firestore 문서(공개·비공개 공통 레코드) 필드: `id`, `trackId: "simpleEssay"`, `title`, `body`, `excerpt`(자동 발췌), `author`, `date`, `locationLine`, `pinHash`(64자 hex), `salt`, `visibility`(`"public"` | `"private"`), `createdAt`, `updatedAt`, `tags: []`, `keywords: []`, `embedding: null`, `relatedIds: []`.
+- `🔒 나만보기`는 Firestore로 절대 올라가지 않고, `🌐 모두보기` 쓰기는 Firestore 보안 규칙이 허용해야 성립합니다. 규칙이 막혀 있으면(`permission-denied`) `write.html` 이 “🌐 모두보기는 지금 저장할 수 없어요 — Firestore 보안 규칙 게시가 필요해요” 안내를 보여 주고, 입력 중인 글을 그대로 둔 채 `🔒 나만보기`로 바꿔 저장하도록 이끕니다.
+- Firestore 보안 규칙은 Firebase 콘솔의 소유자 영역입니다. 지금 저장소에는 게시되지 않은 상태(읽기·쓰기 모두 `PERMISSION_DENIED`)이며, 규칙 게시는 사용자에게 요청합니다.
+- 오프라인·Firestore 실패·권한 오류가 나도 `data/posts.json`과 `🔒 나만보기` 글은 그대로 보이고 화면은 깨지지 않습니다.
+- Firestore JS SDK(11.10.0)는 필요할 때만 gstatic CDN ESM을 `import()` 합니다. `sw.js`는 같은 오리진 정적 자산만 캐싱하고 `firestore.googleapis.com`·`gstatic.com` 같은 외부 요청은 가로채지 않습니다.
 
 ## 로컬 실행 및 배포 방법
 

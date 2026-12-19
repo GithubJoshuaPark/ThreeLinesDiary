@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="긴 글 쓰기">
+<meta name="description" content="《세 줄 일기》의 긴 글 페이지 — 여백의 기록. 누구나 긴 글을 써서 🔒 나만보기 또는 🌐 모두보기로 남길 수 있습니다.">
+<!-- OG: 《세 줄 일기》 차일드 페이지 공개 주소(https://githubjoshuapark.github.io/ThreeLinesDiary/write.html) 기준 절대 주소 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="긴 글 쓰기 · 여백의 기록">
+<meta property="og:description" content="여백의 기록에 긴 글을 적어 두는 곳 — 🔒 나만보기 또는 🌐 모두보기.">
+<meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/write.html">
+<meta property="og:site_name" content="여백의 기록">
+<meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="긴 글 쓰기 · 여백의 기록">
+<meta name="twitter:description" content="여백의 기록에 긴 글을 적어 두는 곳 — 🔒 나만보기 또는 🌐 모두보기.">
+<meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- 《여백의 기록》과 같은 앱 설정(tld_theme · tld_font · tld_font_size_step)을 그대로 공유한다 -->
+<meta name="theme-color" id="themeColorMeta" content="#f5fbf8">
+<title>긴 글 쓰기 · 여백의 기록</title>
+<script>
+  /* 화이트가 기본 — 《세 줄 일기》와 같은 localStorage tld_theme === 'dark' 일 때만 다크 */
+  try {
+    var tldT = localStorage.getItem('tld_theme');
+    if (tldT === 'dark' || tldT === 'light') document.documentElement.setAttribute('data-theme', tldT);
+  } catch (_e) {}
+</script>
+<style>
+/*
+  《여백의 기록》 — 긴 글 쓰기(write.html). blog.html 의 감성(민트·라벤더 아침빛 유리판)을 그대로 잇는다.
+  - 🔒 나만보기 : 이 기기의 localStorage 에만 저장 (서버로 보내지 않음)
+  - 🌐 모두보기 : Firebase Firestore essays 컬렉션
+  - 6자리 비밀번호 : SHA-256(salt + ":" + pin) 해시만 저장 (assets/essay-store.js)
+*/
+:root {
+  --bg1: #f5fbf8;
+  --bg2: #f4f2fe;
+  --orb1: #b9f6df;
+  --orb2: #dcd2ff;
+  --orb3: #fff2cc;
+  --orb-a: .82;
+  --orb-b: .72;
+  --orb-c: .85;
+  --ink: #161a22;
+  --soft: #5c6575;
+  --hint: #6a7280;
+  --glass: rgba(255, 255, 255, .82);
+  --glass-border: rgba(255, 255, 255, .98);
+  --glass-shadow: 0 18px 42px rgba(22, 26, 34, .08), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --line: rgba(22, 26, 34, .12);
+  --accent: #0b8f7a;
+  --press: rgba(11, 143, 122, .10);
+  --past-bg: rgba(255, 255, 255, .74);
+  --btn-bg: rgba(255, 255, 255, .88);
+  --btn-border: #e3e6eb;
+  --err: #b3261e;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg1: #0f1218;
+  --bg2: #191633;
+  --orb1: #1f4f4b;
+  --orb2: #3d2c7a;
+  --orb3: #1b2d56;
+  --orb-a: .52;
+  --orb-b: .48;
+  --orb-c: .45;
+  --ink: #eef1f6;
+  --soft: #9aa3b2;
+  --hint: #9aa3b2;
+  --glass: rgba(23, 28, 36, .78);
+  --glass-border: rgba(255, 255, 255, .10);
+  --glass-shadow: 0 18px 48px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .16);
+  --accent: #3ec9ae;
+  --press: rgba(62, 201, 174, .14);
+  --past-bg: rgba(23, 28, 36, .72);
+  --btn-bg: rgba(30, 36, 47, .88);
+  --btn-border: #2a313d;
+  --err: #ff9b8f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--bg1);
+  font-family: var(--app-font, 'OngleipRyuryu', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button, input, textarea, select, a { font-family: inherit; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+/* 시트(더보기 · 글씨체) 안의 모든 글자가 선택 글씨체(--app-font)를 잇는다 */
+.fs-sheet, .fs-sheet button, .fs-sheet span, .fs-sheet p, .fs-sheet div, .fs-sheet a,
+.sc-toast {
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+[hidden] { display: none !important; }
+
+/* 배경: 천천히 떠도는 아침 안개 빛망울 */
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--bg1) 0%, var(--bg2) 100%);
+}
+.orb {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform;
+  pointer-events: none;
+}
+.orb-1 { width: 300px; height: 300px; left: -70px; top: -50px; background: radial-gradient(circle at 40% 40%, var(--orb1), transparent 70%); opacity: var(--orb-a); animation: drift-1 28s ease-in-out infinite; }
+.orb-2 { width: 320px; height: 320px; right: -100px; top: 24%; background: radial-gradient(circle at 45% 45%, var(--orb2), transparent 70%); opacity: var(--orb-b); animation: drift-2 34s ease-in-out infinite; }
+.orb-3 { width: 280px; height: 280px; left: 14%; bottom: -70px; background: radial-gradient(circle at 50% 50%, var(--orb3), transparent 70%); opacity: var(--orb-c); animation: drift-3 42s ease-in-out infinite; }
+@keyframes drift-1 { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(28px, 36px, 0) scale(1.07); } }
+@keyframes drift-2 { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-34px, -28px, 0) scale(1.05); } }
+@keyframes drift-3 { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(24px, -34px, 0) scale(1.08); } }
+
+main {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: max(env(safe-area-inset-top, 0px), 18px) 22px calc(34px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 헤더 — ← 목록 · 제목 · ··· 더보기 */
+.head {
+  padding: 8px 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.back-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.back-pill:focus-visible, .icon-btn:focus-visible, .save-btn:focus-visible, .vis-toggle:focus-visible, .chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.write-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+  font-size: calc(20px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: .03em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icon-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .12s ease, background-color .15s ease;
+}
+.icon-btn:active { transform: scale(.92); }
+.more-menu-btn { font-size: 22px; font-weight: 800; }
+.more-menu-btn span { display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px; }
+
+.load-status {
+  margin: 46px 4px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--soft);
+}
+
+/* 유리 카드 — 제목 · 본문 에디터 */
+.fw-card {
+  margin-top: 22px;
+  padding: 20px 20px 14px;
+  border-radius: 24px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  transition: border-color .18s ease;
+}
+.fw-card:focus-within { border-color: var(--accent); }
+.sr-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.fw-title {
+  display: block;
+  width: 100%;
+  padding: 2px 0 12px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(22px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -.005em;
+  border-radius: 0;
+}
+.fw-rule { height: 1px; background: var(--line); margin: 0 0 12px; }
+.fw-body {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(17px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: -.003em;
+  overflow: hidden;
+  border-radius: 0;
+}
+.fw-title::placeholder, .fw-body::placeholder, .fw-input::placeholder, .pin-input::placeholder { color: var(--hint); opacity: .82; }
+.fw-count {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 닉네임 · 비밀번호 한 줄 */
+.fw-row { display: flex; gap: 10px; margin-top: 14px; }
+.fw-field {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 14px 10px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  transition: border-color .18s ease;
+}
+.fw-field:focus-within { border-color: var(--accent); }
+.fw-field-pin { flex: 0 0 43%; max-width: 172px; }
+.fw-field-newpin { margin-top: 10px; }
+.fw-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: .04em;
+  color: var(--soft);
+}
+.fw-input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(16px * var(--font-scale, 1));
+  line-height: 1.45;
+  border-radius: 0;
+}
+.fw-pin { letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.fw-hint {
+  margin: 10px 4px 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.fw-verified { color: var(--accent); font-weight: 600; }
+
+/* 수정 모드 — 비밀번호 바꾸기 순환토글 */
+.chip-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+}
+.chip-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--press) !important; }
+.chip-toggle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-state { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+
+/* 공개 범위 순환토글 — 🔒 나만보기 ↔ 🌐 모두보기 */
+.vis-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 58px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.vis-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vis-sample { font-size: calc(17px * var(--font-scale, 1)); font-weight: 600; line-height: 1.3; color: var(--ink); }
+.vis-desc { font-size: 12px; line-height: 1.4; color: var(--soft); }
+.vis-state { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+#visToggle[data-vis="public"] .vis-sample { color: var(--accent); }
+
+.fw-error {
+  margin: 12px 2px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: var(--err);
+}
+.save-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 14px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.save-btn:disabled { opacity: .62; }
+
+/* 비밀번호 입력 (수정 게이트) */
+.pin-input {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin-top: 14px;
+  padding: 0 10px 0 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  color: var(--ink);
+  text-align: center;
+  font-size: 24px;
+  letter-spacing: .42em;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.pin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--press); }
+
+/* 수정 게이트 · 글 없음 */
+.gate-card, .missing-card { margin-top: 38px; padding: 28px 20px 22px; text-align: center; }
+.gate-lock { margin: 0 0 8px; font-size: 34px; line-height: 1; }
+.gate-title { margin: 0; font-size: calc(21px * var(--font-scale, 1)); font-weight: 400; line-height: 1.4; color: var(--ink); }
+.gate-desc { margin: 8px 4px 0; font-size: 14px; line-height: 1.65; color: var(--soft); }
+.gate-card .fw-error { text-align: center; }
+.gate-card .save-btn { margin-top: 16px; }
+.missing-card .save-btn { margin-top: 20px; }
+
+/* 더보기(···) 시트 — blog.html 과 같은 4항목 */
+#moreBackdrop { z-index: 10003; }
+.more-sheet .fs-list { gap: 8px; }
+.more-item { text-decoration: none; }
+.more-item .fs-sample { font-size: 16px; font-weight: 600; }
+.more-item .fs-desc { font-size: 12px; }
+.more-chevron { color: var(--hint) !important; font-weight: 400 !important; font-size: 20px !important; }
+.more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+.more-row-label { font-size: 16px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.more-fs-mount { display: inline-flex; align-items: center; flex-shrink: 0; }
+.more-fs-mount .pkl-fs-btn {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--ink);
+  font-family: inherit;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.more-fs-mount .pkl-fs-btn:hover { border-color: var(--accent); }
+body .pkl-fs-badge { z-index: 10010; background: rgba(22, 26, 34, .92); color: #ffffff; }
+html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94); color: #161a22; }
+
+/* 토스트 */
+.sc-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  transform: translate(-50%, -14px);
+  max-width: calc(100vw - 40px);
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: rgba(22, 26, 34, .92);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .3);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10010;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.sc-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb { animation: none; }
+  .fw-card, .fw-field, .icon-btn { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <span class="orb orb-1"></span>
+  <span class="orb orb-2"></span>
+  <span class="orb orb-3"></span>
+</div>
+
+<main>
+  <header class="head">
+    <a class="back-pill prj-btn" id="backLink" href="blog.html" aria-label="여백의 기록 목록으로 돌아가기">← 목록</a>
+    <h1 class="write-title" id="writeTitle">✍️ 긴 글 쓰기</h1>
+    <button class="icon-btn more-menu-btn prj-btn" id="moreBtn" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+  </header>
+
+  <p class="load-status" id="loadStatus" role="status" hidden>글을 불러오는 중…</p>
+
+  <!-- 🔒 수정 모드 진입 확인 — blog.html 비밀번호 모달을 거치지 않고 ?edit= 로 바로 들어온 경우 -->
+  <section id="gateView" aria-label="비밀번호 확인" hidden>
+    <div class="fw-card gate-card">
+      <p class="gate-lock" aria-hidden="true">🔒</p>
+      <h2 class="gate-title">비밀번호 확인</h2>
+      <p class="gate-desc">이 글을 고치려면 6자리 비밀번호가 필요해요.</p>
+      <input class="pin-input" id="gatePin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="● ● ● ● ● ●" aria-label="6자리 비밀번호">
+      <p class="fw-error" id="gateError" role="alert" hidden></p>
+      <button type="button" class="save-btn prj-btn prj-btn-primary" id="gateBtn">확인</button>
+    </div>
+  </section>
+
+  <!-- 글을 찾지 못했을 때 -->
+  <section id="missingView" aria-label="글 없음" hidden>
+    <div class="fw-card missing-card">
+      <p class="gate-lock" aria-hidden="true">📄</p>
+      <h2 class="gate-title" id="missingTitle">글을 찾을 수 없어요</h2>
+      <p class="gate-desc" id="missingDesc">이미 지워졌거나 주소가 바뀐 글일 수 있어요.</p>
+      <a class="save-btn prj-btn prj-btn-primary" id="missingBack" href="blog.html">← 여백의 기록으로</a>
+    </div>
+  </section>
+
+  <!-- ✍️ 글 쓰기 / 글 고치기 -->
+  <form id="writeForm" novalidate hidden>
+    <div class="fw-card">
+      <label class="sr-label" for="titleInput">제목 (최대 120자)</label>
+      <input class="fw-title" id="titleInput" type="text" maxlength="120" placeholder="제목" autocomplete="off" enterkeyhint="next">
+      <div class="fw-rule" aria-hidden="true"></div>
+      <label class="sr-label" for="bodyInput">본문 (최대 20,000자)</label>
+      <textarea class="fw-body" id="bodyInput" maxlength="20000" placeholder="오늘의 여백을 천천히 적어 보세요" spellcheck="false"></textarea>
+      <div class="fw-count" id="bodyCount" aria-live="off">0 / 20,000</div>
+    </div>
+
+    <div class="fw-row">
+      <label class="fw-field" for="authorInput">
+        <span class="fw-label">닉네임</span>
+        <input class="fw-input" id="authorInput" type="text" maxlength="30" placeholder="이름 또는 별명" autocomplete="nickname">
+      </label>
+      <label class="fw-field fw-field-pin" id="pinField" for="pinInput">
+        <span class="fw-label" id="pinLabel">비밀번호 6자리</span>
+        <input class="fw-input fw-pin" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="숫자 6자리">
+      </label>
+    </div>
+    <p class="fw-hint" id="pinHint">수정·삭제 때 쓰는 6자리 숫자 · 평문으로 저장되지 않아요</p>
+
+    <!-- 수정 모드 전용: 비밀번호 확인됨 · 비밀번호 바꾸기 -->
+    <p class="fw-hint fw-verified" id="editHint" hidden></p>
+    <button type="button" class="chip-toggle prj-btn" id="newPinToggle" aria-pressed="false" hidden>
+      <span class="chip-toggle-label">🔑 비밀번호 바꾸기</span>
+      <span class="more-state" id="newPinState">안 함</span>
+    </button>
+    <label class="fw-field fw-field-newpin" id="newPinField" for="newPinInput" hidden>
+      <span class="fw-label">새 비밀번호 6자리</span>
+      <input class="fw-input fw-pin" id="newPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="숫자 6자리">
+    </label>
+
+    <!-- 공개 범위 순환토글: 🔒 나만보기 ↔ 🌐 모두보기 -->
+    <button type="button" class="vis-toggle prj-btn" id="visToggle" data-vis="private" aria-label="공개 범위: 나만보기 (누르면 모두보기)">
+      <span class="vis-main">
+        <span class="vis-sample" id="visSample">🔒 나만보기</span>
+        <span class="vis-desc" id="visDesc">이 기기에만 저장 · 아무에게도 보이지 않아요</span>
+      </span>
+      <span class="vis-state" id="visState">나만</span>
+    </button>
+
+    <p class="fw-error" id="formError" role="alert" hidden></p>
+    <button type="submit" class="save-btn prj-btn prj-btn-primary" id="saveBtn">발행하기</button>
+  </form>
+</main>
+
+<!-- ··· 더보기 시트: 글씨체 · 글자 크기 · 테마 · 로컬캐시 초기화 (blog.html 과 같은 4항목) -->
+<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기">
+  <div class="fs-sheet more-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title">더보기</h2>
+      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <div class="fs-list">
+      <button type="button" class="fs-item more-item prj-btn" id="fontSelectBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample">가 글씨체 고르기</span>
+          <span class="fs-desc" id="fontCurrent">온글잎 류류체</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
+      <div class="more-row">
+        <span class="more-row-label">글자 크기</span>
+        <span class="more-fs-mount" id="fontSizeMount"></span>
+      </div>
+      <button type="button" class="fs-item more-item prj-btn" id="themeBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample">테마</span>
+          <span class="fs-desc" id="themeDesc">화이트 모드 · 누르면 다크</span>
+        </span>
+        <span class="more-state" id="themeState">라이트</span>
+      </button>
+      <button type="button" class="fs-item more-item prj-btn" id="clearCacheBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample">🧹 로컬캐시 초기화</span>
+          <span class="fs-desc">일기·설정·글은 남기고 화면 캐시만 새로고침</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="sc-toast" id="fwToast" role="status" aria-live="polite"></div>
+
+<script src="assets/font-select.js"></script>
+<script src="assets/font-size-toggle.js"></script>
+<script src="assets/prj-btn-style.js"></script>
+<script src="assets/essay-store.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var ES = window.EssayStore;
+  var LIMITS = (ES && ES.LIMITS) || { title: 120, body: 20000, author: 30, pin: 6 };
+
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------------- 테마: 화이트 기본 ↔ 다크 순환토글 (tld_theme 공유) ---------------- */
+  var themeBtn = $('themeBtn'), themeState = $('themeState'), themeDesc = $('themeDesc'), themeMeta = $('themeColorMeta');
+  function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+  function syncThemeUI() {
+    var dark = isDark();
+    if (themeState) themeState.textContent = dark ? '다크' : '라이트';
+    if (themeDesc) themeDesc.textContent = dark ? '다크 모드 · 누르면 화이트' : '화이트 모드 · 누르면 다크';
+    if (themeMeta) themeMeta.setAttribute('content', dark ? '#0f1218' : '#f5fbf8');
+  }
+  function toggleTheme() {
+    var next = isDark() ? 'light' : 'dark';
+    if (next === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    try { localStorage.setItem('tld_theme', next); } catch (e) {}
+    syncThemeUI();
+  }
+
+  /* ---------------- ··· 더보기 시트 ---------------- */
+  var moreBackdrop = $('moreBackdrop');
+  var moreBtn = $('moreBtn');
+  function openMore() { moreBackdrop.classList.add('open'); moreBtn.setAttribute('aria-expanded', 'true'); }
+  function closeMore() { moreBackdrop.classList.remove('open'); moreBtn.setAttribute('aria-expanded', 'false'); }
+  moreBtn.addEventListener('click', function () {
+    if (moreBackdrop.classList.contains('open')) closeMore(); else openMore();
+  });
+  $('moreCloseBtn').addEventListener('click', closeMore);
+  moreBackdrop.addEventListener('click', function (e) { if (e.target === moreBackdrop) closeMore(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && moreBackdrop.classList.contains('open')) closeMore();
+  });
+  themeBtn.addEventListener('click', toggleTheme);
+  /* 글씨체 고르기는 자기 시트를 따로 연다 — 더보기 시트는 닫는다 */
+  $('fontSelectBtn').addEventListener('click', closeMore);
+
+  /* 토스트 */
+  var toastEl = $('fwToast'), toastTimer = null;
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
+
+  /* 🧹 로컬캐시 초기화 — 일기·설정·글(localStorage)과 IndexedDB 는 남기고 CacheStorage·SW 만 비운 뒤 캐시 우회 쿼리로 새로고침 */
+  $('clearCacheBtn').addEventListener('click', function () {
+    closeMore();
+    showToast('캐시를 비우고 새로고침합니다');
+    var jobs = [];
+    try {
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }));
+      }
+    } catch (e) {}
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }));
+      }
+    } catch (e) {}
+    var nextUrl = location.href;
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set('_cb', String(Date.now()));
+      nextUrl = u.toString();
+    } catch (e) {}
+    Promise.all(jobs).catch(function () {}).then(function () {
+      setTimeout(function () { window.location.replace(nextUrl); }, 700);
+    });
+  });
+
+  /* ---------------- 글씨체 (FontSelect) — tld_font 공유 ---------------- */
+  function rebaseAndGrow() {
+    if (window.writeFontSize && window.writeFontSize.rebase) window.writeFontSize.rebase();
+    requestAnimationFrame(function () { autoGrow(); });
+  }
+  if (window.FontSelect) {
+    window.FontSelect.init({
+      button: $('fontSelectBtn'),
+      storageKey: 'tld_font',
+      defaultFontId: 'gaegu',
+      cssVar: '--app-font',
+      scaleVar: '--font-scale',
+      onChange: function (font) {
+        var cur = $('fontCurrent');
+        if (cur && font) cur.textContent = font.name;
+        rebaseAndGrow();
+      }
+    });
+  }
+
+  /* ---------------- 글자 크기 (PickleFontSize) — tld_font_size_step 공유 ---------------- */
+  if (window.PickleFontSize) {
+    window.writeFontSize = window.PickleFontSize.mount($('fontSizeMount'), {
+      storageKey: 'tld_font_size_step',
+      compact: true,
+      exclude: [
+        '.head', '.fs-backdrop', '#moreBackdrop', '.sc-toast',
+        '.fw-count', '.fw-hint', '.fw-error', '.fw-label',
+        '.vis-desc', '.gate-desc', '.load-status', '.sr-label'
+      ],
+      getLang: function () { return 'ko'; },
+      showBadge: true,
+      onChange: function () { requestAnimationFrame(function () { autoGrow(); }); }
+    });
+  }
+
+  /* ---------------- 유리 버튼 (PrjBtnStyle) ---------------- */
+  if (window.PrjBtnStyle) {
+    window.PrjBtnStyle.init({
+      selector: 'button, a.prj-btn',
+      primarySelector: '.prj-btn-primary, .save-btn',
+      iconSelector: '.icon-btn',
+      soundEnabled: function () { return true; }
+    });
+  }
+
+  /* ================= 글 쓰기 / 고치기 ================= */
+  var mode = 'new';
+  var editId = null;
+  var editPost = null;
+  var editSource = null;
+  var vis = 'private';
+  var saving = false;
+  var changePinOn = false;
+
+  /* ---- 본문 자동 높이 · 글자 수 ---- */
+  function autoGrow() {
+    var el = $('bodyInput');
+    if (!el) return;
+    el.style.height = 'auto';
+    var h = Math.max(320, el.scrollHeight + 2);
+    el.style.height = h + 'px';
+  }
+  function syncCount() {
+    var n = $('bodyInput').value.length;
+    $('bodyCount').textContent = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' / 20,000';
+  }
+  $('bodyInput').addEventListener('input', function () { syncCount(); autoGrow(); });
+  window.addEventListener('resize', function () { autoGrow(); });
+
+  /* 숫자만 6자리 */
+  ['pinInput', 'newPinInput', 'gatePin'].forEach(function (id) {
+    var el = $(id);
+    if (!el) return;
+    el.addEventListener('input', function () {
+      var v = this.value.replace(/\D/g, '').slice(0, 6);
+      if (v !== this.value) this.value = v;
+    });
+  });
+
+  /* ---- 공개 범위 순환토글 ---- */
+  function setVis(v) {
+    vis = v === 'public' ? 'public' : 'private';
+    var isPub = vis === 'public';
+    $('visSample').textContent = isPub ? '🌐 모두보기' : '🔒 나만보기';
+    $('visDesc').textContent = isPub
+      ? '여백의 기록에 올라가 누구나 읽을 수 있어요'
+      : '이 기기에만 저장 · 아무에게도 보이지 않아요';
+    $('visState').textContent = isPub ? '모두' : '나만';
+    $('visToggle').setAttribute('data-vis', vis);
+    $('visToggle').setAttribute('aria-label', isPub ? '공개 범위: 모두보기 (누르면 나만보기)' : '공개 범위: 나만보기 (누르면 모두보기)');
+    updateEditHint();
+  }
+  $('visToggle').addEventListener('click', function () { setVis(vis === 'public' ? 'private' : 'public'); });
+
+  function updateEditHint() {
+    var hint = $('editHint');
+    if (!hint || mode !== 'edit' || !editPost) return;
+    var s = editSource, t = vis;
+    var msg;
+    if (s === 'private' && t === 'private') msg = '🔑 비밀번호 확인됨 · 이 글은 이 기기에만 저장돼 있어요';
+    else if (s === 'private' && t === 'public') msg = '🔑 비밀번호 확인됨 · 저장하면 🌐 모두보기로 올라가고 이 기기의 🔒 사본은 지워져요';
+    else if (s === 'public' && t === 'public') msg = '🔑 비밀번호 확인됨 · 저장하면 🌐 모두보기 글이 고쳐져요';
+    else msg = '🔑 비밀번호 확인됨 · 저장하면 🔒 나만보기로 옮겨져 이 기기에만 남아요';
+    hint.textContent = msg;
+  }
+
+  /* ---- 비밀번호 바꾸기 (수정 모드) ---- */
+  $('newPinToggle').addEventListener('click', function () {
+    changePinOn = !changePinOn;
+    this.setAttribute('aria-pressed', changePinOn ? 'true' : 'false');
+    $('newPinState').textContent = changePinOn ? '바꿈' : '안 함';
+    $('newPinField').hidden = !changePinOn;
+    if (changePinOn) setTimeout(function () { try { $('newPinInput').focus(); } catch (e) {} }, 40);
+    else $('newPinInput').value = '';
+  });
+
+  /* ---- 보기 전환 ---- */
+  function refreshFontSize() {
+    if (window.writeFontSize && window.writeFontSize.refresh) window.writeFontSize.refresh();
+    requestAnimationFrame(function () { autoGrow(); });
+  }
+  function showOnly(which) {
+    $('gateView').hidden = which !== 'gate';
+    $('missingView').hidden = which !== 'missing';
+    $('writeForm').hidden = which !== 'form';
+    $('loadStatus').hidden = which !== 'loading';
+    refreshFontSize();
+  }
+
+  function showGate() {
+    showOnly('gate');
+    setTimeout(function () { try { $('gatePin').focus(); } catch (e) {} }, 60);
+  }
+
+  function showMissing(res) {
+    var st = res && res.status;
+    if (st === 'static') {
+      $('missingTitle').textContent = '기본 글은 고칠 수 없어요';
+      $('missingDesc').textContent = '여백의 기록에 처음 올라간 기본 글은 이 화면에서 수정하거나 삭제할 수 없어요.';
+    } else if (st === 'unavailable' || st === 'permission-denied' || st === 'timeout' || st === 'offline' || st === 'unavailable' || st === 'error') {
+      $('missingTitle').textContent = '지금은 글을 불러올 수 없어요';
+      $('missingDesc').textContent = '네트워크 연결이나 모두보기 권한 때문에 이 글을 열지 못했어요. 잠시 뒤 다시 열어 주세요.';
+    } else {
+      $('missingTitle').textContent = '글을 찾을 수 없어요';
+      $('missingDesc').textContent = '이미 지워졌거나 주소가 바뀐 글일 수 있어요.';
+    }
+    showOnly('missing');
+  }
+
+  function showEditor() {
+    showOnly('form');
+    syncCount();
+    requestAnimationFrame(function () { autoGrow(); });
+    try { $('titleInput').focus(); } catch (e) {}
+  }
+
+  /* ---- 수정 모드 채우기 ---- */
+  function applyEditPost() {
+    mode = 'edit';
+    $('writeTitle').textContent = '✍️ 글 고치기';
+    document.title = '글 고치기 · 여백의 기록';
+    $('titleInput').value = editPost.title || '';
+    $('bodyInput').value = editPost.body || '';
+    $('authorInput').value = editPost.author || '';
+    $('pinField').hidden = true;
+    $('pinHint').hidden = true;
+    $('editHint').hidden = false;
+    $('newPinToggle').hidden = false;
+    $('saveBtn').textContent = '수정 저장';
+    changePinOn = false;
+    $('newPinToggle').setAttribute('aria-pressed', 'false');
+    $('newPinState').textContent = '안 함';
+    $('newPinField').hidden = true;
+    setVis(editPost.visibility === 'public' ? 'public' : 'private');
+    syncCount();
+  }
+
+  /* ---- 🔒 수정 게이트 (직접 ?edit= 로 들어온 경우) ---- */
+  function gateSubmit() {
+    var pin = $('gatePin').value;
+    var errEl = $('gateError');
+    function gateErr(msg) {
+      errEl.textContent = msg || '';
+      errEl.hidden = !msg;
+    }
+    if (!/^\d{6}$/.test(pin)) { gateErr('6자리 숫자를 넣어 주세요.'); return; }
+    if (!ES || !ES.isCryptoAvailable()) { gateErr('이 브라우저에서는 비밀번호를 확인할 수 없어요. https 주소에서 열어 주세요.'); return; }
+    if (!editPost) return;
+    gateErr('');
+    $('gateBtn').disabled = true;
+    ES.verifyPin(pin, editPost).then(function (ok) {
+      $('gateBtn').disabled = false;
+      if (!ok) {
+        gateErr('비밀번호가 맞지 않아요.');
+        $('gatePin').value = '';
+        try { $('gatePin').focus(); } catch (e) {}
+        return;
+      }
+      ES.grantEdit(editPost.id);
+      $('gatePin').value = '';
+      showEditor();
+    }).catch(function () {
+      $('gateBtn').disabled = false;
+      gateErr('비밀번호를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    });
+  }
+  $('gateBtn').addEventListener('click', gateSubmit);
+  $('gatePin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); gateSubmit(); } });
+
+  /* ---- 저장 ---- */
+  function showError(msg) {
+    var el = $('formError');
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  }
+  function setBusy(b) {
+    saving = b;
+    $('saveBtn').disabled = b;
+    if (b) $('saveBtn').textContent = mode === 'new' ? '발행하는 중…' : '저장하는 중…';
+    else $('saveBtn').textContent = mode === 'new' ? '발행하기' : '수정 저장';
+  }
+
+  function goToPost(id) {
+    window.location.href = 'blog.html#/post/' + encodeURIComponent(id);
+  }
+
+  function submitSave() {
+    if (saving) return;
+    showError('');
+    if (!ES) { showError('저장 모듈을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'); return; }
+
+    var title = $('titleInput').value.trim();
+    var body = $('bodyInput').value.replace(/^\s+|\s+$/g, '');
+    var author = $('authorInput').value.trim();
+
+    if (!title) { showError('제목을 적어 주세요.'); try { $('titleInput').focus(); } catch (e) {} return; }
+    if (!body) { showError('본문을 적어 주세요.'); try { $('bodyInput').focus(); } catch (e) {} return; }
+    if (!author) { showError('닉네임을 적어 주세요.'); try { $('authorInput').focus(); } catch (e) {} return; }
+    if (title.length > LIMITS.title) { showError('제목은 ' + LIMITS.title + '자까지 쓸 수 있어요.'); return; }
+    if (body.length > LIMITS.body) { showError('본문은 ' + LIMITS.body.toLocaleString('en-US') + '자까지 쓸 수 있어요.'); return; }
+    if (author.length > LIMITS.author) { showError('닉네임은 ' + LIMITS.author + '자까지 쓸 수 있어요.'); return; }
+    if (!ES.isCryptoAvailable()) { showError('이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'); return; }
+
+    if (mode === 'new') {
+      var pin = $('pinInput').value;
+      if (!/^\d{6}$/.test(pin)) { showError('비밀번호는 6자리 숫자로 넣어 주세요.'); try { $('pinInput').focus(); } catch (e) {} return; }
+      setBusy(true);
+      ES.createEssay({ title: title, body: body, author: author, pin: pin, visibility: vis }).then(function (res) {
+        ES.saveAuthor(author);
+        goToPost(res.post.id);
+      }).catch(function (err) {
+        setBusy(false);
+        showError((err && err.message) || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      });
+      return;
+    }
+
+    /* 수정 모드 */
+    var newPin = '';
+    if (changePinOn) {
+      newPin = $('newPinInput').value;
+      if (!/^\d{6}$/.test(newPin)) { showError('새 비밀번호는 6자리 숫자로 넣어 주세요.'); try { $('newPinInput').focus(); } catch (e) {} return; }
+    }
+    setBusy(true);
+    ES.updateEssay({
+      post: editPost,
+      source: editSource,
+      title: title,
+      body: body,
+      author: author,
+      visibility: vis,
+      newPin: newPin || null
+    }).then(function (res) {
+      ES.saveAuthor(author);
+      ES.clearEditGrant();
+      goToPost(res.post.id);
+    }).catch(function (err) {
+      setBusy(false);
+      showError((err && err.message) || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    });
+  }
+
+  $('writeForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitSave();
+  });
+
+  /* ---- 시작 ---- */
+  function boot() {
+    syncThemeUI();
+
+    if (!ES) {
+      $('missingTitle').textContent = '저장 모듈을 불러오지 못했어요';
+      $('missingDesc').textContent = '잠시 뒤 다시 열어 주세요.';
+      showOnly('missing');
+      return;
+    }
+
+    var params = new URLSearchParams(location.search);
+    var eid = params.get('edit');
+
+    if (eid) {
+      mode = 'edit';
+      editId = eid;
+      $('writeTitle').textContent = '✍️ 글 고치기';
+      document.title = '글 고치기 · 여백의 기록';
+      showOnly('loading');
+      ES.getEssay(eid).then(function (res) {
+        if (!res || !res.post) { showMissing(res || { status: 'missing' }); return; }
+        if (res.source === 'static') { showMissing({ status: 'static' }); return; }
+        editPost = res.post;
+        editSource = res.source;
+        applyEditPost();
+        if (ES.hasEditGrant(eid)) showEditor();
+        else showGate();
+      }).catch(function () {
+        showMissing({ status: 'error' });
+      });
+      return;
+    }
+
+    /* 새 글 — 기본은 🔒 나만보기 */
+    mode = 'new';
+    $('authorInput').value = ES.getSavedAuthor();
+    setVis('private');
+    showOnly('form');
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
