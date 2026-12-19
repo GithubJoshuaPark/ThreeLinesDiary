@@ -2,7 +2,7 @@
 
 > **이 문서의 성격**: 반드시 지켜야 할 **규칙(MUST / MUST NOT)** 체크리스트다.
 > 화면 구조·DOM ID·저장소 키·스키마 같은 **사실**은 [`../../AGENTS.md`](../../AGENTS.md), 실행 순서는 `.agents/skills/`를 본다.
-> 적용 시점: `index.html`·`blog.html`·`assets/*.js`·아이콘·OG·공유 카드·문구를 만들거나 고칠 때 **항상**.
+> 적용 시점: `index.html`·`blog.html`·`write.html`·`assets/*.js`·아이콘·OG·공유 카드·문구를 만들거나 고칠 때 **항상**.
 
 ---
 
@@ -19,7 +19,9 @@
 ## 2. 화면 구조 불변식
 
 - [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
-- [ ] **차일드 `blog.html` 더보기 시트는 4항목**만: `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화`. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `···`(`#moreBtn`)만.
+- [ ] **차일드 `blog.html` 더보기 시트는 4항목**만: `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화`. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
+- [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="blog.html"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
+- [ ] **작성자 글에만 수정·삭제**: 읽기 화면 `#ownerActions`는 `source`가 `public`/`private`일 때만 보인다(기본 글 `posts.json`은 `hidden`). 삭제·수정 전에는 6자리 비밀번호 모달(`#pinBackdrop`)을 거친다.
 - [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="blog.html"`인 `<a class="tap past-toggle prj-btn">`.
 - [ ] **선택지는 순환토글 우선**: ① 프랭클린 실행 기호(`#priorityStatusBtn`) ○ → ✓ done → ● doing → → carry → × cancel → ○ ② 테마 ☀️↔🌙 ③ 글자 크기 `Aa` 4단계(`기본/+2/+4/+6`) ④ A/B/C 등급(`#rankBtn`) ⑤ 기간 필터(달력 ‹ ›) ⑥ 글씨체는 시트에서 1개 선택. 버튼을 나열하지 않는다.
 - [ ] **선택지를 한 번에 나열해 고르게 하지 않는다** — 버튼 하나를 먼저 두고, 누른 뒤에 갈래를 보여 준다.
@@ -30,7 +32,7 @@
 
 ## 3. 모바일 390×844 우선 · 터치
 
-- [ ] **390×844 세로 화면에서 먼저** 확인한다. 가로 넘침 0px(`document.documentElement.scrollWidth === clientWidth === 390`), 잘림·겹침 0건 — 본체·`blog.html`·모든 시트 각각.
+- [ ] **390×844 세로 화면에서 먼저** 확인한다. 가로 넘침 0px(`document.documentElement.scrollWidth === clientWidth === 390`), 잘림·겹침 0건 — 본체·`blog.html`·`write.html`·모든 시트 각각.
 - [ ] `viewport`(`maximum-scale=1.0, user-scalable=no, viewport-fit=cover`), `touch-action: manipulation`, 전역 `user-select: none`(입력 textarea·`#postBody` 읽기 예외) 유지.
 - [ ] 터치 타깃 44×44px(원형 `···` `#moreMenuBtn`·얼굴 버튼 포함). `env(safe-area-inset-*)`로 홈 인디케이터·노치 회피.
 - [ ] 입력 줄(`.line`)은 최대 3줄 높이 후 내부 스크롤(`autoGrow`).
@@ -41,7 +43,7 @@
 
 - [ ] **화이트가 기본**이다. `html[data-theme="dark"]` 또는 `tld_theme === 'dark'`일 때만 다크. 첫 페인트 전에 `tld_theme`을 읽어 테마를 적용한다(깜빡임 방지). `theme-color` meta는 라이트 `#e3f6ee` / 다크 `#0a0f2c`.
 - [ ] 유리판 룩: 반투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울 모션, 최소 대비 4.5:1 이상. 새 컴포넌트는 라이트·다크 양쪽 색을 정의한다.
-- [ ] 두 페이지(`index.html`·`blog.html`)가 같은 테마를 쓴다.
+- [ ] 세 페이지(`index.html`·`blog.html`·`write.html`)가 같은 테마를 쓴다.
 
 ---
 
@@ -56,7 +58,7 @@
 
 ## 6. 버튼 & `PrjBtnStyle`
 
-- [ ] 모든 버튼(상단 얼굴·`···`, 하단 `지난 일기`·`내보내기`·`긴 글`, 모든 시트의 액션·닫기·썸네일, `blog.html`의 `←`·`···`·`✨ 공유 카드`·이전/다음·공유 카드 모달 버튼)은 `PrjBtnStyle`의 `.prj-btn` 클래스를 쓴다. 새 버튼에 별도 글래스 CSS를 만들지 않는다.
+- [ ] 모든 버튼(상단 얼굴·`···`, 하단 `지난 일기`·`내보내기`·`긴 글`, 모든 시트의 액션·닫기·썸네일, `blog.html`의 `←`·`✍️ 글쓰기`·`···`·`✨ 공유 카드`·이전/다음·수정·삭제·비밀번호 모달 버튼, `write.html`의 `← 목록`·`···`·발행하기·순환토글·게이트 확인)은 `PrjBtnStyle`의 `.prj-btn` 클래스를 쓴다. 새 버튼에 별도 글래스 CSS를 만들지 않는다.
 - [ ] `PrjBtnStyle.init` 옵션 유지 — 본체 `{selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary', iconSelector:'.btn-theme, .sc-close'}` / 차일드 `{selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary, .share-btn', iconSelector:'.sc-close, .icon-btn'}`. 물 수제비 3중 파동·G5 `783.99Hz` 솔 음·`.prj-pressed`.
 - [ ] 사운드는 사용자 제스처 뒤에만(`AudioContext` resume 재시도). 테마 전환·등급 변경·완료(`playDoneChime`) 등 기존 합성음 유지.
 
@@ -65,7 +67,7 @@
 ## 7. `🧹 로컬캐시 초기화` 규칙 (사용자 데이터 보존)
 
 - [ ] 두 페이지의 `#clearCacheBtn`은 **일기·설정을 남기고 화면 캐시만** 비운다: (본체) `flush()` → `caches.keys()` 전부 삭제 → SW 등록 전부 해제 → `?_cb=<timestamp>` 쿼리로 `location.replace()`. 차일드도 같은 과정(더보기 시트 닫기 포함).
-- [ ] **절대 지우지 않는다**: `localStorage`의 모든 일기 키 `j|YYYY-MM-DD|*`(1·2·3·rank·status·done), 설정 `tld_theme`·`tld_font`·`tld_font_size_step`·`tld_face_v1`·`tld_mission_v1`·`tld_share_bg_id`·`tld_share_bg_ls`, IndexedDB `tld_share_bg_db`(배경 사진). `localStorage.clear()`를 넣지 않는다.
+- [ ] **절대 지우지 않는다**: `localStorage`의 모든 일기 키 `j|YYYY-MM-DD|*`(1·2·3·rank·status·done), 설정 `tld_theme`·`tld_font`·`tld_font_size_step`·`tld_face_v1`·`tld_mission_v1`·`tld_share_bg_id`·`tld_share_bg_ls`, 🔒 나만보기 글 `tld_private_essays_v1`·`tld_essay_author_v1`, IndexedDB `tld_share_bg_db`(배경 사진). `localStorage.clear()`를 넣지 않는다.
 - [ ] 라벨·설명은 `🧹 로컬캐시 초기화` / `일기·설정은 남기고 화면 캐시만 새로고침`을 유지한다.
 
 ---
@@ -100,5 +102,6 @@
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
 - [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v27+로 올렸는가?
-- [ ] 11. verify-mobile-390 스킬(본체 + blog.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
+- [ ] 11. verify-mobile-390 스킬(본체 + blog.html + write.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
+- [ ] 12. 🔒 나만보기 글이 서버(Firestore)로 나가지 않고, 평문 비밀번호가 어디에도 저장되지 않았는가? 공유 카드에서 🔒 글은 QR·직링크를 뺐는가?
 ```
