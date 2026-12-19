@@ -49,7 +49,7 @@ ThreeLinesDiary/
 ├── scripts/
 │   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·data-i18n 참조·내장 사본) — 정본은 pickle-prjs-dash-board/scripts/
 │   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify·--embed)
-├── sw.js                       # 서비스 워커 (tld-v35 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
+├── sw.js                       # 서비스 워커 (tld-v36 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)
