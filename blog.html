@@ -403,7 +403,7 @@ html[data-theme="dark"] .vis-badge.vis-public { border-color: rgba(62, 201, 174,
   touch-action: manipulation;
 }
 
-/* 🔒 6자리 비밀번호 확인 모달 (수정 · 삭제) */
+/* 🔒 비밀번호 확인 모달 (수정 · 삭제) */
 #pinBackdrop { z-index: 10005; }
 .pin-sheet { padding: 16px 16px 16px; }
 .pin-desc { margin: 2px 2px 14px; font-size: 14px; line-height: 1.6; color: var(--soft); }
@@ -411,14 +411,14 @@ html[data-theme="dark"] .vis-badge.vis-public { border-color: rgba(62, 201, 174,
   display: block;
   width: 100%;
   height: 56px;
-  padding: 0 10px 0 22px;
+  padding: 0 14px;
   border-radius: 16px;
   border: 1px solid var(--line);
   background: var(--past-bg);
   color: var(--ink);
-  text-align: center;
-  font-size: 24px;
-  letter-spacing: .42em;
+  text-align: left;
+  font-size: 17px;
+  letter-spacing: .08em;
   outline: none;
   font-variant-numeric: tabular-nums;
 }
@@ -700,15 +700,15 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   </div>
 </div>
 
-<!-- 🔒 6자리 비밀번호 확인 모달 (수정 · 삭제) -->
+<!-- 🔒 비밀번호 확인 모달 (수정 · 삭제) -->
 <div class="fs-backdrop pin-backdrop" id="pinBackdrop" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
   <div class="fs-sheet pin-sheet">
     <div class="fs-head">
       <h2 class="fs-title" id="pinTitle">비밀번호 확인</h2>
       <button type="button" class="fs-close prj-btn" id="pinCloseBtn" aria-label="닫기">닫기</button>
     </div>
-    <p class="pin-desc" id="pinDesc">6자리 비밀번호를 넣어 주세요.</p>
-    <input class="pin-input" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="● ● ● ● ● ●" aria-label="6자리 비밀번호">
+    <p class="pin-desc" id="pinDesc">비밀번호(6자 이상)를 넣어 주세요.</p>
+    <input class="pin-input" id="pinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호 (6자 이상)">
     <p class="pin-error" id="pinError" role="alert" aria-live="assertive"></p>
     <button type="button" class="sc-btn sc-btn-primary prj-btn" id="pinConfirmBtn">확인</button>
   </div>
@@ -1076,7 +1076,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     }
   });
 
-  /* ---------------- 수정 · 삭제 — 6자리 비밀번호 확인 모달 ---------------- */
+  /* ---------------- 수정 · 삭제 — 비밀번호 확인 모달 ---------------- */
   var pinState = { mode: null, post: null, busy: false };
   var pinBackdrop = $('pinBackdrop');
 
@@ -1086,8 +1086,8 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     pinState.busy = false;
     $('pinTitle').textContent = mode === 'delete' ? '글 삭제' : '글 수정';
     $('pinDesc').textContent = mode === 'delete'
-      ? '이 글을 삭제하려면 6자리 비밀번호를 넣어 주세요.'
-      : '이 글을 고치려면 6자리 비밀번호를 넣어 주세요.';
+      ? '이 글을 삭제하려면 비밀번호(6자 이상)를 넣어 주세요.'
+      : '이 글을 고치려면 비밀번호(6자 이상)를 넣어 주세요.';
     $('pinInput').value = '';
     $('pinError').textContent = '';
     $('pinConfirmBtn').disabled = false;
@@ -1107,7 +1107,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     if (!ES) return;
     var errEl = $('pinError');
     var pin = $('pinInput').value;
-    if (!/^\d{6}$/.test(pin)) { errEl.textContent = '6자리 숫자를 넣어 주세요.'; return; }
+    if (!/^\S{6,32}$/.test(pin)) { errEl.textContent = '비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'; return; }
     if (!ES.isCryptoAvailable()) { errEl.textContent = 'https 주소에서만 비밀번호를 확인할 수 있어요.'; return; }
     var mode = pinState.mode, post = pinState.post;
     errEl.textContent = '';
@@ -1159,7 +1159,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   $('pinCloseBtn').addEventListener('click', closePin);
   pinBackdrop.addEventListener('click', function (e) { if (e.target === pinBackdrop) closePin(); });
   $('pinInput').addEventListener('input', function () {
-    var v = this.value.replace(/\D/g, '').slice(0, 6);
+    var v = this.value.replace(/\s+/g, '').slice(0, 32);
     if (v !== this.value) this.value = v;
   });
   $('pinInput').addEventListener('keydown', function (e) {

@@ -28,8 +28,8 @@
 | 저장소 | `GithubJoshuaPark/ThreeLinesDiary` (`main`) |
 | 목적 | 매일 세 줄(**오늘 마음에 남은 것 · 감사한 것 하나 · 내일의 우선순위 하나**)을 유리판 UI 위에 가볍게 적고 돌아보는 극단적 단순 일기 웹앱 + 같은 지붕 아래 긴 글 페이지 |
 | 기술 스택 | 단일 Vanilla HTML/CSS/JS: `index.html`(약 4,600줄 · 178 KB) + 차일드 `blog.html`(약 1,100줄) + `write.html`(약 800줄) + 정적 데이터 `data/posts.json` + 공용 `assets/essay-store.js`(Firestore 11.10.0 CDN ESM 동적 import) + PWA(`sw.js`, `manifest.webmanifest`). 프레임워크·번들러·빌드 없음. 외부 요청은 글씨체 웹폰트 · Firestore(`joshua-24f46`)뿐 |
-| Service Worker | `sw.js` — 캐시 이름 **`tld-v27`**, **Cache-First**(§3.5). 같은 오리진 정적 자산만 다루고 외부 요청은 그대로 통과 |
-| 현재 글 | `data/posts.json` `posts` 1편 — `id: "2026-12-19-unfinished-floor-house"`, `trackId: "simpleEssay"`, 2026-12-19. 여기에 Firestore `essays`(🌐 모두보기) · localStorage `tld_private_essays_v1`(🔒 나만보기)가 병합된다 |
+| Service Worker | `sw.js` — 캐시 이름 **`tld-v28`**, **Cache-First**(§3.5). 같은 오리진 정적 자산만 다루고 외부 요청은 그대로 통과 |
+| 현재 글 | `data/posts.json` `posts: []`(정적 기본 글 없음 — 2026-12-19 오늘 글을 Firestore로 이관) · Firestore `essays/2026-12-19-unfinished-floor-house`(🌐 모두보기 · author `Joshua` · `locationLine: "2026년 12월, 인천에서"` · `date: "2026-12-19"`) · localStorage `tld_private_essays_v1`(🔒 나만보기)가 병합된다 |
 | 기본 테마 | **화이트(라이트)** → `tld_theme === 'dark'`일 때만 다크 |
 
 ### 1.1 두 페이지 관계 (2026-12-19 피벗)
@@ -51,8 +51,8 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 ├── README.md                         # 프로젝트 소개·구조·실행·배포
 ├── index.html                        # ★ 본체 — 유리판 세 줄 일기 (마크업+CSS+JS, 약 4,600줄)
 ├── blog.html                         # ★ 차일드 《여백의 기록》 — 긴 글 목록·읽기(#/post/{id})·공유 카드·수정/삭제
-├── write.html                        # ★ ✍️ 긴 글 쓰기 / 고치기 — 🔒 나만보기 ↔ 🌐 모두보기 · 6자리 비밀번호
-├── sw.js                             # Service Worker (CACHE_NAME = 'tld-v27')
+├── write.html                        # ★ ✍️ 긴 글 쓰기 / 고치기 — 🔒 나만보기 ↔ 🌐 모두보기 · 비밀번호 (6자 이상 · 공백 제외 영문·숫자·특수문자)
+├── sw.js                             # Service Worker (CACHE_NAME = 'tld-v28')
 ├── manifest.webmanifest              # PWA (name "세 줄 일기 · Three Lines Diary", theme #e3f6ee)
 ├── data/
 │   └── posts.json                    # 통합 글 자료 (version 1 · tracks · posts[], §4 스키마) — 정적 기본 글
@@ -107,7 +107,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 - **목록 뷰(`#listView`)**: 헤더 `←`(`#homeBtn`, `href="./"` — 《세 줄 일기》 복귀) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`) · `···`(`#moreBtn`). 상태 문구 `#listStatus`, 글 카드 목록 `#postList`(제목 · `[배지] 작성자·날짜 | locationLine` · 2줄 미리보기). 카드 링크 `#/post/{encodeURIComponent(id)}`, 카드에 `data-source`(`static`|`public`|`private`)·`data-post-id` 속성.
 - **배지(`.vis-badge`)**: `기본 글`(`static`, `data/posts.json`) · `🌐 모두보기`(`public`, Firestore) · `🔒 나만보기`(`private`, localStorage). 사용자 글은 작성자 닉네임 · 날짜(`YYYY.MM.DD`), 기본 글은 `locationLine`(`2026년 12월, 인천에서`)을 보인다.
 - **읽기 뷰(`#postView`, 해시 라우팅 `#/post/{id}`)**: 헤더 `←`(`#backBtn`, 목록으로) · `···`(`#moreBtnPost`), `#postTitle` · `#postVisBadge` + `#postLocation`(`.post-sub`) · `#postBody`(문단 줄간격 1.85, `white-space: pre-wrap`, **`textContent`로만 렌더링 — HTML 삽입 금지**) · `✨ 공유 카드`(`#shareBtn`) · `#ownerActions`(작성자 글일 때만: `#editBtn` `✏️ 수정`, `#deleteBtn` `🗑 삭제` — 기본 글에서는 `hidden`) · `#postNav`(글이 2편 이상일 때만 노출: `#prevBtn`, `#nextBtn`).
-- **수정 · 삭제 모달(`#pinBackdrop`, z-index 10005)**: `#pinTitle`, `#pinDesc`, `#pinInput`(`type=password inputmode=numeric maxlength=6`, 숫자만), `#pinError`, `#pinConfirmBtn`, `#pinCloseBtn`. `✏️ 수정` → 6자리 비밀번호 확인(`EssayStore.verifyPin`) → 맞으면 `EssayStore.grantEdit(id)`(sessionStorage `tld_edit_grant_v1`, 15분) 후 `write.html?edit={id}`로 이동. `🗑 삭제` → 확인 후 `EssayStore.removeEssay(id, source)`(🔒 local / 🌐 Firestore delete) → 목록으로.
+- **수정 · 삭제 모달(`#pinBackdrop`, z-index 10005)**: `#pinTitle`, `#pinDesc`, `#pinInput`(`type=password inputmode=text maxlength=32`, 공백 제외 6~32자 — 영문·숫자·특수문자), `#pinError`, `#pinConfirmBtn`, `#pinCloseBtn`. `✏️ 수정` → 비밀번호(6자 이상) 확인(`EssayStore.verifyPin`) → 맞으면 `EssayStore.grantEdit(id)`(sessionStorage `tld_edit_grant_v1`, 15분) 후 `write.html?edit={id}`로 이동. `🗑 삭제` → 확인 후 `EssayStore.removeEssay(id, source)`(🔒 local / 🌐 Firestore delete) → 목록으로.
 - **더보기 시트(`#moreBackdrop`, `#moreCloseBtn`)** — **4개만**: `#fontSelectBtn`(가 글씨체 고르기, `#fontCurrent`) · `#fontSizeMount`(글자 크기, PickleFontSize) · `#themeBtn`(테마, `#themeDesc`, `#themeState`) · `#clearCacheBtn`(🧹 로컬캐시 초기화). `《세 줄 일기》 열기` 링크는 두지 않는다(`←`가 복귀).
 - **공유 카드 모달(`#shareBackdrop`, z-index 10006)**: `#scSheet`, `#scCloseBtn`, `#scPreviewImg`, `#scLoading`, `#scShareBtn`, `#scSaveBtn`, `#scToast`. `window.BlogShareCard.open(post)` / `BlogShareCard.init()`. 파일명 `여백의기록_{date}.png`. `🔒 나만보기` 글은 `noLink: true` 사본으로 열어 QR·직링크·링크 복사를 빼고 카드 이미지만 저장·공유하며, 열 때 토스트 `🔒 나만보기 글은 링크 공유가 제한됩니다 · 카드로만 저장할 수 있어요`를 띄운다.
 - **글 불러오기**: `EssayStore.loadAll(onStoreUpdate)` → `data/posts.json`(정적) ➕ Firestore `essays`(🌐) ➕ localStorage `tld_private_essays_v1`(🔒) 병합·최신순. 정적 글이 먼저 오면 한 번, Firestore 응답(성공·실패)이 오면 한 번 더 `route()`·`renderList()`한다. 같은 글을 보고 있는 중이면 다시 그리지 않는다. Firestore 실패는 콘솔 에러 없이 조용히 넘긴다(`EssayStore.summary().firestore.status`로 확인).
@@ -122,10 +122,10 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 ### 3.2b 글쓰기 `write.html` (✍️ 긴 글 쓰기 / 고치기)
 
 - **헤더**: `← 목록`(`#backLink`, `href="blog.html"`, 44px 알약) · 제목 `#writeTitle`(`✍️ 긴 글 쓰기` / 수정 시 `✍️ 글 고치기`) · `···`(`#moreBtn`). 더보기 시트는 blog.html과 같은 4항목(`#fontSelectBtn`·`#fontSizeMount`·`#themeBtn`·`#clearCacheBtn`, `#moreBackdrop`·`#moreCloseBtn`). 🧹 로컬캐시 초기화는 CacheStorage·SW만 비우고 `localStorage`·IndexedDB는 보존(`?_cb=` 새로고침).
-- **새 글 폼(`#writeForm`)**: 유리 카드(`.fw-card`) 안 `#titleInput`(≤120자) · `#bodyInput`(textarea ≤20,000자, 자동 높이, 최소 320px) · `#bodyCount`(`0 / 20,000`), 아래 `.fw-row`에 `#authorInput`(닉네임 ≤30자) · `#pinField`/`#pinInput`(비밀번호 6자리, `type=password inputmode=numeric maxlength=6`, 숫자만). 안내 `#pinHint`. 공개 범위 순환토글 `#visToggle`(`data-vis="private"|"public"`, `#visSample`·`#visDesc`·`#visState`): 기본 `🔒 나만보기`, 누르면 `🌐 모두보기`. 오류 `#formError`(`role=alert`), 제출 `#saveBtn`(`발행하기` / 수정 시 `수정 저장`, `.prj-btn.prj-btn-primary`).
+- **새 글 폼(`#writeForm`)**: 유리 카드(`.fw-card`) 안 `#titleInput`(≤120자) · `#bodyInput`(textarea ≤20,000자, 자동 높이, 최소 320px) · `#bodyCount`(`0 / 20,000`), 아래 `.fw-row`에 `#authorInput`(닉네임 ≤30자) · `#pinField`/`#pinInput`(비밀번호 6자 이상, `type=password inputmode=text maxlength=32`, 공백 제외 영문·숫자·특수문자). 라벨 `#pinLabel` `비밀번호 (6자 이상)`, 안내 `#pinHint` `수정·삭제 때 쓰는 비밀번호 · 영문·숫자·특수문자 6자 이상 · 평문으로 저장되지 않아요`. 공개 범위 순환토글 `#visToggle`(`data-vis="private"|"public"`, `#visSample`·`#visDesc`·`#visState`): 기본 `🔒 나만보기`, 누르면 `🌐 모두보기`. 오류 `#formError`(`role=alert`), 제출 `#saveBtn`(`발행하기` / 수정 시 `수정 저장`, `.prj-btn.prj-btn-primary`).
 - **`🔒 나만보기`**: Firestore로 절대 보내지 않고 `EssayStore.createEssay` → `localStorage` `tld_private_essays_v1`에만 저장. 발행 후 `blog.html#/post/{id}`로 이동.
 - **`🌐 모두보기`**: Firestore `joshua-24f46` `essays/{id}`에 `setDoc`. 실패(규칙 미게시 `permission-denied`·오프라인·타임아웃) 시 입력을 그대로 두고 `#formError`에 친절한 안내(예: `🌐 모두보기는 지금 저장할 수 없어요 — Firestore 보안 규칙 게시가 필요해요. 🔒 나만보기로 바꾸면 이 기기에 안전하게 보관돼요.`)를 보여 준다.
-- **수정 모드(`write.html?edit={id}`)**: `EssayStore.getEssay(id)`로 찾는다. `sessionStorage` `tld_edit_grant_v1`(blog의 비밀번호 모달이 채워 줌, 15분)이 있으면 바로 편집, 없으면 `#gateView`(`#gatePin`·`#gateError`·`#gateBtn`)에서 6자리 비밀번호를 확인해야 `#writeForm`이 열린다. 수정 모드에서는 `#pinField`·`#pinHint`가 숨고 `#editHint`(🔑 비밀번호 확인됨 문구) · `#newPinToggle`(`aria-pressed`, `#newPinState`) · `#newPinField`/`#newPinInput`(비밀번호 바꾸기, 새로우면 새 salt+hash)가 보인다. 공개 범위를 바꾸면 `EssayStore.updateEssay`가 `private ↔ public` 이동을 처리한다(🔒→🌐: Firestore 성공 뒤 로컬 사본 삭제 / 🌐→🔒: 로컬 저장 뒤 Firestore 삭제 실패 시 로컬 사본 되돌림). 저장 성공 후 `tld_edit_grant_v1` 삭제 · `blog.html#/post/{id}`로 이동.
+- **수정 모드(`write.html?edit={id}`)**: `EssayStore.getEssay(id)`로 찾는다. `sessionStorage` `tld_edit_grant_v1`(blog의 비밀번호 모달이 채워 줌, 15분)이 있으면 바로 편집, 없으면 `#gateView`(`#gatePin`·`#gateError`·`#gateBtn`)에서 비밀번호(6자 이상)를 확인해야 `#writeForm`이 열린다. 수정 모드에서는 `#pinField`·`#pinHint`가 숨고 `#editHint`(🔑 비밀번호 확인됨 문구) · `#newPinToggle`(`aria-pressed`, `#newPinState`) · `#newPinField`/`#newPinInput`(비밀번호 바꾸기, 새로우면 새 salt+hash)가 보인다. 공개 범위를 바꾸면 `EssayStore.updateEssay`가 `private ↔ public` 이동을 처리한다(🔒→🌐: Firestore 성공 뒤 로컬 사본 삭제 / 🌐→🔒: 로컬 저장 뒤 Firestore 삭제 실패 시 로컬 사본 되돌림). 저장 성공 후 `tld_edit_grant_v1` 삭제 · `blog.html#/post/{id}`로 이동.
 - **글 없음(`#missingView`)**: `#missingTitle`·`#missingDesc`·`#missingBack`. 기본 글(`static`)은 “기본 글은 고칠 수 없어요”, Firestore 권한/네트워크 실패로 못 찾으면 “지금은 글을 불러올 수 없어요”, 그 밖에는 “글을 찾을 수 없어요”.
 - **메타**: `og:url` = `…/write.html`, `og:image` = `…/og-image.png`, `apple-mobile-web-app-title` = `긴 글 쓰기`. `--app-font`·`tld_theme`·`tld_font`·`tld_font_size_step` 공유. `button, input, textarea, select, a { font-family: inherit; }`, 모든 버튼 `.prj-btn`, 본문 textarea 입력 글자는 `user-select: text` 허용.
 - **초기화 스크립트**: `FontSelect.init({button:$('fontSelectBtn'), storageKey:'tld_font', defaultFontId:'gaegu', cssVar:'--app-font', scaleVar:'--font-scale', onChange → rebase + autoGrow})`, `PickleFontSize.mount($('fontSizeMount'), {storageKey:'tld_font_size_step', compact:true, exclude:[…], onChange → autoGrow})`, `PrjBtnStyle.init({selector:'button, a.prj-btn', primarySelector:'.prj-btn-primary, .save-btn', iconSelector:'.icon-btn'})`, SW 등록.
@@ -133,9 +133,9 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 ### 3.2c 저장소 `assets/essay-store.js` (`window.EssayStore`)
 
 - **Firebase 설정**: 프로젝트 `joshua-24f46`(공개 웹 클라이언트 설정 `FIREBASE_CONFIG`), SDK `11.10.0`을 `https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js`·`firebase-firestore.js`에서 **필요할 때만 동적 `import()`**(`loadFirebase()` → `getFirestore(app)`). 실패 시 `_fbPromise` 초기화 후 `unavailable`로 분류.
-- **6자리 비밀번호**: `makeSalt()` 16바이트 무작위 hex(32자) → `hashPin(pin, salt)` = SHA-256(`salt + ":" + pin`) 64자 hex (`crypto.subtle.digest`). `verifyPin(pin, record)` 상수 시간 비교. 평문 비밀번호는 저장하지 않는다. `isCryptoAvailable()`은 `crypto.subtle`·`crypto.getRandomValues`와 secure context(`isSecureContext` 또는 `localhost`·`127.0.0.1`·`::1`)를 확인한다.
+- **비밀번호 (6~32자 · 공백 제외 · 영문·숫자·특수문자)**: `PIN_RE = /^\S{6,32}$/` · `isValidPin(pin)` · `LIMITS.pin = 32`(최소 6). 기존 숫자 6자리 비밀번호도 패턴을 그대로 통과한다. `makeSalt()` 16바이트 무작위 hex(32자) → `hashPin(pin, salt)` = SHA-256(`salt + ":" + pin`) 64자 hex (`crypto.subtle.digest`). `verifyPin(pin, record)` 상수 시간 비교. 평문 비밀번호는 저장하지 않는다. `isCryptoAvailable()`은 `crypto.subtle`·`crypto.getRandomValues`와 secure context(`isSecureContext` 또는 `localhost`·`127.0.0.1`·`::1`)를 확인한다.
 - **레코드 필드**: `id`(새 글 `essay-YYYYMMDD-<8hex>`), `trackId:"simpleEssay"`, `title`, `body`, `excerpt`(자동 발췌 ≤120자), `author`, `date`(`YYYY-MM-DD`, 작성일), `locationLine`(`2026년 12월 19일 · 닉네임`), `pinHash`, `salt`, `visibility`(`"public"|"private"`), `createdAt`, `updatedAt`(ISO 문자열), `tags:[]`, `keywords:[]`, `embedding:null`, `relatedIds:[]`. 병합 목록 항목에는 `source`(`static`|`public`|`private`)가 덮어 씌워지며 저장 레코드에는 들어가지 않는다.
-- **API**: `loadAll(onUpdate)` · `refresh()` · `merged()` · `summary()` · `getEssay(id)` · `createEssay({title,body,author,pin,visibility})` · `updateEssay({post,source,title,body,author,visibility,newPin})` · `removeEssay(id, source)` · `verifyPin` · `hashPin` · `makeSalt` · `buildExcerpt` · `koreanDate` · `dateLine` · `shortDate` · `todayKey` · `newId` · `grantEdit`/`hasEditGrant`/`clearEditGrant` · `getSavedAuthor`/`saveAuthor`.
+- **API**: `loadAll(onUpdate)` · `refresh()` · `merged()` · `summary()` · `getEssay(id)` · `createEssay({title,body,author,pin,visibility})` · `updateEssay({post,source,title,body,author,visibility,newPin})` · `removeEssay(id, source)` · `verifyPin` · `isValidPin` · `hashPin` · `makeSalt` · `buildExcerpt` · `koreanDate` · `dateLine` · `shortDate` · `todayKey` · `newId` · `grantEdit`/`hasEditGrant`/`clearEditGrant` · `getSavedAuthor`/`saveAuthor`.
 - **오류 분류**(`summary().firestore.status`): `idle` · `loading` · `ok` · `permission-denied` · `unavailable` · `timeout` · `offline` · `error`. 목록 조회는 실패해도 예외를 던지지 않고 정적 글·🔒 글만 보여 준다. 저장/수정/삭제 실패는 `Error.message`에 사용자 안내문을 담아 던진다.
 
 ### 3.3 `index.html`·`blog.html`·`write.html` DOM ID 전체
@@ -178,12 +178,12 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 
 **IndexedDB**: DB `tld_share_bg_db` · object store `backgrounds`(keyPath `id`, index `createdAt`) — 레코드 `{ id, dataUrl, createdAt }`. 업로드 사진은 최대 변 1200px 리사이징 · JPEG 0.86, 최근 8장 보관(초과 시 가장 오래된 것 삭제), 개별 삭제 `×` 가능.
 
-### 3.5 `sw.js` 캐싱 전략 (현재 `CACHE_NAME = 'tld-v27'`)
+### 3.5 `sw.js` 캐싱 전략 (현재 `CACHE_NAME = 'tld-v28'`)
 
 - **ASSETS**(설치 시 `c.addAll`): `./`, `./index.html`, `./blog.html`, `./write.html`, `./data/posts.json`, `./manifest.webmanifest`, `./assets/font-select.js`, `./assets/font-size-toggle.js`, `./assets/share-card.js`, `./assets/blog-share-card.js`, `./assets/prj-btn-style.js`, `./assets/essay-store.js`, `./apple-touch-icon.png`, `./icon-192.png`, `./icon-512.png`, `./favicon-32.png`.
 - `install`: `c.addAll(ASSETS)` + `self.skipWaiting()`. `activate`: 현재 `CACHE_NAME`이 아닌 캐시 삭제 + `self.clients.claim()`.
 - `fetch`: GET만. **같은 오리진(`url.origin === self.location.origin`)만 처리** — `firestore.googleapis.com`·`www.gstatic.com`·웹폰트 같은 외부 요청은 가로채지도, 캐싱하지도 않고 `return`으로 브라우저에 맡긴다. 같은 오리진은 **Cache-First** — `caches.match(request)`가 있으면 캐시 반환, 없으면 네트워크(`fetch`). 네트워크 결과를 캐시에 저장하지 않는다(동적 캐시 없음).
-- **함의**: `index.html`·`blog.html`·`write.html`·`data/posts.json`·`assets/*.js`·`og-image.png`(HTML meta) 등 내용이 바뀌면 반드시 `CACHE_NAME`을 올려야 사용자에게 반영된다. 현재 `tld-v27` → **다음 변경 시 `tld-v28`**. `og-image.png`는 `sw.js` ASSETS에 없지만 HTML meta·HTTP 캐시를 고려해 바꾸면 `?v=` 쿼리를 올린다(index는 `?v=4`).
+- **함의**: `index.html`·`blog.html`·`write.html`·`data/posts.json`·`assets/*.js`·`og-image.png`(HTML meta) 등 내용이 바뀌면 반드시 `CACHE_NAME`을 올려야 사용자에게 반영된다. 현재 `tld-v28` → **다음 변경 시 `tld-v29`**. `og-image.png`는 `sw.js` ASSETS에 없지만 HTML meta·HTTP 캐시를 고려해 바꾸면 `?v=` 쿼리를 올린다(index는 `?v=4`).
 - **🧹 로컬캐시 초기화(본체·blog·write `#clearCacheBtn`)**: `caches.keys()` 전부 삭제 → SW 등록 전부 `unregister()` → `location.href`에 `_cb=<Date.now()>`를 붙여 새로고침(본체는 `flush()` → 토스트 먼저). **`localStorage`(일기 `j|*`·설정 `tld_*`·🔒 글 `tld_private_essays_v1`)와 IndexedDB(`tld_share_bg_db`)는 지우지 않는다.**
 
 ---
@@ -198,10 +198,10 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
   "embeddingDim": null,
   "posts": [
     {
-      "id": "2026-12-19-unfinished-floor-house",
+      "id": "2026-12-20-example-slug",
       "trackId": "simpleEssay",
-      "title": "아직 바닥이 완성되지 않은 집",
-      "date": "2026-12-19",
+      "title": "제목",
+      "date": "2026-12-20",
       "locationLine": "2026년 12월, 인천에서",
       "excerpt": "목록 카드에 두 줄까지 보이는 첫 문장 미리보기",
       "body": "본문 원문. 빈 줄(\\n\\n)로 문단을 나누고, 문단 안의 줄바꿈은 그대로 둔다.",
@@ -213,6 +213,8 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
   ]
 }
 ```
+
+> 2026-12-19 현재 `data/posts.json`은 `posts: []`만 둔다. 〈아직 바닥이 완성되지 않은 집〉(`id: "2026-12-19-unfinished-floor-house"`)은 Firestore `essays/2026-12-19-unfinished-floor-house`(🌐 모두보기 · author `Joshua`)로 이관됐다.
 
 **최상위**
 
@@ -242,6 +244,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 
 **렌더링 계약**
 
+- 2026-12-19 기준 `data/posts.json`은 `posts: []`이고, 〈아직 바닥이 완성되지 않은 집〉(`id: "2026-12-19-unfinished-floor-house"`)은 Firestore `essays/2026-12-19-unfinished-floor-house`(🌐 모두보기 · author `Joshua` · `locationLine: "2026년 12월, 인천에서"`)로 이관됐다 — 같은 `id`를 `posts.json`에도 두면 중복 노출되므로 정적 글은 넣지 않는다(기존 공유 링크·QR `#/post/2026-12-19-unfinished-floor-house` 호환을 위해 id는 그대로다).
 - `blog.html`은 `data/posts.json`의 글을 `EssayStore.loadAll`이 정규화해 `source:"static"`으로 합치고, **Firestore `essays`(🌐 모두보기 · `source:"public"`) · localStorage `tld_private_essays_v1`(🔒 나만보기 · `source:"private"`)** 를 더해 최신순(`date` ↓, 같으면 `createdAt` ↓)으로 그린다. 세 출처 모두 `trackId === 'simpleEssay'`(없으면 기본값, `TRACK_BLOG`·`EssayStore.TRACK`)만 글 목록·읽기·이전/다음에 쓴다. `"threeLineDiary"` 글은 섞이지 않는다.
 - Firestore `essays/{id}` 문서와 localStorage 레코드 필드는 §3.2c와 같다(`id, trackId, title, body, excerpt, author, date, locationLine, pinHash, salt, visibility, createdAt, updatedAt, tags, keywords, embedding, relatedIds`). 문서 ID는 글 `id`와 같고 `visibility === 'public'`인 문서만 목록에 읽는다. `data/posts.json` 은 정적 기본 글 전용이고, `write.html`을 만드는 사용자 글은 이 파일을 건드리지 않는다.
 - 확장 필드(`version`·`tracks`·`embeddingModel`·`embeddingDim`·`tags`·`keywords`·`embedding`·`relatedIds`)는 **있어도 없어도 화면이 그대로 동작**해야 한다. 필드를 추가할 때 `blog.html` 렌더 코드를 고칠 필요가 없도록 화면은 자기가 쓰는 필드만 읽는다.
@@ -254,7 +257,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 | 단계 | 무엇을 | 정본 |
 |---|---|---|
 | 1 | 새 글(`data/posts.json`)·공유 카드·설정 변경 — 글 원문 보존 | `.agents/skills/manage-diary-and-essay/SKILL.md` |
-| 2 | `sw.js` `CACHE_NAME` 상향(현재 `tld-v27` → `tld-v28` 이상) | 같은 스킬 4단계 |
+| 2 | `sw.js` `CACHE_NAME` 상향(현재 `tld-v28` → `tld-v29` 이상) | 같은 스킬 4단계 |
 | 3 | 390×844 로컬 검증(본체 + `blog.html` + `write.html`, 라이트/다크) | `verify-mobile-390` 스킬 |
 | 4 | `main` 커밋·푸시 → raw MD5·라이브 HTTP 200·Playwright 라이브 | `01-deploy-and-verify.md` |
 | 5 | `pickle-prjs-dash-board/data/dashboard.json` 동기화 | `manage-diary-and-essay` 스킬 6단계 |
@@ -283,7 +286,7 @@ python3 -m http.server 8000       # → http://localhost:8000/  (차일드: /blo
 - **`data/posts.json` 직접 수정**: `blog.html`이 `fetch('./data/posts.json')`로 읽는다. 배열·잘못된 JSON이면 목록이 비어 보인다. 수정 후 `python3 -m json.tool data/posts.json`으로 검증한다.
 - **얼굴 사진·배경 사진**: 서버로 전송하지 않고 `tld_face_v1`(localStorage)·IndexedDB에만 저장한다. 개인정보 안내 문구를 유지한다.
 - **🔒 나만보기 글**: `localStorage` `tld_private_essays_v1`에만 있고 서버로 보내지 않는다. 공유 카드에서는 `noLink`로 QR·직링크를 뺀다(다른 사람이 링크로 열 수 없으므로).
-- **Firestore 보안 규칙 (`joshua-24f46` `essays`)**: 규칙은 Firebase 콘솔의 사용자 소유 영역이라 에이전트가 게시하지 않는다. 2026-12-19 확인 시 읽기·쓰기 모두 `PERMISSION_DENIED`(규칙 미게시)여서 🌐 모두보기 저장은 “권한 필요” 안내로 끝난다. 규칙을 게시하면 같은 코드가 그대로 동작한다 — 예: `match /essays/{id} { allow read: if true; allow create, update: if request.resource.data.trackId == 'simpleEssay' && request.resource.data.body is string && request.resource.data.body.size() <= 20000 && request.resource.data.title is string && request.resource.data.title.size() <= 120 && request.resource.data.pinHash.matches('^[0-9a-f]{64}$'); allow delete: if true; }`.
+- **Firestore 보안 규칙 (`joshua-24f46` `essays`)**: 규칙은 Firebase 콘솔의 사용자 소유 영역이라 에이전트가 게시하지 않는다. 2026-12-19 14:24 사용자가 콘솔에서 규칙을 게시했다 — `allow read: if true`, `create, update`는 `trackId == 'simpleEssay'` · `body`≤20,000 · `title`≤120 · `author`≤30 · `pinHash` 64자 · `visibility == 'public'` · `id == essayId`, `allow delete: if true`. 같은 날 라이브 라운드트립(작성→목록/새 방문자 조회→수정→삭제) **69/69 PASS**와 오늘 글의 🌐 모두보기 등록으로 동작을 확인했다.
 - **Firestore SDK 연결**: 모듈형 11.10.0을 gstatic CDN에서 `import()`하며, WebChannel(`firestore.googleapis.com/.../Listen/channel`) 연결을 페이지가 살아 있는 동안 열어 둔다. 자동화 테스트의 `networkidle` 대기는 끝나지 않으므로 `domcontentloaded`/`load` + 고정 대기를 쓴다(`verify-mobile-390`). `sw.js`는 외부 오리진을 가로채지 않는다.
-- **6자리 비밀번호의 한계**: PIN 해시는 문서에 함께 공개되므로 6자리 숫자(100만 가지)는 무단 수정을 막는 가벼운 안전장치이지 강한 인증이 아니다. 평문은 어디에도 저장하지 않는다.
-- **README 이력**: 2026-12-19에 `tld-v24`·차일드 더보기 3개 서술을 `tld-v25`·현행 4개 기준으로 정정했다. 같은 날 공유 카드 QR·글 직링크 자동복사 배포에서 `tld-v26`으로 올렸고, 이어서 ✍️ 긴 글 쓰기(`write.html`)·`EssayStore`·Firestore ·🔒/🌐 공개 범위 배포에서 `tld-v27`으로 올렸다. 문서와 코드가 어긋나면 코드·이 AGENTS.md가 정본이다.
+- **비밀번호의 한계**: PIN 해시(`salt` 포함)는 문서에 함께 공개되므로 비밀번호는 무단 수정을 막는 가벼운 안전장치이지 강한 인증이 아니다. 2026-12-19부터 숫자 6자리 제한을 풀어 **6~32자(공백 제외 영문·숫자·특수문자)**를 받는다. 평문은 어디에도 저장하지 않는다.
+- **README 이력**: 2026-12-19에 `tld-v24`·차일드 더보기 3개 서술을 `tld-v25`·현행 4개 기준으로 정정했다. 같은 날 공유 카드 QR·글 직링크 자동복사 배포에서 `tld-v26`으로 올렸고, 이어서 ✍️ 긴 글 쓰기(`write.html`)·`EssayStore`·Firestore ·🔒/🌐 공개 범위 배포에서 `tld-v27`으로 올렸다. 같은 날 오후 비밀번호 6~32자 확장(숫자 6자리 제한 해제)과 오늘 글의 Firestore 🌐 모두보기 이관(`2026-12-19-unfinished-floor-house`, `posts.json` `posts: []`)에서 `tld-v28`으로 올렸다. 문서와 코드가 어긋나면 코드·이 AGENTS.md가 정본이다.

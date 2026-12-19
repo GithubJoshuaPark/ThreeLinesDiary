@@ -38,7 +38,7 @@
   《여백의 기록》 — 긴 글 쓰기(write.html). blog.html 의 감성(민트·라벤더 아침빛 유리판)을 그대로 잇는다.
   - 🔒 나만보기 : 이 기기의 localStorage 에만 저장 (서버로 보내지 않음)
   - 🌐 모두보기 : Firebase Firestore essays 컬렉션
-  - 6자리 비밀번호 : SHA-256(salt + ":" + pin) 해시만 저장 (assets/essay-store.js)
+  - 비밀번호 (6~32자 · 공백 제외 · 영문·숫자·특수문자) : SHA-256(salt + ":" + pin) 해시만 저장 (assets/essay-store.js)
 */
 :root {
   --bg1: #f5fbf8;
@@ -325,7 +325,7 @@ main {
   line-height: 1.45;
   border-radius: 0;
 }
-.fw-pin { letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.fw-pin { letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 .fw-hint {
   margin: 10px 4px 0;
   font-size: 12.5px;
@@ -419,9 +419,9 @@ main {
   border: 1px solid var(--line);
   background: var(--past-bg);
   color: var(--ink);
-  text-align: center;
-  font-size: 24px;
-  letter-spacing: .42em;
+  text-align: left;
+  font-size: 17px;
+  letter-spacing: .08em;
   outline: none;
   font-variant-numeric: tabular-nums;
 }
@@ -519,8 +519,8 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
     <div class="fw-card gate-card">
       <p class="gate-lock" aria-hidden="true">🔒</p>
       <h2 class="gate-title">비밀번호 확인</h2>
-      <p class="gate-desc">이 글을 고치려면 6자리 비밀번호가 필요해요.</p>
-      <input class="pin-input" id="gatePin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="● ● ● ● ● ●" aria-label="6자리 비밀번호">
+      <p class="gate-desc">이 글을 고치려면 비밀번호(6자 이상)가 필요해요.</p>
+      <input class="pin-input" id="gatePin" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호 (6자 이상)">
       <p class="fw-error" id="gateError" role="alert" hidden></p>
       <button type="button" class="save-btn prj-btn prj-btn-primary" id="gateBtn">확인</button>
     </div>
@@ -553,11 +553,11 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
         <input class="fw-input" id="authorInput" type="text" maxlength="30" placeholder="이름 또는 별명" autocomplete="nickname">
       </label>
       <label class="fw-field fw-field-pin" id="pinField" for="pinInput">
-        <span class="fw-label" id="pinLabel">비밀번호 6자리</span>
-        <input class="fw-input fw-pin" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="숫자 6자리">
+        <span class="fw-label" id="pinLabel">비밀번호 (6자 이상)</span>
+        <input class="fw-input fw-pin" id="pinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="6자 이상">
       </label>
     </div>
-    <p class="fw-hint" id="pinHint">수정·삭제 때 쓰는 6자리 숫자 · 평문으로 저장되지 않아요</p>
+    <p class="fw-hint" id="pinHint">수정·삭제 때 쓰는 비밀번호 · 영문·숫자·특수문자 6자 이상 · 평문으로 저장되지 않아요</p>
 
     <!-- 수정 모드 전용: 비밀번호 확인됨 · 비밀번호 바꾸기 -->
     <p class="fw-hint fw-verified" id="editHint" hidden></p>
@@ -566,8 +566,8 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       <span class="more-state" id="newPinState">안 함</span>
     </button>
     <label class="fw-field fw-field-newpin" id="newPinField" for="newPinInput" hidden>
-      <span class="fw-label">새 비밀번호 6자리</span>
-      <input class="fw-input fw-pin" id="newPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="숫자 6자리">
+      <span class="fw-label">새 비밀번호 (6자 이상)</span>
+      <input class="fw-input fw-pin" id="newPinInput" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="6자 이상">
     </label>
 
     <!-- 공개 범위 순환토글: 🔒 나만보기 ↔ 🌐 모두보기 -->
@@ -780,12 +780,12 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
   $('bodyInput').addEventListener('input', function () { syncCount(); autoGrow(); });
   window.addEventListener('resize', function () { autoGrow(); });
 
-  /* 숫자만 6자리 */
+  /* 비밀번호: 공백 제외 6~32자 (영문·숫자·특수문자 모두 허용) */
   ['pinInput', 'newPinInput', 'gatePin'].forEach(function (id) {
     var el = $(id);
     if (!el) return;
     el.addEventListener('input', function () {
-      var v = this.value.replace(/\D/g, '').slice(0, 6);
+      var v = this.value.replace(/\s+/g, '').slice(0, 32);
       if (v !== this.value) this.value = v;
     });
   });
@@ -896,7 +896,7 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       errEl.textContent = msg || '';
       errEl.hidden = !msg;
     }
-    if (!/^\d{6}$/.test(pin)) { gateErr('6자리 숫자를 넣어 주세요.'); return; }
+    if (!/^\S{6,32}$/.test(pin)) { gateErr('비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); return; }
     if (!ES || !ES.isCryptoAvailable()) { gateErr('이 브라우저에서는 비밀번호를 확인할 수 없어요. https 주소에서 열어 주세요.'); return; }
     if (!editPost) return;
     gateErr('');
@@ -956,7 +956,7 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
 
     if (mode === 'new') {
       var pin = $('pinInput').value;
-      if (!/^\d{6}$/.test(pin)) { showError('비밀번호는 6자리 숫자로 넣어 주세요.'); try { $('pinInput').focus(); } catch (e) {} return; }
+      if (!/^\S{6,32}$/.test(pin)) { showError('비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); try { $('pinInput').focus(); } catch (e) {} return; }
       setBusy(true);
       ES.createEssay({ title: title, body: body, author: author, pin: pin, visibility: vis }).then(function (res) {
         ES.saveAuthor(author);
@@ -972,7 +972,7 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
     var newPin = '';
     if (changePinOn) {
       newPin = $('newPinInput').value;
-      if (!/^\d{6}$/.test(newPin)) { showError('새 비밀번호는 6자리 숫자로 넣어 주세요.'); try { $('newPinInput').focus(); } catch (e) {} return; }
+      if (!/^\S{6,32}$/.test(newPin)) { showError('새 비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); try { $('newPinInput').focus(); } catch (e) {} return; }
     }
     setBusy(true);
     ES.updateEssay({
