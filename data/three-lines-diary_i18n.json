@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 3,
-  "updatedAt": "2026-12-20T06:57:24+09:00",
+  "version": 4,
+  "updatedAt": "2026-12-20T08:04:15+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko"
@@ -41,6 +41,9 @@
       "writeTitle": "✍️ 긴 글 쓰기",
       "writeTheme": "테마",
       "writeClearCacheDesc": "일기·설정·글은 남기고 화면 캐시만 새로고침",
+      "emojiDecoBtn": "✨ 이모지",
+      "emojiDecoAria": "이모지 꾸미기",
+      "emojiDecoTitle": "✨ 이모지 꾸미기",
       "photoAdd": "📷 사진 추가",
       "photoAddAria": "사진 추가 (최대 5장)",
       "photoStripAria": "선택한 사진",
