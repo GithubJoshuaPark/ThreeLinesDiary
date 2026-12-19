@@ -100,7 +100,7 @@ html[data-theme="dark"] {
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; overflow-x: hidden; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   min-height: 100dvh;
@@ -453,28 +453,87 @@ html[data-theme="dark"] .pin-error { color: #ff9b8f; }
 .pin-sheet .sc-btn { margin-top: 12px; }
 .pin-sheet .sc-btn:disabled { opacity: .62; }
 
-/* 더보기(···) 시트 */
-#moreBackdrop { z-index: 10003; }
-.more-sheet .fs-list { gap: 8px; }
-.more-item { text-decoration: none; }
-.more-item .fs-sample { font-size: 16px; font-weight: 600; }
-.more-item .fs-desc { font-size: 12px; }
-.more-chevron { color: var(--hint) !important; font-weight: 400 !important; font-size: 20px !important; }
-.more-state { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }
-.more-row {
+/* 더보기(···) 시트 — 극단적 단순화: 시트 1장 + 상자 없는 플랫 1줄 목록(1px 헤어라인 구분)
+   안쪽 항목(.more-item · .more-row)은 개별 박스(배경·테두리·그림자·둥근 모서리)를 걷어내고
+   왼쪽 라벨 + 오른쪽 값/화살표만 둔다. 터치 영역은 min-height 48px로 지킨다. */
+#moreBackdrop { z-index: 10003; --more-muted: #4d5766; --more-accent-ink: #0a6f60; }
+html[data-theme="dark"] #moreBackdrop { --more-muted: #9aa3b2; --more-accent-ink: #3ec9ae; }
+#moreBackdrop .more-sheet { padding: 10px 20px 8px; overflow-x: hidden; }
+#moreBackdrop .fs-head { padding: 0 0 2px; }
+#moreBackdrop .fs-list { gap: 0; }
+#moreBackdrop .more-item.prj-btn,
+#moreBackdrop .more-row {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 2px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 54px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--past-bg);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--ink);
   font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  text-align: left;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: background-color .15s ease;
 }
-.more-row-label { font-size: 16px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+#moreBackdrop .more-item.prj-btn { cursor: pointer; }
+#moreBackdrop .more-row { cursor: default; }
+#moreBackdrop .more-item.prj-btn:active,
+#moreBackdrop .more-item.prj-btn.prj-pressed {
+  transform: none;
+  background: var(--press);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  #moreBackdrop .more-item.prj-btn:hover { background: var(--press); }
+}
+/* 1px 헤어라인 구분선 — 항목 상자 규칙(같은 특이도) 뒤에 두어 border-top만 남긴다. hidden 첫 항목 뒤에는 선이 없다. */
+#moreBackdrop .more-sheet .fs-list > * + * { border-top: 1px solid var(--line); }
+#moreBackdrop .more-sheet .fs-list > [hidden] + * { border-top: 0; }
+.more-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.more-ico { font-size: .92em; font-weight: 700; }
+.more-trail { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; min-width: 0; }
+.more-value {
+  max-width: 168px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--more-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 오른쪽 값·화살표·테마 상태 — 유리 배경 위에서도 4.5:1 이상이 나오는 텍스트용 색 */
+.more-chevron { color: var(--more-muted) !important; font-weight: 400 !important; font-size: 20px !important; line-height: 1; }
+.more-state { flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--more-accent-ink); white-space: nowrap; }
 .more-fs-mount { display: inline-flex; align-items: center; flex-shrink: 0; }
+/* 오른쪽 PickleFontSize 캡슐 — 왼쪽 라벨이 'Aa 글자 크기'라 캡슐 안 글자는 숨기고 4도트만 보여 준다 */
+#moreBackdrop .pkl-fs-label { display: none; }
+#moreBackdrop .pkl-fs-dots { gap: 3px; }
+#moreBackdrop .pkl-fs-dot { width: 5px; height: 5px; background: rgba(22, 26, 34, .22); }
+#moreBackdrop .pkl-fs-dot.active { background: var(--accent); }
+html[data-theme="dark"] #moreBackdrop .pkl-fs-dot { background: rgba(255, 255, 255, .30); }
+html[data-theme="dark"] #moreBackdrop .pkl-fs-dot.active { background: var(--accent); }
 .more-fs-mount .pkl-fs-btn {
   background: var(--btn-bg);
   border-color: var(--btn-border);
@@ -484,6 +543,8 @@ html[data-theme="dark"] .pin-error { color: #ff9b8f; }
   backdrop-filter: blur(12px);
 }
 .more-fs-mount .pkl-fs-btn:hover { border-color: var(--accent); }
+/* 보이는 캡슐은 작게 두되 투명 히트 영역을 넓혀 터치 44px를 지킨다 */
+.more-fs-mount .pkl-fs-btn::after { content: ''; position: absolute; inset: -7px -6px; }
 body .pkl-fs-badge { z-index: 10010; background: rgba(22, 26, 34, .92); color: #ffffff; }
 html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94); color: #161a22; }
 
@@ -704,38 +765,29 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
       <h2 class="fs-title">더보기</h2>
       <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
     </div>
-    <div class="fs-list">
+    <div class="fs-list more-list">
       <!-- 🌐 모두보기 글 상세에서만 보인다 — 목록·🔒 나만보기 글에서는 hidden. 누르면 더보기 시트를 닫고 공유 카드(#shareBackdrop)를 연다 -->
       <button type="button" class="fs-item more-item prj-btn" id="sharePostBtn" hidden>
-        <span class="fs-item-main">
-          <span class="fs-sample">📤 공유하기</span>
-          <span class="fs-desc">공유 카드 · 글 링크 복사</span>
-        </span>
+        <span class="more-label">📤 공유하기</span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
       <button type="button" class="fs-item more-item prj-btn" id="fontSelectBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample">가 글씨체 고르기</span>
-          <span class="fs-desc" id="fontCurrent">온글잎 류류체</span>
+        <span class="more-label"><span class="more-ico" aria-hidden="true">가</span> 글씨체</span>
+        <span class="more-trail">
+          <span class="more-value" id="fontCurrent">개구쟁이</span>
+          <span class="fs-check more-chevron" aria-hidden="true">›</span>
         </span>
-        <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
       <div class="more-row">
-        <span class="more-row-label">글자 크기</span>
+        <span class="more-label"><span class="more-ico" aria-hidden="true">Aa</span> 글자 크기</span>
         <span class="more-fs-mount" id="fontSizeMount"></span>
       </div>
       <button type="button" class="fs-item more-item prj-btn" id="themeBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample">테마</span>
-          <span class="fs-desc" id="themeDesc">화이트 모드 · 누르면 다크</span>
-        </span>
+        <span class="more-label">☀️ 테마</span>
         <span class="more-state" id="themeState">라이트</span>
       </button>
       <button type="button" class="fs-item more-item prj-btn" id="clearCacheBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample">🧹 로컬캐시 초기화</span>
-          <span class="fs-desc">일기·설정은 남기고 화면 캐시만 새로고침</span>
-        </span>
+        <span class="more-label">🧹 캐시 초기화</span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
     </div>
@@ -792,14 +844,13 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   function $(id) { return document.getElementById(id); }
 
   /* ---------------- 테마: 화이트 기본 ↔ 다크 순환토글 (《세 줄 일기》와 tld_theme 공유) ---------------- */
-  var themeBtn = $('themeBtn'), themeState = $('themeState'), themeDesc = $('themeDesc'), themeMeta = $('themeColorMeta');
+  var themeBtn = $('themeBtn'), themeState = $('themeState'), themeMeta = $('themeColorMeta');
 
   function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
 
   function syncThemeUI() {
     var dark = isDark();
     if (themeState) themeState.textContent = dark ? '다크' : '라이트';
-    if (themeDesc) themeDesc.textContent = dark ? '다크 모드 · 누르면 화이트' : '화이트 모드 · 누르면 다크';
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#0f1218' : '#f5fbf8');
   }
 
