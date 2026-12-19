@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 2,
-  "updatedAt": "2026-12-20T00:01:35+09:00",
+  "version": 3,
+  "updatedAt": "2026-12-20T06:57:24+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko"
@@ -53,7 +53,15 @@
       "galleryAria": "글 사진",
       "galleryOpenAria": "사진 크게 보기",
       "lightboxAria": "사진 크게 보기",
-      "lightboxClose": "사진 닫기"
+      "lightboxClose": "사진 닫기",
+      "pastSearchPh": "키워드·날짜 검색",
+      "pastSearchAria": "지난 일기 검색",
+      "pastSearchClear": "검색어 지우기",
+      "pastNoResult": "검색 결과가 없어요.",
+      "pastSimilarToday": "오늘과 닮은 지난 기록",
+      "pastSimilarOpen": "닮은 일기 열기",
+      "pastMore": "더 보기",
+      "blogRelatedTitle": "이어서 읽기 · 비슷한 여백"
     }
   }
 }
