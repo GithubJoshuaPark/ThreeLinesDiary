@@ -33,6 +33,17 @@
     if (tldT === 'dark' || tldT === 'light') document.documentElement.setAttribute('data-theme', tldT);
   } catch (_e) {}
 </script>
+<script>
+  /* 글 직링크(?post={id} · #/post/{id})로 열었을 때 첫 페인트부터 목록이 비치지 않도록
+     로딩 뷰(#postLoading)로 시작한다 — Firestore 응답이 오면 route()가 상세 뷰를 곧바로 연다 */
+  try {
+    var tldH = String(location.hash || '');
+    var tldDeep = false;
+    if (/^#\/post\/.+/.test(tldH)) tldDeep = true;
+    else if (!tldH || tldH === '#') tldDeep = /[?&]post=[^&]+/.test(String(location.search || ''));
+    if (tldDeep) document.documentElement.setAttribute('data-boot', 'post');
+  } catch (_e) {}
+</script>
 <style>
 /*
   《여백의 기록》 — 《세 줄 일기》의 차일드 페이지(blog.html). 글 자료는 data/posts.json
@@ -235,6 +246,18 @@ a.icon-btn { text-decoration: none; }
   line-height: 1.7;
   color: var(--soft);
 }
+/* 글 직링크 진입 대기 — ?post={id} · #/post/{id} 로 열었을 때 Firestore 응답 전 목록 대신 잠시 보이는 로딩 뷰 */
+#postLoading .post-loading-text {
+  margin: clamp(120px, 26vh, 220px) 4px 0;
+  text-align: center;
+  font-size: 14.5px;
+  animation: loading-breathe 1.6s ease-in-out infinite;
+}
+@keyframes loading-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+/* 첫 페인트 전(부트 스크립트)부터 로딩 뷰를 보여 주고 목록·본문은 숨긴다 */
+html[data-boot="post"] #listView { display: none !important; }
+html[data-boot="post"] #postView { display: none !important; }
+html[data-boot="post"] #postLoading { display: block !important; }
 .post-list {
   list-style: none;
   margin: 0;
@@ -606,6 +629,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
 @media (prefers-reduced-motion: reduce) {
   .orb { animation: none; }
   .post-li { animation: none; }
+  .post-loading-text { animation: none; }
   .post-card, .icon-btn, .sc-sheet, .sc-backdrop { transition: none; }
 }
 </style>
@@ -663,9 +687,17 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
       </nav>
     </div>
   </article>
+
+  <!-- 직링크(?post={id} · #/post/{id}) 진입 시 Firestore 응답 전까지 목록 대신 잠시 보이는 로딩 뷰 -->
+  <section id="postLoading" aria-label="글 불러오는 중" hidden>
+    <header class="head">
+      <button class="icon-btn prj-btn" id="loadingBackBtn" type="button" aria-label="목록으로 돌아가기">←</button>
+    </header>
+    <p class="list-status post-loading-text" id="postLoadingText" role="status" aria-live="polite">글을 불러오는 중…</p>
+  </section>
 </main>
 
-<!-- ··· 더보기 시트: 글씨체 · 글자 크기 · 테마 -->
+<!-- ··· 더보기 시트: 📤 공유하기(🌐 공개 글 상세에서만) · 글씨체 · 글자 크기 · 테마 · 로컬캐시 초기화 -->
 <div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기">
   <div class="fs-sheet more-sheet">
     <div class="fs-head">
@@ -673,6 +705,14 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
       <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
     </div>
     <div class="fs-list">
+      <!-- 🌐 모두보기 글 상세에서만 보인다 — 목록·🔒 나만보기 글에서는 hidden. 누르면 더보기 시트를 닫고 공유 카드(#shareBackdrop)를 연다 -->
+      <button type="button" class="fs-item more-item prj-btn" id="sharePostBtn" hidden>
+        <span class="fs-item-main">
+          <span class="fs-sample">📤 공유하기</span>
+          <span class="fs-desc">공유 카드 · 글 링크 복사</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
       <button type="button" class="fs-item more-item prj-btn" id="fontSelectBtn">
         <span class="fs-item-main">
           <span class="fs-sample">가 글씨체 고르기</span>
@@ -778,7 +818,15 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   function setMoreExpanded(open) {
     moreOpeners.forEach(function (b) { if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); });
   }
+  /* 상세 뷰의 `📤 공유하기` — 🌐 모두보기 글(기본 글 포함) 상세에서만 보이고, 목록·🔒 나만보기 글에서는 숨긴다 */
+  function syncMoreShare() {
+    var btn = $('sharePostBtn');
+    if (!btn) return;
+    var post = (currentId && !$('postView').hidden) ? findPost(currentId) : null;
+    btn.hidden = !(post && srcOf(post) !== 'private');
+  }
   function openMore() {
+    syncMoreShare();
     moreBackdrop.classList.add('open');
     setMoreExpanded(true);
   }
@@ -1012,6 +1060,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
       prev.hidden = true;
       next.hidden = true;
     }
+    syncMoreShare();
   }
 
   function findPost(id) {
@@ -1022,13 +1071,18 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   function showList() {
     currentId = null;
     currentPost = null;
+    document.documentElement.removeAttribute('data-boot');
+    $('postLoading').hidden = true;
     $('postView').hidden = true;
     $('listView').hidden = false;
     document.title = '여백의 기록';
+    syncMoreShare();
     window.scrollTo(0, 0);
   }
 
   function showPost(post) {
+    document.documentElement.removeAttribute('data-boot');
+    $('postLoading').hidden = true;
     $('listView').hidden = true;
     $('postView').hidden = false;
     renderPost(post);
@@ -1036,19 +1090,86 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     window.scrollTo(0, 0);
   }
 
-  function route() {
-    var m = String(location.hash || '').match(/^#\/post\/(.+)$/);
+  /* 글 직링크(?post={id} · #/post/{id})로 열었는데 Firestore 응답 전이면 목록 대신 로딩 뷰를 보여 준다 */
+  function showLoading() {
+    currentId = null;
+    currentPost = null;
+    document.documentElement.removeAttribute('data-boot');
+    $('listView').hidden = true;
+    $('postView').hidden = true;
+    $('postLoading').hidden = false;
+    document.title = '여백의 기록';
+    syncMoreShare();
+  }
+
+  /* 직링크 id — 해시 `#/post/{id}` 와 쿼리 `?post={id}` 둘 다 인식한다.
+     해시가 명시적으로(예: `#/` 목록) 있으면 해시를 우선한다 */
+  function linkedPostId() {
+    var hash = String(location.hash || '');
+    var m = hash.match(/^#\/post\/(.+)$/);
     if (m) {
-      var id = decodeURIComponent(m[1]);
+      try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+    }
+    if (hash && hash !== '#') return null;
+    var q = null;
+    try { q = new URLSearchParams(location.search).get('post'); }
+    catch (e) {
+      var qm = String(location.search || '').match(/[?&]post=([^&]*)/);
+      if (qm) { try { q = decodeURIComponent(qm[1].replace(/\+/g, ' ')); } catch (e2) { q = qm[1]; } }
+    }
+    q = q == null ? '' : String(q).trim();
+    return q || null;
+  }
+
+  var storeInfo = null;   /* 마지막 EssayStore.summary() — Firestore 가 아직 loading 인지 판단 */
+  var missingToastId = null;
+
+  function storeIsLoading() {
+    return !storeInfo || !storeInfo.staticLoaded ||
+      !!(storeInfo.firestore && storeInfo.firestore.status === 'loading');
+  }
+
+  function route() {
+    var id = linkedPostId();
+    if (id) {
       var post = findPost(id);
       if (post) {
         /* 같은 글을 이미 보고 있으면 Firestore 응답 등으로 다시 그려 스크롤을 튀게 하지 않는다 */
-        if (currentId === post.id && !$('postView').hidden) return;
+        if (currentId === post.id && !$('postView').hidden) { missingToastId = null; return; }
+        missingToastId = null;
         showPost(post);
         return;
       }
+      /* Firestore essays(🌐 모두보기)가 도착하기 전에는 목록으로 튕기지 않고 로딩 뷰로 기다린다 */
+      if (storeIsLoading()) { showLoading(); return; }
+      var wasPending = !$('postLoading').hidden;
+      showList();
+      if (wasPending && missingToastId !== id) {
+        missingToastId = id;
+        showBlogToast('글을 찾을 수 없어요');
+      }
+      return;
     }
     showList();
+  }
+
+  /* 목록으로 — ?post={id} 로 들어온 경우엔 쿼리도 지워 새로고침·뒤로가기에서 다시 열리지 않게 한다 */
+  function goList() {
+    try {
+      var u = new URL(location.href);
+      if (u.searchParams.has('post')) {
+        u.searchParams.delete('post');
+        history.replaceState(null, '', u.pathname + u.search + '#/');
+        showList();
+        if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
+        return;
+      }
+    } catch (e) {}
+    if (location.hash && location.hash !== '#/' && location.hash !== '#') {
+      location.hash = '#/';
+    } else {
+      showList();
+    }
   }
 
   window.addEventListener('hashchange', function () {
@@ -1057,13 +1178,8 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
   });
 
-  $('backBtn').addEventListener('click', function () {
-    if (location.hash && location.hash !== '#/' && location.hash !== '#') {
-      location.hash = '#/';
-    } else {
-      showList();
-    }
-  });
+  $('backBtn').addEventListener('click', goList);
+  $('loadingBackBtn').addEventListener('click', goList);
 
   function goToPost(id) {
     if (id) location.hash = '#/post/' + encodeURIComponent(id);
@@ -1073,7 +1189,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
 
   /* 공유 카드 — 🔒 나만보기 글은 이 기기에만 있어 다른 사람이 링크로 열 수 없다
      (noLink: QR·직링크 제외, 카드 이미지만 저장·공유) */
-  $('shareBtn').addEventListener('click', function () {
+  function openShareCard() {
     var post = currentPost || findPost(currentId);
     if (!post || !window.BlogShareCard) return;
     if (srcOf(post) === 'private') {
@@ -1084,6 +1200,15 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     } else {
       window.BlogShareCard.open(post);
     }
+  }
+  $('shareBtn').addEventListener('click', openShareCard);
+
+  /* ··· 더보기의 `📤 공유하기` — 더보기 시트를 닫고 공유 카드 시트를 바로 띄운다 */
+  $('sharePostBtn').addEventListener('click', function () {
+    var post = (currentId && !$('postView').hidden) ? findPost(currentId) : null;
+    if (!post || srcOf(post) === 'private') return;
+    closeMore();
+    openShareCard();
   });
 
   /* ---------------- 공개 전환 · 수정 · 삭제 — 비밀번호 확인 모달 ---------------- */
@@ -1172,8 +1297,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
         ES.removeEssay(post.id, srcOf(post)).then(function () {
           closePin();
           showBlogToast(srcOf(post) === 'private' ? '🔒 나만보기 글을 삭제했어요' : '글을 삭제했어요');
-          if (location.hash && location.hash !== '#/' && location.hash !== '#') location.hash = '#/';
-          else showList();
+          goList();
           if (ES.refresh) ES.refresh();
         }).catch(function (err) {
           pinState.busy = false;
@@ -1238,6 +1362,7 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
   }
 
   function onStoreUpdate(list, info) {
+    storeInfo = info || null;
     POSTS = list;
     updateListStatus(info);
     renderList();
@@ -1254,11 +1379,14 @@ html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background:
     syncThemeUI();
     if (window.BlogShareCard) window.BlogShareCard.init();
     if (!window.EssayStore) {
+      showList();
       var st = $('listStatus');
       st.hidden = false;
       st.textContent = '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
       return;
     }
+    /* 직링크(?post={id} · #/post/{id})면 첫 페인트부터 로딩 뷰 — 데이터 도착 전에 목록이 비치지 않게 먼저 라우팅한다 */
+    route();
     /* 기기 프로필(IndexedDB tld_author_db) 캐시를 먼저 채워 1탭 빠른 통과를 준비한다 */
     var warm = window.EssayStore.getLocalProfile ? window.EssayStore.getLocalProfile() : Promise.resolve(null);
     warm.then(function () { window.EssayStore.loadAll(onStoreUpdate); });

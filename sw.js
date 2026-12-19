@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tld-v29';
+const CACHE_NAME = 'tld-v30';
 const ASSETS = [
   './',
   './index.html',
@@ -39,7 +39,9 @@ self.addEventListener('fetch', (e) => {
   let url;
   try { url = new URL(e.request.url); } catch (_err) { return; }
   if (url.origin !== self.location.origin) return;
+  // 같은 오리진은 Cache-First. 쿼리(?post={id} 직링크·_cb 캐시 우회)는 무시하고 경로로 매칭해
+  // ?post={id} 로 열어도 프리캐시된 blog.html·자산이 그대로 동작한다(오프라인 포함).
   e.respondWith(
-    caches.match(e.request).then((cached) => cached || fetch(e.request))
+    caches.match(e.request, { ignoreSearch: true }).then((cached) => cached || fetch(e.request))
   );
 });
