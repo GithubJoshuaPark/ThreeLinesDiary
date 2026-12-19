@@ -313,7 +313,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v36`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v37`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -326,7 +326,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | # | 확인 | 합격 기준 |
 |---|---|---|
 | 55 | `write.html` 미로그인 | `#authOverlay.open` · `#btnAuthClose` 숨김 · `#authBackList` 보임 · `#authDesc` 보임 · `#writeForm` hidden · 백드롭·Esc 로 닫히지 않음 · 라이트/다크 넘침 0 |
-| 56 | `blog.html` 미로그인 열람 | 목록은 공개 글(today)만, `#ownerActions` hidden. 더보기 시트 맨 위 `#acctLoginBtn` 보임 · `#acctUserRow` hidden |
+| 56 | `blog.html` 미로그인 열람 | 목록은 공개 글(today)만, `#ownerActions` hidden. 더보기 시트 맨 아래(`🧹 캐시 초기화` 아래) `#acctLoginBtn` 보임 · `#acctUserRow` hidden |
 | 57 | 로그인(이메일) | 더보기 → `#acctLoginBtn` → `#authOverlay` → 이메일/비밀번호 → 제출 → 모달 닫힘 · `TldFirebaseAuth.getCurrentUser().uid === uid` · 더보기 `#acctUserRow` 보임 · `#acctEmail` = 이메일. 첫 상태(세션 복원)에는 `로그인했어요` 토스트가 뜨지 않고 실제 로그인 순간에만 뜬다 |
 | 58 | 글쓰기 폼 | `write.html` 로그인 상태 → 강제 모달 없음 · `#writeForm` 보임 · `#authorInput` 채워짐 · `#visToggle` 기본 private · `#accountHint` 에 이메일 · `#pinInput`·`#gatePin`·`#profileReuseToggle` 0개 |
 | 59 | 🔒 새 글 | 발행 → `blog.html#/post/{id}` → `🔒 나만보기` 배지 · `#ownerActions`(토글·수정·삭제) 보임 · `글을 찾을 수 없어요` 오탐 토스트 없음 · Firestore 문서에 `visibility:'private'` · `authorUid === uid` · `pinHash` 없음 |
