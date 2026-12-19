@@ -311,9 +311,9 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 처리한다(`00-design-ui.md` §11 · `AGENTS.md` §3.6):
 
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
-2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
+2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신, embed가 먼저 실행되므로) **한 번 더 `--embed --verify`** 로 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 을 올라간 `version`·`updatedAt`까지 맞춘다 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v39`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v40`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -380,3 +380,15 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 87 | 닮은 기록 칩 | 오늘 일기와 닮은 과거 기록(≥0.15 · 최대 2건)이 `#pastSimToday .sim-chip` 에 `🔗 26.12.12 · …` 꼴로 보임 · 지난 일기 카드 안 `.past-sim-row .sim-chip` 도 동일 · 칩 탭 → 해당 날짜 일기가 열림(`#dateLabel` 갱신 · `#backTodayChip` 보임 · 목록 닫힘) · 닮은 기록 없으면 칩 0개(행 숨김) |
 | 88 | 《여백의 기록》 관련 글 | 글 상세 `#postRelated` — `이어서 읽기 · 비슷한 여백` · `#postRelatedList .related-card` 최대 2편 · `relatedIds` 우선 · Firestore 글은 온디맨드 코사인 상위 · 공개 글 1편뿐이면 섹션 `hidden` · 카드 탭 → `#/post/{id}` 이동 |
 | 89 | 레이아웃·SW | 라이트/다크 가로 넘침 0px · 콘솔 에러 0 · `caches.keys()` `['tld-v39']` · `caches.match('./assets/text-similarity.js')` 존재 · 스크린샷 `tld-past-1000-search-390.png` · `tld-blog-related-390.png`(저장소 커밋 금지) |
+
+
+## 12. ✨ 공통 이모지 데코레이터 · 세 줄 ✨ 버튼 · 글쓰기 ✨ 이모지 버튼 (2026-12-20 · tld-v40)
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 90 | 모듈 | `window.PickleEmojiDecorator` · `window.getStringAndReturnStringWithImoziesAsManyAsPossible` · `stats().keywords >= 250`(한/영/일 · 10분류) · 예문 `아내와 교회 예배 후 따뜻한 커피 한잔 감사` 에서 `max` 이모지 풍성(≥5) · `max > balanced` · 원문 보존 · `커피☕` 처럼 이미 있는 이모지 중복 삽입 0 · 여러 줄 유지 · `pickle-prjs-dash-board/assets/emoji-decorator.js` 와 MD5 일치 |
+| 91 | 본체 ✨ 버튼 | 유리판 카드 안 `#emojiDecoBtn` 1개(44×44 · `✨` · `aria-label="이모지 꾸미기"` · `.prj-btn`) · 마지막 포커스 줄(없으면 1번 줄) 대상 · 390px 넘침 0px |
+| 92 | 팝업 | 탭 → `#pklEdBackdrop` 바텀시트 · 대상 줄 prefill · `#pklEdInput` 입력 즉시 `#pklEdPreview` 갱신 · `#pklEdToggle`(`✨ 풍성하게` ↔ `🌿 적당히`, `aria-pressed`) · `#pklEdApply`(`적용`) · `#pklEdCancel` · `✕`·ESC·백드롭 닫기 · 라이트/다크 자동(`data-pkled-theme`) · 시트 390px 안 · `body.style.overflow=hidden` → 닫으면 복원 |
+| 93 | 적용 | `적용` → 팝업 닫힘 · 대상 `.line` value = 미리보기 · `localStorage['j|오늘|n']` 즉시 저장 · `diaryIndex` 가 있으면 그 날짜 1건만 증분 갱신(적용 후 `#pastSimToday` 닮은 기록 칩으로 확인) · `write.html` 은 `#bodyInput` 반영 + `#bodyCount` 갱신 |
+| 94 | 글쓰기 버튼 | `write.html` `.fw-photo-bar .fw-photo-actions` 에 `📷 사진 추가` 옆 `✨ 이모지`(`#emojiDecoBtn`, 44px · `data-i18n="emojiDecoBtn"` · `aria-label="이모지 꾸미기"`) · 같은 줄 · 카드 안 · 390px 넘침 0px · 미로그인 강제 모달 유지 |
+| 95 | SW · i18n | `caches.keys()` `['tld-v40']` · 프리캐시에 `assets/emoji-decorator.js` · i18n `version 4`(ko 57키 — `emojiDecoBtn`·`emojiDecoAria`·`emojiDecoTitle`) · 콘솔 에러 0 · 스크린샷 `tld-emoji-popup-390.png`(저장소 커밋 금지) |
