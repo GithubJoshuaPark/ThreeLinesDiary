@@ -313,5 +313,31 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v33`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v34`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
+
+
+## 9. 🔐 Firebase Auth 로그인 강제 · `authorUid` 소유권 · 원탭 🌐↔🔒 · 인앱 브라우저 가드 (2026-12-19 · tld-v34)
+
+> PIN 모달(`#pinBackdrop`)·`#gateView`·기기 프로필(`tld_author_db`)·`tld_edit_grant_v1` 검증 항목(§6 #24~#28, §7 #34~#45)은 **폐기**됐다. 글쓰기·수정·삭제·전환은 Firebase Auth 로그인 계정의 `authorUid` 소유권 하나로 판정한다.
+
+**실제 로그인 검증 환경**: Firebase API 키의 HTTP referer 제한 때문에 `http://localhost` 에서 이메일 로그인은 403 `permission-denied-on-the-service` 다. `openssl` 자체 서명 인증서 + `http.server` HTTPS(예 8443) + `chromium.launch(args=['--host-resolver-rules=MAP githubjoshuapark.github.io 127.0.0.1'])` + `ignore_https_errors=True` 로 `https://githubjoshuapark.github.io:8443/ThreeLinesDiary/...` 를 열면 실제 Auth·Firestore 가 동작한다(이 환경에서는 SW 스크립트 fetch 콘솔 메시지 1건이 뜨는 것이 정상 — 테스트 하네스 한정으로 무시). 테스트 계정은 Admin SDK(Identity Toolkit `accounts` · `emailVerified:true`)로 만들고 끝나면 글·`user_profile/{uid}`·계정을 지운다.
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 55 | `write.html` 미로그인 | `#authOverlay.open` · `#btnAuthClose` 숨김 · `#authBackList` 보임 · `#authDesc` 보임 · `#writeForm` hidden · 백드롭·Esc 로 닫히지 않음 · 라이트/다크 넘침 0 |
+| 56 | `blog.html` 미로그인 열람 | 목록은 공개 글(today)만, `#ownerActions` hidden. 더보기 시트 맨 위 `#acctLoginBtn` 보임 · `#acctUserRow` hidden |
+| 57 | 로그인(이메일) | 더보기 → `#acctLoginBtn` → `#authOverlay` → 이메일/비밀번호 → 제출 → 모달 닫힘 · `TldFirebaseAuth.getCurrentUser().uid === uid` · 더보기 `#acctUserRow` 보임 · `#acctEmail` = 이메일. 첫 상태(세션 복원)에는 `로그인했어요` 토스트가 뜨지 않고 실제 로그인 순간에만 뜬다 |
+| 58 | 글쓰기 폼 | `write.html` 로그인 상태 → 강제 모달 없음 · `#writeForm` 보임 · `#authorInput` 채워짐 · `#visToggle` 기본 private · `#accountHint` 에 이메일 · `#pinInput`·`#gatePin`·`#profileReuseToggle` 0개 |
+| 59 | 🔒 새 글 | 발행 → `blog.html#/post/{id}` → `🔒 나만보기` 배지 · `#ownerActions`(토글·수정·삭제) 보임 · `글을 찾을 수 없어요` 오탐 토스트 없음 · Firestore 문서에 `visibility:'private'` · `authorUid === uid` · `pinHash` 없음 |
+| 60 | 비공개 격리 | 미로그인 컨텍스트: 목록에 없음 · `?post={id}` → 목록으로 + `글을 찾을 수 없어요`. 다른 로그인(B): 목록에 없음 · `write.html?edit={id}` → `글을 찾을 수 없어요`(존재 미노출) · `#missingSwitchBtn` hidden |
+| 61 | 원탭 전환 | 본인 상세 `#toggleVisBtn` 클릭(모달·PIN 없음) → `🌐 모두보기` 배지 · Firestore `visibility:'public'` · 미로그인 목록에 등장·상세 읽기 가능(`#ownerActions` hidden). 다시 클릭 → `🔒 나만보기` · 미로그인 읽기 차단 |
+| 62 | 수정 | `✏️ 수정` → `write.html?edit={id}` 바로 편집(게이트 없음) · `#editHint` 이메일 · 제목 수정+🔒 전환 저장 → 상세 제목·배지 갱신 · Firestore `title`·`visibility`·`updatedAt` 갱신 |
+| 63 | 타인 수정 차단 | B 가 공개 글 `write.html?edit={id}` → `#missingView` `이 글은 고칠 수 없어요` + `#missingSwitchBtn` 보임 → 누르면 로그아웃 후 강제 `#authOverlay` |
+| 64 | 삭제 | `🗑 삭제` 첫 탭 → `🗑 정말 삭제?`(아직 문서 있음) → 3초 안 두 번째 탭 → Firestore 문서 삭제 · 목록 복귀 |
+| 65 | 예전 localStorage 🔒 글 | 로그아웃엔 목록에 없음 → 로그인 시 `claimLegacyPrivateEssays` 가 `authorUid` 채움 → 목록·본인 액션 보임 → 🌐 전환 시 Firestore `legacy-local-verify-1` 생성·localStorage 사본 삭제 → 다시 🔒 → 삭제 |
+| 66 | 인앱 브라우저 가드 | Android `KAKAOTALK` UA: 로그인 모달에 `.inapp-guard` · `.inapp-guard-open` href `kakaotalk://web/openExternal?url=…` · Google 버튼 클릭 시 `signInWithGoogle` 미호출 + `PickleToast` 경고. iOS `KAKAOTALK` UA: `.inapp-guard-open` 없음 · `우측 하단 ··· → Safari로 열기` · `🔗 링크 복사`. 일반 Chrome/Safari UA: 배너 없음 · Google 정상 호출 |
+| 67 | `InAppBrowserGuard` 범용 API | `detect(ua)` · `buildExternalUrl(url)`(`kakaotalk://` · `intent://…#Intent;scheme=https;package=com.android.chrome;end` · iOS `''`) · `openExternal` · `copyUrl(url, onToast)` · `renderBanner(container, opts)`(멱등 · `removeBanner`) |
+| 68 | 규칙 라이브 | `tmp` 의 규칙 테스트: 공개 조회 OK · 비공개 타인 get/query 거부 · `authorUid` 위조 create 거부 · 타인 update/delete 거부 · 본인 토글 OK · `user_profile` 타인/익명 거부 · 역할 상승 거부 |
+
+스크린샷 권장: 미로그인 `write.html` 강제 모달(라이트/다크) · blog 더보기(로그아웃/로그인) · 로그인 모달 · Android/iOS 인앱 가드 배너 · 본인 상세(🔒/🌐) · 수정 폼 · `다른 계정` 차단.
