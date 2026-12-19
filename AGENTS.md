@@ -107,7 +107,7 @@ ThreeLinesDiary/                      (로컬 폴더: three-lines-diary-repo/)
 - **공유 카드 모달(`#shareBackdrop`, z-index 10006)**: `#scSheet`, `#scCloseBtn`, `#scPreviewImg`, `#scLoading`, `#scShareBtn`, `#scSaveBtn`, `#scToast`. `window.BlogShareCard.open(post)` / `BlogShareCard.init()`. 파일명 `여백의기록_{date}.png`.
 - **BlogShareCard(`assets/blog-share-card.js`)**: 1080×1350 4계층 유리 카드(배경 → 글래스 → 유리 카드 → 얼굴·장소 줄·블로그 이름·제목·첫 문장) + **꼬리말**. 얼굴은 `tld_face_v1`이 있으면 그것, 없으면 `./icon-192.png`. `--app-font`(tld_font)·`tld_theme` 상속.
   - **꼬리말**: 왼쪽에 워터마크 `여백의 기록 · 세 줄 일기의 짝꿍` + 민트색 `전문 읽기 →`, 오른쪽 아래에 흰 둥근 패드(rx 30) 안의 **글 직링크 QR**. 패드 크기는 QR 모듈 수에서 계산(`qrFooterMetrics` · 3px/모듈 · 조용한 영역 4모듈 · 흰 패드 163px 내외), 본문 영역은 패드 위 30px 에서 끝난다.
-  - **글 직링크** `BlogShareCard.buildUrl()` = `location.href.split('#')[0].split('?')[0] + '#/post/' + encodeURIComponent(post.id)`. `buildText()` 끝줄도 이 직링크를 쓴다.
+  - **글 직링크** `BlogShareCard.buildUrl()` = `location.href.split('#')[0].split('?')[0] + '#/post/' + encodeURIComponent(post.id)` (state.post 가 아직 없으면 현재 해시 `#/post/{id}` 그대로). `buildText()` 끝줄도 이 직링크를 쓴다.
   - **QR 인코더 `QRMini`(같은 파일 내부)**: 외부 API·네트워크 요청 0. 바이트 모드 · ECC M · Version 1~10(213바이트까지) · GF(256) `0x11d` 리드솔로몬 · BCH 포맷/버전 정보 · 마스크 8종 페널티 평가. `BlogShareCard.qr.encode(text)` → `{version,size,mask,modules}`.
   - **공유하기 자동 복사**: `navigator.share({files,title,text})` 호출과 동시에 글 직링크를 `navigator.clipboard.writeText`(실패 시 `execCommand`)로도 복사해 두고, 완료 토스트에 `글 링크도 클립보드에 복사해 두었어요`를 붙인다. 복사 실패는 공유를 막지 않는다. 버튼은 `공유하기` · `카드 저장 (PNG)` 둘만 유지.
 - **메타**: `og:url` = `…/blog.html`, `og:image` = `…/og-image.png`, `apple-mobile-web-app-title` = `여백의 기록`.
