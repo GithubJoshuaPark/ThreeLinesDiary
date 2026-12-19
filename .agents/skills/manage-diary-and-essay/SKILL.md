@@ -10,10 +10,10 @@ description: 세 줄 일기·여백의 기록(blog.html)·긴 글 쓰기(write.h
 
 **철칙**
 - `data/posts.json`의 `body`는 **원문**이다. 토씨·띄어쓰기·줄바꿈을 한 글자도 바꾸지 않는다. 요약·교정·맞춤법 수정 금지.
-- `id`는 바꾸지 않는다(해시 라우팅 `#/post/{id}`).
+- `id`는 바꾸지 않는다(직링크 `?post={id}`·`#/post/{id}` 둘 다 `id`로 글을 찾는다).
 - 허용 `trackId`는 정확히 **`"threeLineDiary"` | `"simpleEssay"`** 둘뿐이다. 《SimpleLife》 같은 옛 이름을 쓰지 않는다.
 - `assets/share-card.js`(《세 줄 일기》)와 `assets/blog-share-card.js》(《여백의 기록》)는 **서로 덮어쓰지 않는다.**
-- 캐시 대상 파일이 바뀌면 `sw.js` `CACHE_NAME`을 올린다(현재 `tld-v29` → `tld-v30` 이상).
+- 캐시 대상 파일이 바뀌면 `sw.js` `CACHE_NAME`을 올린다(현재 `tld-v30` → `tld-v31` 이상).
 - **🔒 나만보기 글은 절대 Firestore로 보내지 않는다**(`localStorage` `tld_private_essays_v1` 전용). **평문 비밀번호는 저장하지 않는다** — `SHA-256(salt + ":" + pin)` 해시(64자 hex)와 무작위 `salt`만. 비밀번호 규칙은 **공백 제외 6~32자(영문·숫자·특수문자, `^\S{6,32}$`)** — 기존 숫자 6자리도 그대로 통과한다. 공개 범위를 바꿀 때만 `private ↔ public` 이동(`EssayStore.updateEssay` · `EssayStore.toggleVisibility`)을 쓴다.
 - **기기 프로필(IndexedDB `tld_author_db` `profiles/current`)과 `user_profile`에도 평문 비밀번호를 넣지 않는다** — `salt`·`pinHash`만. `user_profile`은 공개 글을 저장할 때만 upsert하고, 규칙 미게시·실패는 글 저장을 막지 않는다(조용히 `summary().userProfile.status`만 기록).
 - Firestore·gstatic 외부 요청은 `sw.js`가 가로채지 않는다. Firestore 보안 규칙·Firebase 콘솔은 소유자 영역이라 열지 않고, 규칙 미게시로 `permission-denied`가 나면 정직하게 보고한다.
@@ -32,7 +32,7 @@ print('version', d.get('version'), 'tracks', d.get('tracks'), 'posts', len(d.get
 for p in d.get('posts', []):
     print(' -', p.get('id'), '|', p.get('trackId'), '|', p.get('date'), '|', p.get('title'), '| body', len(p.get('body','')), 'chars')
 PY
-grep -n "CACHE_NAME" sw.js               # 현재 tld-v29
+grep -n "CACHE_NAME" sw.js               # 현재 tld-v30
 ```
 
 ## 2. 긴 글 추가 (trackId `"simpleEssay"`)
@@ -118,9 +118,9 @@ python3 -m json.tool data/posts.json > /dev/null && echo "JSON OK"
 ## 4. `sw.js` 캐시 버전 상향
 
 ```bash
-sed -n 1p sw.js      # const CACHE_NAME = 'tld-v29';
+sed -n 1p sw.js      # const CACHE_NAME = 'tld-v30';
 ```
-- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v29` → `tld-v30`** (예: `sed -i "s/tld-v29/tld-v30/" sw.js`).
+- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v30` → `tld-v31`** (예: `sed -i "s/tld-v30/tld-v31/" sw.js`).
 - 새 정적 파일을 추가하면 `ASSETS` 배열에도 넣는다(`./index.html`, `./blog.html`, `./write.html`, `./data/posts.json`, `./manifest.webmanifest`, `./assets/*.js`(`essay-store.js` 포함), 아이콘 4종).
 - `sw.js`의 `fetch`는 `url.origin === self.location.origin`일 때만 Cache-First로 처리하고 외부 오리진(Firestore·gstatic·웹폰트)은 `return`으로 통과시킨다 — 이 가드를 빼면 Firestore 응답을 가로채게 된다.
 - `og-image.png`를 교체하면 본체 meta의 `?v=4`도 올린다.
@@ -157,7 +157,7 @@ sed -n 1p sw.js      # const CACHE_NAME = 'tld-v29';
 - [ ] 공개↔비공개 전환 후 localStorage·Firestore에 같은 id 중복 0건 · 실패 시 롤백
 
 [배포]
-- [ ] sw.js CACHE_NAME을 tld-v30+로 상향, 새 정적 자산은 ASSETS에 추가(현재 tld-v29)
+- [ ] sw.js CACHE_NAME을 tld-v31+로 상향, 새 정적 자산은 ASSETS에 추가(현재 tld-v30)
 - [ ] 로컬 390×844 Playwright: 본체 + blog.html, 라이트/다크, 콘솔 에러 0 · 가로 넘침 0px
 - [ ] main 커밋·푸시 → raw HTTP 200 + MD5 일치 → 라이브 HTTP 200 + sw.js 새 CACHE_NAME + 라이브 Playwright
 - [ ] 대시보드 dashboard.json 동기화 → validate_tokens 0건 → 재배포
