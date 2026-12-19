@@ -19,7 +19,7 @@
 ## 2. 화면 구조 불변식
 
 - [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
-- [ ] **차일드 `blog.html` 더보기 시트는 4항목**만: `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화`. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
+- [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체 고르기` · `글자 크기` · `테마` · `🧹 로컬캐시 초기화`. 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
 - [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="blog.html"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
 - [ ] **작성자 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 `source`가 `public`/`private`일 때만 보인다(기본 글 `posts.json`은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` 원탭 전환) · `#editBtn` `✏️ 수정` · `#deleteBtn` `🗑 삭제`. 셋 다 비밀번호(6자 이상 · 공백 제외 · 영문·숫자·특수문자) 모달(`#pinBackdrop`)을 거치며, 이 기기의 IndexedDB 프로필(`tld_author_db`)이 글의 `salt`·`pinHash`와 같으면 1탭 빠른 통과. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
 - [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="blog.html"`인 `<a class="tap past-toggle prj-btn">`.
@@ -101,7 +101,7 @@
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v29+로 올렸는가?
+- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v30+로 올렸는가?
 - [ ] 11. verify-mobile-390 스킬(본체 + blog.html + write.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
 - [ ] 12. 🔒 나만보기 글이 서버(Firestore)로 나가지 않고, 평문 비밀번호가 어디에도(localStorage · IndexedDB `tld_author_db` · Firestore `essays`/`user_profile`) 저장되지 않았는가? 공유 카드에서 🔒 글은 QR·직링크를 뺐는가?
 - [ ] 13. 작성자 프로필(`tld_author_db` `profiles/current`) · `user_profile`(공개 글 발행 시 upsert) · 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 중복 0건으로 동작하고, `🧹 로컬캐시 초기화`가 두 IndexedDB와 localStorage를 보존하는가?
