@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기(index.html)·차일드 여백의 기록(blog.html)·긴 글 쓰기(write.html)를 390×844에서 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 설정 공유, ✍️ 글쓰기(🔒 나만보기 저장·수정·삭제·6자리 비밀번호), Firestore 오류 처리, 🧹 로컬캐시 초기화의 사용자 데이터 보존, 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기(index.html)·차일드 여백의 기록(blog.html)·긴 글 쓰기(write.html)를 390×844에서 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 설정 공유, ✍️ 글쓰기(🔒 나만보기 저장·수정·삭제·비밀번호 6자 이상), Firestore 오류 처리, 🧹 로컬캐시 초기화의 사용자 데이터 보존, 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -227,7 +227,7 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 ## 4. 배포 후 라이브 검증
 
 1. 같은 스크립트에 라이브 URL을 넘긴다. 이 앱의 SW는 **Cache-First**라 기존에 방문했던 브라우저 컨텍스트는 옛 파일을 준다 — 스크립트의 `new_context`처럼 새 컨텍스트로 열어야 한다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v27`) 확인.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v28`) 확인.
 3. 응답 HTML MD5를 로컬 `index.html`·`blog.html`과 비교한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -241,15 +241,15 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 - **연간 회고 시트**: `#moreAnnualBtn` 클릭 시 `#moreBackdrop`이 먼저 닫혀야 한다. 열려 있으면 결함.
 - **`networkidle` 가 끝나지 않음**: `blog.html`·`write.html`은 Firestore JS SDK(11.10.0)를 쓰고, SDK가 WebChannel(`firestore.googleapis.com/.../Listen/channel`) 연결을 페이지 동안 열어 둔다. `wait_until="networkidle"` 대신 `domcontentloaded` 또는 `load` + 고정 대기(`wait_for_timeout`)를 쓰고, Firestore 결과는 `window.EssayStore.summary().firestore.status`가 `loading`을 벗어날 때까지 폴링한다.
 
-## 6. ✍️ `write.html` · Firestore 검증 추가 (2026-12-19 · tld-v27)
+## 6. ✍️ `write.html` · Firestore 검증 추가 (2026-12-19 · tld-v28)
 
 `index.html` + `blog.html` 템플릿(§2)에 더해 아래를 확인한다. 390×844 새 컨텍스트, 콘솔 에러·`pageerror` 0건, 넘침 0px 공통.
 
 | # | 확인 | 합격 기준 |
 |---|---|---|
 | 18 | blog 목록 | `#writeBtn`(`href="write.html"`) 보임·터치 44px, 카드 배지 `기본 글`/`🌐 모두보기`/`🔒 나만보기`, `·` 작성자·날짜 |
-| 19 | 기본 글 | 배지 `기본 글`, `#ownerActions` hidden, 공유 카드 QR·직링크(`BlogShareCard.buildText()`에 `#/post/`) 정상 |
-| 20 | 글쓰기 새 글 | `#visToggle` 기본 `data-vis="private"`, `#bodyCount` `0 / 20,000`, `#pinInput` `inputmode=numeric maxlength=6`(숫자만), 글자 수 갱신, 본문 자동 높이 |
+| 19 | 기본 글 | 정적 기본 글(`data/posts.json`)이 있을 때만 — 배지 `기본 글`, `#ownerActions` hidden, 공유 카드 QR·직링크(`BlogShareCard.buildText()`에 `#/post/`) 정상. 2026-12-19 현재 `posts: []`로 정적 기본 글은 없다 |
+| 20 | 글쓰기 새 글 | `#visToggle` 기본 `data-vis="private"`, `#bodyCount` `0 / 20,000`, `#pinInput` `inputmode=text maxlength=32`(공백 제외 6~32자 — 영문·숫자·특수문자 허용, 라벨 `비밀번호 (6자 이상)`, 숫자 6자리 거부·영문+특수문자 허용), 글자 수 갱신, 본문 자동 높이 |
 | 21 | 🔒 저장 | `발행하기` → `blog.html#/post/{id}`, `localStorage.tld_private_essays_v1`에 레코드 1건(`visibility:"private"`, `pinHash` 64hex·`salt`, 평문 PIN 없음), Firestore 공개 0건 |
 | 22 | 상세·수정·삭제 UI | 배지 `🔒 나만보기`, 작성자·날짜, `#ownerActions`(`#editBtn`·`#deleteBtn`) 보임, `#postNav` 2편 이상 노출 |
 | 23 | 🔒 공유 카드 | `#shareBackdrop.open`, 프리뷰 1080×1350, 토스트 `나만보기 글은 링크 공유가 제한`, `buildText()`에 URL·`#/post/` 없음 |
@@ -260,9 +260,9 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | 28 | 🌐 오류 처리 | `#visToggle` → `data-vis="public"`, 저장 → `#formError` 안내(Firestore 규칙 미게시면 `permission-denied` 문구), 페이지 유지·입력 보존·버튼 복귀·로컬 기록 없음. 이어서 🔒로 바꿔 저장하면 성공. `EssayStore.summary().firestore.status`가 `permission-denied`면 정직하게 보고 |
 | 29 | 다크·글씨체·글자 크기 | `···` 시트 4항목(글씨체·글자 크기·테마·캐시 초기화), 다크에서 `write.html`·`blog.html` 모두 넘침 0, `tld_font`(가장 넓은 `nanum-pen`)·`tld_font_size_step` 공유 |
 | 30 | `--app-font` 상속 | `#titleInput`·`#bodyInput`·`#authorInput`·`#pinInput`·`#saveBtn`·`#visToggle`·`#backLink`·`#moreBtn` 모두 `Gaegu`(기본) 포함 |
-| 31 | 글 없음·기본 글 | `?edit=no-such-id…` → `#missingView`, `?edit=2026-12-19-unfinished-floor-house` → `기본 글은 고칠 수 없어요` |
+| 31 | 글 없음·기본 글 | `?edit=no-such-id…` → `#missingView`(`글을 찾을 수 없어요`). 정적 기본 글(`posts.json`)이 있으면 `?edit={그 id}` → `기본 글은 고칠 수 없어요`. 2026-12-19 현재 `posts: []`라 `?edit=2026-12-19-unfinished-floor-house`(Firestore 🌐 모두보기)는 `#gateView` 비밀번호 게이트가 열린다 — 비밀번호 없이 내용을 수정·삭제하지 않는다 |
 | 32 | 캐시 초기화 | `#clearCacheBtn` → `_cb=` URL, `tld_private_essays_v1`·`tld_theme`·`tld_font`·`tld_font_size_step`·sentinel 보존 |
-| 33 | SW | `caches.keys()`에 `tld-v27`, 프리캐시에 `write.html`·`assets/essay-store.js`, Firestore·gstatic 등 외부 오리진 항목 없음 |
+| 33 | SW | `caches.keys()`에 `tld-v28`, 프리캐시에 `write.html`·`assets/essay-store.js`, Firestore·gstatic 등 외부 오리진 항목 없음 |
 
 - 🌐 모두보기 실제 쓰기/읽기/삭제는 Firestore 보안 규칙이 게시돼 있어야 통한다. 규칙이 막혀 있으면(`permission-denied`) 그 상태를 결과에 남기고, 테스트 문서를 남기지 않는다(가능하면 앱의 실제 삭제 경로로 정리).
 - `write.html`·`blog.html` 검증 스크립트도 저장소 **밖** 임시 폴더에 두고 커밋하지 않는다. 스크린샷은 보고용으로만 쓴다.
