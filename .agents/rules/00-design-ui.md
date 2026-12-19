@@ -101,12 +101,13 @@
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v38+로 올렸는가?
+- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v39+로 올렸는가?
 - [ ] 11. verify-mobile-390 스킬(본체 + blog.html + write.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
 - [ ] 12. 🔒 나만보기 글(`visibility:'private'` · `authorUid`)이 보안 규칙상 로그인한 작성자 본인에게만 보이고(목록·직링크), 공유 카드에서 QR·직링크를 뺐는가? `pinHash`·`salt`·비밀번호 입력 같은 예전 PIN 흔적이 새 코드·문서에 없고, `user_profile/{uid}` 는 본인만 읽는가?
 - [ ] 13. 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 같은 문서의 `visibility` 만 바꾸고 중복 0건이며, `🧹 로컬캐시 초기화`가 IndexedDB(`tld_share_bg_db`)와 localStorage(예전 `tld_private_essays_v1`·i18n 캐시 포함)를 보존하는가?
 - [ ] 14. 새 UI 문구는 `data/three-lines-diary_i18n.json`(ko)에 반영하고 HTML에 `data-i18n*` 속성으로 연결했는가? `validate_i18n.py --all` PASS · RTDB 반영(§11)을 마쳤는가?
 - [ ] 15. 📷 긴 글 사진(tld-v38) — `write.html` `📷 사진 추가` 칩·`0 / 5`·썸네일(WebP · KB · ×)은 본문 카드 안에만 두고, `blog.html` 은 본문 바로 아래 가로 갤러리(가장자리 블러 앰비언트 글로우 + mask-image 페더 · 페이지 가로 넘침 0 · 가로 스크롤은 `#postGallery` 안에서만) · 탭 시 풀스크린 라이트박스 · 두 번째 방문 IndexedDB 캐시 히트(네트워크 0)를 지켰는가?
+- [ ] 16. ⚡ 1,000건+ 지난 일기(tld-v39) — `지난 일기`가 열렸을 때만 검색 1줄(`#pastSearchWrap`)이 보이고 닫히면 화면 변화 0인가 · 초기 `li.past-item` 20건 + 센티넬(`div.past-sentinel`, `<li>` 아님) + `더 보기`로 20건씩 이어 붙이는가 · 검색은 `PickleTextSimilarity.search()` 즉시 필터(0건 빈 상태) · 저장 시 그 날짜 1건만 `upsert()` · 닮은 기록 칩은 유사도 ≥0.15 최대 2건(없으면 숨김 · 탭 시 해당 날짜 일기로 이동) · 《여백의 기록》 `이어서 읽기 · 비슷한 여백`은 `relatedIds` 우선 → 온디맨드 코사인 유사도 최대 2편(없으면 섹션 숨김)인가?
 ```
 
 ---
@@ -119,6 +120,6 @@ UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 �
 - [ ] HTML 문구 요소는 `data-i18n="key"`(textContent) · `data-i18n-placeholder="key"` · `data-i18n-aria-label="key"` · `data-i18n-title="key"` 속성으로 연결하고, 스크립트 생성 문구는 `tldT('key')`를 쓴다. `index.html`·`blog.html`·`write.html` 모두 같은 `I18N_BUILTIN` 내장 사본을 가진다.
 - [ ] 키를 추가·수정·삭제했으면 **`version`을 올린다**: `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` (내용이 바뀌었을 때만 `version` +1 · `updatedAt` KST 자동 갱신 → 세 HTML 내장 사본 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인).
 - [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `data-i18n*`/`tldT('key')` 미등록 참조 · 내장 사본(`I18N_BUILTIN`) 일치.
-- [ ] `sw.js` `CACHE_NAME` 상향(현재 `tld-v38`) 후 배포. 기기 캐시 `three-lines-diary_i18n_v1`는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
+- [ ] `sw.js` `CACHE_NAME` 상향(현재 `tld-v39`) 후 배포. 기기 캐시 `three-lines-diary_i18n_v1`는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
 - [ ] 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`). 스크립트는 `Path(__file__)` 기준 상대경로 — 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 - [ ] RTDB `/i18n` 규칙은 `.read: true` · `.write: false` · `.validate: "false"`(공개 읽기 전용) — 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만 바꾼다.
