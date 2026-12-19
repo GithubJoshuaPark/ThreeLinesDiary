@@ -794,9 +794,12 @@
     var bodyTop = cardY + 252;
     var bodyW = cardW - 208;
 
-    /* 꼬리말 QR — 글 직링크를 외부 요청 없이 순수 JS 로 인코딩 (실패해도 카드는 그대로 그린다) */
+    /* 꼬리말 QR — 글 직링크를 외부 요청 없이 순수 JS 로 인코딩 (실패해도 카드는 그대로 그린다)
+       🔒 나만보기 글(post.noLink)은 이 기기에만 있어 다른 사람이 링크로 열 수 없으므로 QR·직링크를 넣지 않는다 */
     var qr = null;
-    try { qr = QRMini.encode(opts.postUrl || buildPostUrl()); } catch (e) { qr = null; }
+    if (!post.noLink) {
+      try { qr = QRMini.encode(opts.postUrl || buildPostUrl()); } catch (e) { qr = null; }
+    }
     var qrM = qr ? qrFooterMetrics(qr, cardX, cardY, cardW, cardH) : null;
     var bodyBottom = qrM ? qrM.padY - 30 : cardY + cardH - 100;
     var maxH = bodyBottom - bodyTop;
@@ -973,7 +976,7 @@
 
   function buildShareText() {
     var post = state.post || {};
-    var url = buildPostUrl();
+    var url = post.noLink ? '' : buildPostUrl();
     var out = (post.title || '');
     if (post.locationLine) out += '\n' + post.locationLine;
     if (post.excerpt) out += '\n\n' + post.excerpt;
@@ -1045,9 +1048,10 @@
   }
 
   function shareResultToast(result, linkCopied) {
+    var priv = !!(state.post && state.post.noLink);
     if (result === 'shared') toast(linkCopied ? '공유했어요 · 글 링크도 클립보드에 복사해 두었어요' : '공유했어요');
-    else if (result === 'image') toast('카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요' + (linkCopied ? ' · 글 링크도 복사했어요' : ''));
-    else if (result === 'text') toast('텍스트와 링크를 복사했어요');
+    else if (result === 'image') toast((priv ? '카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요' : '카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요' + (linkCopied ? ' · 글 링크도 복사했어요' : '')));
+    else if (result === 'text') toast(priv ? '텍스트를 복사했어요' : '텍스트와 링크를 복사했어요');
     else if (result === 'download') toast('카드 이미지를 저장했어요');
     else toast('공유를 완료하지 못했어요');
   }
@@ -1060,14 +1064,19 @@
       file = new File([card.blob], cardFilename(), { type: 'image/png' });
     } catch (e) { file = null; }
     var shareText = buildShareText();
-    var postUrl = buildPostUrl();
+    var postUrl = (state.post && state.post.noLink) ? '' : buildPostUrl();
     var title = (state.post && state.post.title) || BLOG_NAME;
 
     /* iOS Safari 는 files 와 함께 보낸 text 를 카카오톡 등에 넘길 때 누락되곤 한다 —
-       글 직링크만 따로 클립보드에도 복사해 둔다 (실패해도 공유 흐름은 막지 않는다) */
+       글 직링크만 따로 클립보드에도 복사해 둔다 (실패해도 공유 흐름은 막지 않는다).
+       🔒 나만보기 글은 직링크가 없으므로 복사하지 않는다 */
     var copyJob;
-    try { copyJob = copyTextToClipboard(postUrl).then(function (ok) { return !!ok; }, function () { return false; }); }
-    catch (e) { copyJob = Promise.resolve(false); }
+    if (postUrl) {
+      try { copyJob = copyTextToClipboard(postUrl).then(function (ok) { return !!ok; }, function () { return false; }); }
+      catch (e) { copyJob = Promise.resolve(false); }
+    } else {
+      copyJob = Promise.resolve(false);
+    }
 
     if (typeof navigator.share === 'function') {
       var canFiles = false;
@@ -1122,6 +1131,7 @@
     if (els.previewImg) { els.previewImg.hidden = true; els.previewImg.removeAttribute('src'); }
     els.backdrop.classList.add('open');
     renderCard();
+    if (post.noLink) toast('🔒 나만보기 글은 링크 공유가 제한됩니다 · 카드로만 저장할 수 있어요');
   }
 
   function close() {
