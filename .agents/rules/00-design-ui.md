@@ -99,6 +99,6 @@
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v26+로 올렸는가?
+- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v27+로 올렸는가?
 - [ ] 11. verify-mobile-390 스킬(본체 + blog.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
 ```
