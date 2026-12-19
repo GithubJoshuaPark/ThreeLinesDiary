@@ -14,23 +14,65 @@
   3. 내일의 우선순위 하나
 - **날짜·줄별 로컬 저장**: `localStorage`에 `j|YYYY-MM-DD|1`, `j|YYYY-MM-DD|2`, `j|YYYY-MM-DD|3` 키로 300ms 디바운스 자동 저장됩니다. 날짜가 바뀌면 오늘 칸은 비워지고 지난 기록은 그대로 남습니다.
 - **지난 일기 펼침**: 하단 `지난 일기`를 누르면 이전 날짜들의 기록이 최신순으로 펼쳐지고 다시 누르면 닫힙니다.
-- **라이트 / 다크 모드**: 기기 테마(`prefers-color-scheme`)에 맞춰 민트→라벤더 낮 화면과 짙은 남색→보라 밤 화면으로 자동 전환됩니다.
+- **긴 글 (차일드 페이지 《여백의 기록》)**: 하단 `긴 글` 버튼(`href="blog.html"`)으로 들어가는 《세 줄 일기》의 긴 글 페이지입니다. 목록 상단은 `←`(《세 줄 일기》로 복귀) · `여백의 기록` · `···` 더보기만 있고, 본문 읽기(`blog.html#/post/{id}`) · `✨ 공유 카드`(1080×1350 PNG)가 있습니다. `···` 더보기에는 글씨체 고르기 · 글자 크기 · 테마 3개만 두어 중복을 없앴습니다.
+- **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
+- **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
 
 ## 디렉터리 구조
 
 ```text
 ThreeLinesDiary/
-├── index.html             # 단일 파일 앱 (HTML + CSS + Vanilla JS)
-├── manifest.webmanifest   # PWA 홈 화면 추가 매니페스트
-├── og-image.png           # 공유 미리보기 이미지 (1200×630)
-├── apple-touch-icon.png   # iOS 홈 화면 아이콘 (180×180)
-├── icon-192.png           # PWA 아이콘 (192×192)
-├── icon-512.png           # PWA 아이콘 (512×512)
-├── favicon-32.png         # 파비콘 (32×32)
-├── AGENTS.md              # 로컬 에이전트 연속 작업 표준 가이드
-├── CLAUDE.md              # AGENTS.md 연결 문서
-└── README.md              # 프로젝트 소개 및 배포 안내
+├── index.html                  # 본체 — 유리판 세 줄 일기 (HTML + CSS + Vanilla JS)
+├── blog.html                   # 차일드 페이지 《여백의 기록》 — 긴 글 목록 · 읽기 · ✨ 공유 카드
+├── data/
+│   └── posts.json              # 긴 글 목록 데이터 (최신 글이 앞, 원문 보존)
+├── assets/
+│   ├── font-select.js          # FontSelect 공통 글씨체 선택 시트 (tld_font)
+│   ├── font-size-toggle.js     # PickleFontSize 4단계 글자 크기 순환토글 (tld_font_size_step)
+│   ├── prj-btn-style.js        # PrjBtnStyle 공통 유리 버튼
+│   ├── share-card.js           # 《세 줄 일기》 전용 1080×1350 유리 공유 카드
+│   └── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 (BlogShareCard)
+├── manifest.webmanifest        # PWA 홈 화면 추가 매니페스트
+├── sw.js                       # 서비스 워커 (tld-v24 · blog.html·data/posts.json·blog-share-card.js 캐시)
+├── og-image.png                # 공유 미리보기 이미지 (1200×630)
+├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
+├── icon-192.png                # PWA 아이콘 (192×192)
+├── icon-512.png                # PWA 아이콘 (512×512)
+├── favicon-32.png              # 파비콘 (32×32)
+├── AGENTS.md                   # 로컬 에이전트 연속 작업 표준 가이드
+├── CLAUDE.md                   # AGENTS.md 연결 문서
+└── README.md                   # 프로젝트 소개 및 배포 안내
 ```
+
+## 긴 글(여백의 기록) 추가
+
+`data/posts.json`은 《세 줄 일기》와 함께 관리하는 통합 글 자료 파일입니다. 최상위에 `version` · `tracks`(`["threeLineDiary", "simpleEssay"]`) · `embeddingModel` · `embeddingDim` · `posts`를 두고, 각 글은 `trackId`로 자기 트랙을 밝힙니다. `blog.html`은 그중 `trackId === "simpleEssay"`인 글만 읽어 표시합니다(`threeLineDiary` 글이 같은 파일에 추가되어도 이 화면에는 섞이지 않습니다).
+
+```json
+{
+  "version": 1,
+  "tracks": ["threeLineDiary", "simpleEssay"],
+  "embeddingModel": null,
+  "embeddingDim": null,
+  "posts": [
+    {
+      "id": "2026-12-19-unfinished-floor-house",
+      "trackId": "simpleEssay",
+      "title": "아직 바닥이 완성되지 않은 집",
+      "date": "2026-12-19",
+      "locationLine": "2026년 12월, 인천에서",
+      "excerpt": "목록 카드에 두 줄까지 보이는 첫 문장",
+      "body": "본문 원문.\n\n빈 줄로 문단을 나누고, 문단 안의 줄바꿈은 그대로 둡니다.",
+      "tags": [],
+      "keywords": [],
+      "embedding": null,
+      "relatedIds": []
+    }
+  ]
+}
+```
+
+`body`는 원문의 토씨와 줄바꿈을 그대로 옮겨 적습니다. `tags` · `keywords` · `embedding` · `relatedIds`는 향후 코사인 유사도 연결 자리로, 지금은 비어 있어도 화면은 그대로 동작합니다. 글이 2편 이상이 되면 읽기 화면에 이전/다음 글이 나타납니다.
 
 ## 로컬 실행 및 배포 방법
 

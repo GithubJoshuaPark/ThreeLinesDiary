@@ -471,11 +471,13 @@ html[data-theme="dark"] .face-stage.is-glowing .face-btn {
 }
 .past-toggle {
   color: var(--soft);
+  white-space: nowrap;
 }
 .bottom-links {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
 }
 .bottom-dot {
   color: var(--hint);
@@ -1610,6 +1612,8 @@ html[data-theme="dark"] .ar-bar.is-active .ar-bar-fill { background: linear-grad
       <button class="tap past-toggle prj-btn" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList">지난 일기</button>
       <span class="bottom-dot" aria-hidden="true">·</span>
       <button class="tap past-toggle prj-btn" id="exportOpenBtn" type="button">내보내기</button>
+      <span class="bottom-dot" aria-hidden="true">·</span>
+      <a class="tap past-toggle prj-btn" id="blogLinkBtn" href="blog.html">긴 글</a>
     </div>
     <p class="privacy-footer">*사용자 기기에만 보관되어요</p>
     <button class="tap cal-open-btn prj-btn" id="calOpenBtn" type="button" hidden>📅 달력</button>
@@ -1852,13 +1856,6 @@ html[data-theme="dark"] .ar-bar.is-active .ar-bar-fill { background: linear-grad
         </span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
-      <a class="fs-item prj-btn more-item" id="moreBlogLink" href="https://githubjoshuapark.github.io/SimpleLife/" target="_blank" rel="noopener" data-more-close>
-        <span class="fs-item-main">
-          <span class="fs-sample">🪶 여백의 기록 (긴 글)</span>
-          <span class="fs-desc">짧은 세 줄은 일기로, 긴 글은 여백의 기록으로</span>
-        </span>
-        <span class="fs-check more-chevron" aria-hidden="true">↗</span>
-      </a>
       <!-- 향후 기능 추가 페이지는 이 .more-list 안에 같은 .more-item(.fs-item) 형태로 이어 붙입니다 -->
     </div>
   </div>
@@ -4514,7 +4511,7 @@ html[data-theme="dark"] .ar-bar.is-active .ar-bar-fill { background: linear-grad
 <script>
   if (window.PrjBtnStyle) {
     window.PrjBtnStyle.init({
-      selector: 'button',
+      selector: 'button, a.prj-btn',
       primarySelector: '.sc-btn-primary',
       iconSelector: '.btn-theme, .sc-close',
       soundEnabled: function () { return true; }

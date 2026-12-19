@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="여백의 기록">
+<meta name="description" content="《세 줄 일기》의 긴 글 페이지 — 여백의 기록. 긴 글을 천천히 적어 두는 곳.">
+<!-- OG: 《세 줄 일기》 차일드 페이지 공개 주소(https://githubjoshuapark.github.io/ThreeLinesDiary/blog.html) 기준 절대 주소 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="여백의 기록">
+<meta property="og:description" content="《세 줄 일기》의 긴 글 페이지 — 여백의 기록. 긴 글을 천천히 적어 두는 곳.">
+<meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/blog.html">
+<meta property="og:site_name" content="여백의 기록">
+<meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="여백의 기록">
+<meta name="twitter:description" content="《세 줄 일기》의 긴 글 페이지 — 여백의 기록. 긴 글을 천천히 적어 두는 곳.">
+<meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- 《세 줄 일기》 차일드 페이지 — 앱 설정(tld_theme · tld_font · tld_font_size_step)을 본체와 그대로 공유한다 -->
+<meta name="theme-color" id="themeColorMeta" content="#f5fbf8">
+<title>여백의 기록</title>
+<script>
+  /* 화이트가 기본 — 《세 줄 일기》와 같은 localStorage tld_theme === 'dark' 일 때만 다크 */
+  try {
+    var tldT = localStorage.getItem('tld_theme');
+    if (tldT === 'dark' || tldT === 'light') document.documentElement.setAttribute('data-theme', tldT);
+  } catch (_e) {}
+</script>
+<style>
+/*
+  《여백의 기록》 — 《세 줄 일기》의 차일드 페이지(blog.html). 글 자료는 data/posts.json
+  (trackId: "threeLineDiary" | "simpleEssay" 통합 파일)에서 읽고, 이 페이지는 simpleEssay 트랙만 그린다.
+  짧은 세 줄은 일기로, 긴 글은 여기 남긴다. 유리판 위의 종이 한 장처럼:
+  민트(#f5fbf8)·라벤더(#f4f2fe) 사이로 아침빛이 번지는 화이트 모드가 기본이고,
+  다크 모드는 같은 판을 밤빛(#0f1218 → #191633)으로 바꾼 결이다.
+*/
+:root {
+  --bg1: #f5fbf8;
+  --bg2: #f4f2fe;
+  --orb1: #b9f6df;
+  --orb2: #dcd2ff;
+  --orb3: #fff2cc;
+  --orb-a: .82;
+  --orb-b: .72;
+  --orb-c: .85;
+  --ink: #161a22;
+  --soft: #5c6575;
+  --hint: #6a7280;
+  --glass: rgba(255, 255, 255, .82);
+  --glass-border: rgba(255, 255, 255, .98);
+  --glass-shadow: 0 18px 42px rgba(22, 26, 34, .08), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --line: rgba(22, 26, 34, .12);
+  --accent: #0b8f7a;
+  --press: rgba(11, 143, 122, .10);
+  --past-bg: rgba(255, 255, 255, .74);
+  --btn-bg: rgba(255, 255, 255, .88);
+  --btn-border: #e3e6eb;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg1: #0f1218;
+  --bg2: #191633;
+  --orb1: #1f4f4b;
+  --orb2: #3d2c7a;
+  --orb3: #1b2d56;
+  --orb-a: .52;
+  --orb-b: .48;
+  --orb-c: .45;
+  --ink: #eef1f6;
+  --soft: #9aa3b2;
+  --hint: #9aa3b2;
+  --glass: rgba(23, 28, 36, .78);
+  --glass-border: rgba(255, 255, 255, .10);
+  --glass-shadow: 0 18px 48px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .16);
+  --accent: #3ec9ae;
+  --press: rgba(62, 201, 174, .14);
+  --past-bg: rgba(23, 28, 36, .72);
+  --btn-bg: rgba(30, 36, 47, .88);
+  --btn-border: #2a313d;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--bg1);
+  font-family: var(--app-font, 'OngleipRyuryu', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button, input, textarea, select, a { font-family: inherit; }
+/* 시트(더보기 · 글씨체 · 공유 카드) 안의 모든 글자가 선택 글씨체(--app-font)를 잇는다 */
+.fs-sheet, .fs-sheet button, .fs-sheet span, .fs-sheet p, .fs-sheet div, .fs-sheet a,
+.sc-sheet, .sc-sheet button, .sc-sheet span, .sc-sheet p, .sc-sheet div, .sc-toast {
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+[hidden] { display: none !important; }
+
+/* 배경: 천천히 떠도는 아침 안개 빛망울 */
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--bg1) 0%, var(--bg2) 100%);
+}
+.orb {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform;
+  pointer-events: none;
+}
+.orb-1 { width: 300px; height: 300px; left: -70px; top: -50px; background: radial-gradient(circle at 40% 40%, var(--orb1), transparent 70%); opacity: var(--orb-a); animation: drift-1 28s ease-in-out infinite; }
+.orb-2 { width: 320px; height: 320px; right: -100px; top: 24%; background: radial-gradient(circle at 45% 45%, var(--orb2), transparent 70%); opacity: var(--orb-b); animation: drift-2 34s ease-in-out infinite; }
+.orb-3 { width: 280px; height: 280px; left: 14%; bottom: -70px; background: radial-gradient(circle at 50% 50%, var(--orb3), transparent 70%); opacity: var(--orb-c); animation: drift-3 42s ease-in-out infinite; }
+@keyframes drift-1 { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(28px, 36px, 0) scale(1.07); } }
+@keyframes drift-2 { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-34px, -28px, 0) scale(1.05); } }
+@keyframes drift-3 { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(24px, -34px, 0) scale(1.08); } }
+
+main {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: max(env(safe-area-inset-top, 0px), 18px) 22px calc(30px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 헤더 — 목록: 제목 + ··· / 읽기: ← + ··· 뿐 */
+.head {
+  padding: 8px 2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+a.icon-btn { text-decoration: none; }
+.blog-title {
+  margin: 0;
+  font-family: var(--app-font, 'Pretendard', sans-serif);
+  font-size: calc(24px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: .06em;
+  color: var(--ink);
+}
+.icon-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: transform .12s ease, background-color .15s ease;
+}
+.icon-btn:active { transform: scale(.92); }
+.icon-btn:focus-visible, .post-card:focus-visible, .nav-btn:focus-visible, .share-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more-menu-btn { font-size: 22px; font-weight: 800; }
+.more-menu-btn span { display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px; }
+
+/* 목록 뷰 — 글 카드만 여백 있게 나열 */
+.list-status {
+  margin: 48px 4px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--soft);
+}
+.post-list {
+  list-style: none;
+  margin: 0;
+  padding: clamp(38px, 8vh, 76px) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.post-li { animation: rise .55s cubic-bezier(.22, 1, .36, 1) both; animation-delay: var(--d, 0ms); }
+@keyframes rise {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.post-card {
+  display: block;
+  padding: 24px 22px 22px;
+  border-radius: 22px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  color: inherit;
+  text-decoration: none;
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1), box-shadow .18s ease;
+}
+.post-card:active { transform: scale(.985); }
+.card-title {
+  margin: 0 0 8px;
+  font-size: calc(21px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -.005em;
+  color: var(--ink);
+}
+.card-loc {
+  margin: 0 0 14px;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  line-height: 1.5;
+  letter-spacing: .02em;
+  color: var(--soft);
+}
+.card-excerpt {
+  margin: 0;
+  font-size: calc(15.5px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.72;
+  color: var(--soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 읽기 뷰 — 제목 · 장소 · 본문 문단 · 공유 카드 · 이전/다음 */
+.post-meta { padding-top: clamp(24px, 5vh, 46px); }
+.post-title {
+  margin: 0;
+  font-size: calc(28px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.42;
+  letter-spacing: -.005em;
+  color: var(--ink);
+}
+.post-location {
+  margin: 10px 0 0;
+  font-size: calc(13px * var(--font-scale, 1));
+  line-height: 1.5;
+  letter-spacing: .02em;
+  color: var(--soft);
+}
+.post-body { margin-top: 30px; }
+.post-body .para {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-size: calc(17px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: -.003em;
+  color: var(--ink);
+}
+.post-body .para + .para { margin-top: 1.5em; }
+.post-actions { margin-top: 42px; }
+.share-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.post-nav {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+}
+.nav-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* 더보기(···) 시트 */
+#moreBackdrop { z-index: 10003; }
+.more-sheet .fs-list { gap: 8px; }
+.more-item { text-decoration: none; }
+.more-item .fs-sample { font-size: 16px; font-weight: 600; }
+.more-item .fs-desc { font-size: 12px; }
+.more-chevron { color: var(--hint) !important; font-weight: 400 !important; font-size: 20px !important; }
+.more-state { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+.more-row-label { font-size: 16px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.more-fs-mount { display: inline-flex; align-items: center; flex-shrink: 0; }
+.more-fs-mount .pkl-fs-btn {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--ink);
+  font-family: inherit;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.more-fs-mount .pkl-fs-btn:hover { border-color: var(--accent); }
+body .pkl-fs-badge { z-index: 10010; background: rgba(22, 26, 34, .92); color: #ffffff; }
+html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94); color: #161a22; }
+
+/* 공유 카드 모달 */
+.sc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10006;
+  background: rgba(15, 18, 24, .34);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+.sc-backdrop.open { opacity: 1; pointer-events: auto; }
+.sc-sheet {
+  width: 100%;
+  max-width: 420px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 26px;
+  padding: 12px 14px 14px;
+  background: rgba(250, 252, 255, .95);
+  border: 1px solid rgba(255, 255, 255, .92);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .24);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  color: #161a22;
+  transform: translateY(16px);
+  transition: transform .2s ease;
+}
+.sc-backdrop.open .sc-sheet { transform: translateY(0); }
+html[data-theme="dark"] .sc-sheet { background: rgba(18, 23, 32, .96); border-color: rgba(255, 255, 255, .10); color: #eef1f6; }
+.sc-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 4px; }
+.sc-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .01em; color: #161a22; }
+html[data-theme="dark"] .sc-title { color: #eef1f6; }
+.sc-close {
+  appearance: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #5c6575;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sc-close:active { background: rgba(22, 26, 34, .07); }
+html[data-theme="dark"] .sc-close { color: #9aa3b2; }
+.sc-preview-wrap { display: flex; align-items: center; justify-content: center; padding: 2px 0 10px; }
+.sc-preview-frame {
+  position: relative;
+  height: min(46dvh, 440px);
+  aspect-ratio: 4 / 5;
+  max-width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 14px 34px rgba(16, 24, 40, .24);
+  background: rgba(255, 255, 255, .55);
+}
+html[data-theme="dark"] .sc-preview-frame { background: rgba(255, 255, 255, .06); box-shadow: 0 14px 34px rgba(0, 0, 0, .5); }
+.sc-preview { width: 100%; height: 100%; object-fit: contain; display: block; transition: opacity .18s ease; }
+.sc-sheet.sc-busy .sc-preview { opacity: .58; }
+.sc-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4c5566;
+  background: rgba(255, 255, 255, .35);
+  pointer-events: none;
+}
+html[data-theme="dark"] .sc-loading { color: #c8cfdb; background: rgba(12, 16, 24, .3); }
+.sc-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }
+.sc-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 50px;
+  border-radius: 16px;
+  border: 1px solid rgba(22, 26, 34, .10);
+  background: rgba(255, 255, 255, .84);
+  color: #161a22;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  touch-action: manipulation;
+  transition: transform .12s ease, background .15s ease, border-color .15s ease;
+}
+.sc-btn:active { transform: scale(.975); }
+html[data-theme="dark"] .sc-btn { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .12); color: #eef1f6; }
+.sc-btn-primary {
+  min-height: 52px;
+  border-color: transparent;
+  background: linear-gradient(135deg, #0fa88e, #5b76d8);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 10px 22px rgba(15, 120, 120, .26);
+}
+.sc-btn-primary:active { background: linear-gradient(135deg, #0d9a83, #516bcc); }
+html[data-theme="dark"] .sc-btn-primary { border-color: transparent; background: linear-gradient(135deg, #14b498, #6a82e6); color: #fff; }
+.sc-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  transform: translate(-50%, -14px);
+  max-width: calc(100vw - 40px);
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: rgba(22, 26, 34, .92);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .3);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10010;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.sc-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb { animation: none; }
+  .post-li { animation: none; }
+  .post-card, .icon-btn, .sc-sheet, .sc-backdrop { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <span class="orb orb-1"></span>
+  <span class="orb orb-2"></span>
+  <span class="orb orb-3"></span>
+</div>
+
+<main>
+  <!-- 목록 뷰: ←(《세 줄 일기》로 복귀) · 여백의 기록 · ··· 뿐, 아래에는 글 카드만 -->
+  <section id="listView" aria-label="글 목록">
+    <header class="head">
+      <div class="head-left">
+        <a class="icon-btn prj-btn" id="homeBtn" href="./" aria-label="세 줄 일기로 돌아가기" title="세 줄 일기로 돌아가기">←</a>
+        <h1 class="blog-title">여백의 기록</h1>
+      </div>
+      <button class="icon-btn more-menu-btn prj-btn" id="moreBtn" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+    </header>
+    <p class="list-status" id="listStatus" role="status">글을 불러오는 중…</p>
+    <ol class="post-list" id="postList"></ol>
+  </section>
+
+  <!-- 읽기 뷰: ← + ··· / 제목 · 장소 · 본문 문단 · 공유 카드 · 이전/다음 -->
+  <article id="postView" aria-label="글 읽기" hidden>
+    <header class="head">
+      <button class="icon-btn prj-btn" id="backBtn" type="button" aria-label="목록으로 돌아가기">←</button>
+      <button class="icon-btn more-menu-btn prj-btn" id="moreBtnPost" type="button" aria-label="더보기" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
+    </header>
+    <div class="post-inner">
+      <div class="post-meta">
+        <h1 class="post-title" id="postTitle"></h1>
+        <p class="post-location" id="postLocation"></p>
+      </div>
+      <div class="post-body" id="postBody"></div>
+      <div class="post-actions">
+        <button class="share-btn prj-btn prj-btn-primary" id="shareBtn" type="button">✨ 공유 카드</button>
+      </div>
+      <nav class="post-nav" id="postNav" aria-label="이전·다음 글" hidden>
+        <button class="nav-btn prj-btn" id="prevBtn" type="button"></button>
+        <button class="nav-btn prj-btn" id="nextBtn" type="button"></button>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<!-- ··· 더보기 시트: 글씨체 · 글자 크기 · 테마 -->
+<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기">
+  <div class="fs-sheet more-sheet">
+    <div class="fs-head">
+      <h2 class="fs-title">더보기</h2>
+      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기">닫기</button>
+    </div>
+    <div class="fs-list">
+      <button type="button" class="fs-item more-item prj-btn" id="fontSelectBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample">가 글씨체 고르기</span>
+          <span class="fs-desc" id="fontCurrent">온글잎 류류체</span>
+        </span>
+        <span class="fs-check more-chevron" aria-hidden="true">›</span>
+      </button>
+      <div class="more-row">
+        <span class="more-row-label">글자 크기</span>
+        <span class="more-fs-mount" id="fontSizeMount"></span>
+      </div>
+      <button type="button" class="fs-item more-item prj-btn" id="themeBtn">
+        <span class="fs-item-main">
+          <span class="fs-sample">테마</span>
+          <span class="fs-desc" id="themeDesc">화이트 모드 · 누르면 다크</span>
+        </span>
+        <span class="more-state" id="themeState">라이트</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ✨ 공유 카드 모달 -->
+<div class="sc-backdrop" id="shareBackdrop" role="dialog" aria-modal="true" aria-label="공유 카드">
+  <div class="sc-sheet" id="scSheet">
+    <div class="sc-head">
+      <h2 class="sc-title">공유 카드</h2>
+      <button type="button" class="sc-close prj-btn" id="scCloseBtn" aria-label="닫기">✕</button>
+    </div>
+    <div class="sc-preview-wrap">
+      <div class="sc-preview-frame">
+        <img class="sc-preview" id="scPreviewImg" alt="여백의 기록 공유 카드 미리보기" hidden>
+        <div class="sc-loading" id="scLoading">카드 만드는 중…</div>
+      </div>
+    </div>
+    <div class="sc-actions">
+      <button type="button" class="sc-btn sc-btn-primary prj-btn" id="scShareBtn">공유하기</button>
+      <button type="button" class="sc-btn prj-btn" id="scSaveBtn">카드 저장 (PNG)</button>
+    </div>
+  </div>
+</div>
+<div class="sc-toast" id="scToast" role="status" aria-live="polite"></div>
+
+<script src="assets/font-select.js"></script>
+<script src="assets/font-size-toggle.js"></script>
+<script src="assets/prj-btn-style.js"></script>
+<script src="assets/blog-share-card.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var POSTS = [];
+  var currentId = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------------- 테마: 화이트 기본 ↔ 다크 순환토글 (《세 줄 일기》와 tld_theme 공유) ---------------- */
+  var themeBtn = $('themeBtn'), themeState = $('themeState'), themeDesc = $('themeDesc'), themeMeta = $('themeColorMeta');
+
+  function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+
+  function syncThemeUI() {
+    var dark = isDark();
+    if (themeState) themeState.textContent = dark ? '다크' : '라이트';
+    if (themeDesc) themeDesc.textContent = dark ? '다크 모드 · 누르면 화이트' : '화이트 모드 · 누르면 다크';
+    if (themeMeta) themeMeta.setAttribute('content', dark ? '#0f1218' : '#f5fbf8');
+  }
+
+  function toggleTheme() {
+    var next = isDark() ? 'light' : 'dark';
+    if (next === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    try { localStorage.setItem('tld_theme', next); } catch (e) {}
+    syncThemeUI();
+  }
+
+  /* ---------------- ··· 더보기 시트 ---------------- */
+  var moreBackdrop = $('moreBackdrop');
+  var moreOpeners = [$('moreBtn'), $('moreBtnPost')];
+
+  function setMoreExpanded(open) {
+    moreOpeners.forEach(function (b) { if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  }
+  function openMore() {
+    moreBackdrop.classList.add('open');
+    setMoreExpanded(true);
+  }
+  function closeMore() {
+    moreBackdrop.classList.remove('open');
+    setMoreExpanded(false);
+  }
+  moreOpeners.forEach(function (b) {
+    if (!b) return;
+    b.addEventListener('click', function () {
+      if (moreBackdrop.classList.contains('open')) closeMore(); else openMore();
+    });
+  });
+  $('moreCloseBtn').addEventListener('click', closeMore);
+  moreBackdrop.addEventListener('click', function (e) { if (e.target === moreBackdrop) closeMore(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && moreBackdrop.classList.contains('open')) closeMore();
+  });
+  themeBtn.addEventListener('click', toggleTheme);
+  /* 글씨체 고르기는 자기 시트를 따로 연다 — 더보기 시트는 닫는다 */
+  $('fontSelectBtn').addEventListener('click', closeMore);
+
+  /* ---------------- 글씨체 (FontSelect) — 《세 줄 일기》와 tld_font 공유 ---------------- */
+  if (window.FontSelect) {
+    window.FontSelect.init({
+      button: $('fontSelectBtn'),
+      storageKey: 'tld_font',
+      defaultFontId: 'gaegu',
+      cssVar: '--app-font',
+      scaleVar: '--font-scale',
+      onChange: function (font) {
+        var cur = $('fontCurrent');
+        if (cur && font) cur.textContent = font.name;
+        if (window.blogFontSize && window.blogFontSize.rebase) window.blogFontSize.rebase();
+      }
+    });
+  }
+
+  /* ---------------- 글자 크기 (PickleFontSize 4단 순환토글) — 《세 줄 일기》와 tld_font_size_step 공유 ---------------- */
+  if (window.PickleFontSize) {
+    window.blogFontSize = window.PickleFontSize.mount($('fontSizeMount'), {
+      storageKey: 'tld_font_size_step',
+      compact: true,
+      exclude: [
+        '.head', '.list-status', '.post-nav', '.post-actions',
+        '.fs-backdrop', '#moreBackdrop', '#shareBackdrop', '.sc-toast'
+      ],
+      getLang: function () { return 'ko'; },
+      showBadge: true
+    });
+  }
+
+  /* ---------------- 공유 유리 버튼 (PrjBtnStyle) ---------------- */
+  if (window.PrjBtnStyle) {
+    window.PrjBtnStyle.init({
+      selector: 'button, a.prj-btn',
+      primarySelector: '.sc-btn-primary, .share-btn',
+      iconSelector: '.sc-close, .icon-btn',
+      soundEnabled: function () { return true; }
+    });
+  }
+
+  /* ---------------- 글 목록 · 읽기 ----------------
+     data/posts.json 은 《세 줄 일기》와 함께 쓰는 통합 자료 파일이다(확장 스키마).
+       {
+         "version": 1,
+         "tracks": ["threeLineDiary", "simpleEssay"],
+         "embeddingModel": null, "embeddingDim": null,
+         "posts": [ { id, trackId, title, date, locationLine, excerpt, body,
+                      tags: [], keywords: [], embedding: null, relatedIds: [] } ]
+       }
+     trackId 허용 리터럴: "threeLineDiary" | "simpleEssay"
+     - 이 차일드 페이지(blog.html)는 그중 trackId === 'simpleEssay'인 글만 그린다
+       (trackId가 없는 예전 글은 simpleEssay로 본다). "threeLineDiary" 글이 같은 파일에
+       추가되어도 이 목록·읽기·이전/다음에는 섞이지 않는다.
+     - tags · keywords · embedding · relatedIds 처럼 앞으로 붙을 확장 필드는
+       있든 없든 이 화면 동작에 영향을 주지 않는다(아래에서 쓰는 필드만 읽는다). */
+  var TRACK_BLOG = 'simpleEssay';
+
+  function blogPosts(raw) {
+    var list = Array.isArray(raw) ? raw : ((raw && raw.posts) || []);
+    return list.filter(function (post) {
+      return post && (post.trackId || TRACK_BLOG) === TRACK_BLOG;
+    });
+  }
+  function renderList() {
+    var listEl = $('postList');
+    listEl.innerHTML = '';
+    POSTS.forEach(function (post, i) {
+      var li = document.createElement('li');
+      li.className = 'post-li';
+      li.style.setProperty('--d', (i * 70) + 'ms');
+      var a = document.createElement('a');
+      a.className = 'post-card';
+      a.href = '#/post/' + encodeURIComponent(post.id);
+
+      var title = document.createElement('h2');
+      title.className = 'card-title';
+      title.textContent = post.title || '';
+
+      var loc = document.createElement('p');
+      loc.className = 'card-loc';
+      loc.textContent = post.locationLine || '';
+
+      var ex = document.createElement('p');
+      ex.className = 'card-excerpt';
+      ex.textContent = post.excerpt || '';
+
+      a.appendChild(title);
+      a.appendChild(loc);
+      a.appendChild(ex);
+      li.appendChild(a);
+      listEl.appendChild(li);
+    });
+  }
+
+  function renderPost(post) {
+    currentId = post.id;
+    $('postTitle').textContent = post.title || '';
+    $('postLocation').textContent = post.locationLine || '';
+
+    var bodyEl = $('postBody');
+    bodyEl.innerHTML = '';
+    String(post.body || '').split(/\n{2,}/).forEach(function (chunk) {
+      var p = document.createElement('p');
+      p.className = 'para';
+      p.textContent = chunk;
+      bodyEl.appendChild(p);
+    });
+
+    var idx = -1;
+    for (var i = 0; i < POSTS.length; i++) { if (POSTS[i].id === post.id) { idx = i; break; } }
+
+    var nav = $('postNav'), prev = $('prevBtn'), next = $('nextBtn');
+    var newer = idx > 0 ? POSTS[idx - 1] : null;
+    var older = idx >= 0 && idx < POSTS.length - 1 ? POSTS[idx + 1] : null;
+
+    /* 글이 2편 이상일 때만 이전/다음 글 버튼을 노출한다 */
+    if (POSTS.length >= 2) {
+      nav.hidden = false;
+      prev.hidden = !newer;
+      next.hidden = !older;
+      if (newer) {
+        prev.textContent = '← 이전 글';
+        prev.setAttribute('aria-label', '이전 글: ' + newer.title);
+        prev.setAttribute('data-target', newer.id);
+      }
+      if (older) {
+        next.textContent = '다음 글 →';
+        next.setAttribute('aria-label', '다음 글: ' + older.title);
+        next.setAttribute('data-target', older.id);
+      }
+    } else {
+      nav.hidden = true;
+      prev.hidden = true;
+      next.hidden = true;
+    }
+  }
+
+  function findPost(id) {
+    for (var i = 0; i < POSTS.length; i++) { if (POSTS[i].id === id) return POSTS[i]; }
+    return null;
+  }
+
+  function showList() {
+    currentId = null;
+    $('postView').hidden = true;
+    $('listView').hidden = false;
+    document.title = '여백의 기록';
+    window.scrollTo(0, 0);
+  }
+
+  function showPost(post) {
+    $('listView').hidden = true;
+    $('postView').hidden = false;
+    renderPost(post);
+    document.title = post.title + ' · 여백의 기록';
+    window.scrollTo(0, 0);
+  }
+
+  function route() {
+    var m = String(location.hash || '').match(/^#\/post\/(.+)$/);
+    if (m) {
+      var post = findPost(decodeURIComponent(m[1]));
+      if (post) { showPost(post); return; }
+    }
+    showList();
+  }
+
+  window.addEventListener('hashchange', function () {
+    closeMore();
+    route();
+    if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
+  });
+
+  $('backBtn').addEventListener('click', function () {
+    if (location.hash && location.hash !== '#/' && location.hash !== '#') {
+      location.hash = '#/';
+    } else {
+      showList();
+    }
+  });
+
+  function goToPost(id) {
+    if (id) location.hash = '#/post/' + encodeURIComponent(id);
+  }
+  $('prevBtn').addEventListener('click', function () { goToPost(this.getAttribute('data-target')); });
+  $('nextBtn').addEventListener('click', function () { goToPost(this.getAttribute('data-target')); });
+
+  $('shareBtn').addEventListener('click', function () {
+    var post = findPost(currentId);
+    if (post && window.BlogShareCard) window.BlogShareCard.open(post);
+  });
+
+  /* ---------------- 시작 ---------------- */
+  function init() {
+    syncThemeUI();
+    if (window.BlogShareCard) window.BlogShareCard.init();
+
+    var listStatus = $('listStatus');
+    fetch('data/posts.json', { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        POSTS = blogPosts(data);
+        listStatus.hidden = true;
+        if (!POSTS.length) {
+          listStatus.textContent = '아직 남긴 긴 글이 없어요.';
+          listStatus.hidden = false;
+        }
+        renderList();
+        route();
+        if (window.blogFontSize && window.blogFontSize.refresh) window.blogFontSize.refresh();
+      })
+      .catch(function (err) {
+        listStatus.textContent = '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
+        console.warn('[blog] posts load failed', err);
+      });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+})();
+</script>
+</body>
+</html>

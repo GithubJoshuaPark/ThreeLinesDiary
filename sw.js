@@ -1,11 +1,14 @@
-const CACHE_NAME = 'tld-v23';
+const CACHE_NAME = 'tld-v24';
 const ASSETS = [
   './',
   './index.html',
+  './blog.html',
+  './data/posts.json',
   './manifest.webmanifest',
   './assets/font-select.js',
   './assets/font-size-toggle.js',
   './assets/share-card.js',
+  './assets/blog-share-card.js',
   './assets/prj-btn-style.js',
   './apple-touch-icon.png',
   './icon-192.png',
