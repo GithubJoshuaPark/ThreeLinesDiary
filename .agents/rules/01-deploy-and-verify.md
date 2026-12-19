@@ -23,7 +23,7 @@
 
 - [ ] **공유 미리보기**: `og:title`, `og:description`, `og:image`(1200×630 `og-image.png`; 본체는 `?v=4`, 차일드는 쿼리 없음), `og:url`(본체 `…/ThreeLinesDiary/`, 차일드 `…/ThreeLinesDiary/blog.html`, 글쓰기 `…/ThreeLinesDiary/write.html`), `twitter:card=summary_large_image`, `twitter:image` 유지.
 - [ ] **홈 화면 아이콘 세트**: `apple-touch-icon.png`(180), `icon-192.png`, `icon-512.png`, `favicon-32.png`, `manifest.webmanifest`, `apple-mobile-web-app-title`(본체 `세 줄 일기`, 차일드 `여백의 기록`), `theme-color`(라이트 `#e3f6ee` / 다크 `#0a0f2c`). 아이콘·OG에 숫자/고정 텍스트 금지.
-- [ ] **Service Worker 캐시 버전**: `sw.js`의 `CACHE_NAME`을 올린다. 현재 **`tld-v36`** → 캐시 대상(`index.html`, `blog.html`, `write.html`, `data/posts.json`, `data/three-lines-diary_i18n.json`, `assets/*.js`, `manifest`, 아이콘) 중 하나라도 바뀌면 **`tld-v35` 이상**으로 상향. `assets/splash/`가 아니라 `ASSETS` 목록 밖 파일은 SW 캐시에 안 들어가지만 HTML meta·HTTP 캐시(`og-image.png?v=`)를 함께 고려한다. 새 정적 자산을 추가하면 `ASSETS`에도 넣는다. `sw.js`는 같은 오리진만 다루고 Firestore·gstatic 외부 요청은 가로채지 않는다.
+- [ ] **Service Worker 캐시 버전**: `sw.js`의 `CACHE_NAME`을 올린다. 현재 **`tld-v37`** → 캐시 대상(`index.html`, `blog.html`, `write.html`, `data/posts.json`, `data/three-lines-diary_i18n.json`, `assets/*.js`, `manifest`, 아이콘) 중 하나라도 바뀌면 **`tld-v38` 이상**으로 상향. `assets/splash/`가 아니라 `ASSETS` 목록 밖 파일은 SW 캐시에 안 들어가지만 HTML meta·HTTP 캐시(`og-image.png?v=`)를 함께 고려한다. 새 정적 자산을 추가하면 `ASSETS`에도 넣는다. `sw.js`는 같은 오리진만 다루고 Firestore·gstatic 외부 요청은 가로채지 않는다.
 - [ ] **극단적 UI·390×844·화이트 기본/다크·`--app-font` 상속·`PrjBtnStyle`·`🧹 로컬캐시 초기화` 사용자 데이터 보존**: `.agents/rules/00-design-ui.md` 체크리스트 통과.
 - [ ] **모션/터치**: 더블 탭 확대 방지(`user-scalable=no`, `touch-action: manipulation`), `prefers-reduced-motion` 장식 모션 축소, iOS `AudioContext.resume()` 재시도.
 - [ ] **UI i18n 후속 절차(2026-12-19~)**: UI 문구를 바꿨다면 `data/three-lines-diary_i18n.json` 갱신(ko) → HTML `data-i18n*` 연결 → `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → `python3 scripts/validate_i18n.py --all` PASS를 확인한다(규칙 `00-design-ui.md` §11·`AGENTS.md` §3.6).
@@ -72,7 +72,7 @@
 [배포 전]
 - [ ] 변경 파일이 저장소 루트 기준 올바른 경로 (하위 폴더 사본 없음)
 - [ ] data/posts.json을 고쳤다면 python3 -m json.tool data/posts.json 통과, body 원문 한 글자도 안 바뀜
-- [ ] sw.js CACHE_NAME 상향 (현재 tld-v36 → tld-v37+), 새 정적 자산은 ASSETS에 추가
+- [ ] sw.js CACHE_NAME 상향 (현재 tld-v37 → tld-v38+), 새 정적 자산은 ASSETS에 추가
 - [ ] git status에 tmp/·검증 스크립트·스크린샷·비밀 정보 없음
 - [ ] AGENTS.md·README.md·.agents/* 가 이번 변경과 일치
 - [ ] 0단계: OG(1200×630)/아이콘 4종/manifest/theme-color/두 페이지 설정 공유 확인
