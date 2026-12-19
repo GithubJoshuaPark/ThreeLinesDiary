@@ -313,7 +313,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신) 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v37`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v38`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -341,3 +341,26 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 68 | 규칙 라이브 | `tmp` 의 규칙 테스트: 공개 조회 OK · 비공개 타인 get/query 거부 · `authorUid` 위조 create 거부 · 타인 update/delete 거부 · 본인 토글 OK · `user_profile` 타인/익명 거부 · 역할 상승 거부 |
 
 스크린샷 권장: 미로그인 `write.html` 강제 모달(라이트/다크) · blog 더보기(로그아웃/로그인) · 로그인 모달 · Android/iOS 인앱 가드 배너 · 본인 상세(🔒/🌐) · 수정 폼 · `다른 계정` 차단.
+
+
+## 10. 📷 긴 글 사진(최대 5장 · WebP 압축 · IndexedDB 캐시 · 갤러리·라이트박스) 검증 (2026-12-19 · tld-v38)
+
+로그인 실동작이 필요하므로 §9 와 같이 허용 오리진(라이브 `https://githubjoshuapark.github.io/ThreeLinesDiary` 또는 자체 서명 HTTPS + `--host-resolver-rules`)에서 검사한다. 테스트 계정은 Admin SDK(Identity Toolkit · `emailVerified:true`)로 만들고 끝나면 글·Storage 객체·IndexedDB 키·계정을 모두 지운다.
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 69 | 압축 모듈 | `PickleImageCompress.compressImage(file)` → `mimeType image/webp` · `width/height` ≤ `maxDim 1600`(비율 유지) · `fileName` 확장자 `.webp` · `ratio = compressedBytes / originalBytes` · `blob.type === 'image/webp'`. 3000×2000 PNG → 1600×1067 |
+| 70 | `write.html` 사진 UI | `#photoAddBtn`(`📷 사진 추가`) · `#photoCount` `0 / 5` · `#photoStrip` 처음 hidden. `#photoInput` 에 사진 2장 → `2 / 5` · `.fw-photo` 2개(썸네일 `blob:` · `.fw-photo-meta` `WebP · nKB` · `×` `.fw-photo-x`). 5장 초과 선택 → 5 / 5 로만 담기고 `photoLimitToast` · 버튼 disabled. `×` 로 하나 빼면 `4 / 5` |
+| 71 | 🔒 발행 · 저장 순서 | `발행하기` → `blog.html#/post/{id}`. Admin SDK 로 Firestore `essays/{id}` 확인 — `visibility:'private'`, `images.length === 2`, 각 `path` `essays/{uid}/{postId}/{idx}_{16hex}.webp`, `url` `…?alt=media`(토큰 없음), `sizeBytes`·`width`·`height`. Storage 객체 2개: `contentType image/webp`, `metadata.visibility === 'private'` |
+| 72 | 규칙(비공개) | 이미지 URL 비인증 GET **403** · 다른 로그인 사용자(B) ID 토큰 GET **403** · 작성자 ID 토큰 GET **200**(`image/webp`) |
+| 73 | 상세 갤러리 · IndexedDB 히트 | 발행 직후 상세에서 `#postGallery` 보임 · `.post-shot` 2개(`data-cache="hit"` — 업로드 때 선저장한 `tld_image_cache_v1` 히트) · `img.naturalWidth > 0` · `firebasestorage.googleapis.com` 이미지 요청 0건 · 페이지 `scrollWidth === 390`(갤러리는 `#postGallery` 안에서만 가로 스크롤) |
+| 74 | 라이트박스 | `.post-shot` 탭 → `#lightbox.open` · `#lightboxImg.src` 가 `blob:` · `#lightboxCount` `1 / 2` · `#lightboxClose` ✕ 로 닫힘(배경 탭 · Esc 도) · 열림 중 라이트/다크 가독 |
+| 75 | 🌐 전환 | `#toggleVisBtn` 클릭 → Firestore `visibility:'public'` · 두 객체 `metadata.visibility === 'public'` · 비인증 GET 이미지 URL **200** · 미로그인 컨텍스트 `blog.html` 목록에 등장·상세 갤러리 표시 |
+| 76 | 두 번째 방문 캐시 히트 | 미로그인 컨텍스트에서 상세 첫 방문 `data-cache="miss"`(2건 다운로드) → 새 페이지/컨텍스트가 아닌 **같은 컨텍스트 재방문**에서 `data-cache="hit"` · 그 페이지 로드 동안 `firebasestorage.googleapis.com` 이미지 요청 **0건** · `PickleImageCache.stats().count ≥ 2` |
+| 77 | 수정 | `✏️ 수정` → 기존 사진 2장 유지(썸네일 표시) · 첫 사진 `×` → 새 사진 1장 추가 → 저장. Firestore `images` = 유지 1 + 신규 1 · 빠진 기존 경로는 Storage 객체 삭제 + `PickleImageCache.get(path)` null · 새 경로는 캐시 선저장 |
+| 78 | 삭제 | `🗑 삭제` 두 번 → Firestore 문서 삭제 · `essays/{uid}/{postId}/` 아래 Storage 객체 0개 · 연결된 캐시 키 모두 null |
+| 79 | 🧹 캐시 초기화 | `#clearCacheBtn` → `_cb=` 새로고침 · `PickleImageCache.stats().count === 0`(DB 비움) · `j|*` 일기·`tld_theme`·`tld_font`·`tld_font_size_step`·`PickleImageCache` 밖 데이터 보존 · `tld_share_bg_db` 보존 |
+| 80 | 레이아웃 · 스모크 | 라이트/다크에서 `write.html` 사진 스트립 · `blog.html` 갤러리·라이트박스 페이지 가로 넘침 0px · `button`·`.fw-photo-meta` `--app-font` 상속 · 콘솔 에러 0 |
+| 81 | SW | `caches.keys()` `['tld-v38']` · 프리캐시에 `assets/image-compress.js` · `assets/image-cache.js` 포함 |
+
+- 스크린샷 저장 권장(저장소 밖 `/tmp` 또는 `downloads/`, 커밋 금지): `tld-write-images-390.png`(사진 추가한 글쓰기 화면) · `tld-blog-gallery-390.png`(본문 아래 가로 갤러리 · 라이트/다크).
