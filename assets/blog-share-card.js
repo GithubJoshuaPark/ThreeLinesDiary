@@ -5,7 +5,11 @@
  *    ① 배경(민트→라벤더→크림 파스텔 그라데이션 + 빛망울)
  *    ② 프로스티드 글래스 오버레이(번짐 보간 블러 · 은은한 글로우)
  *    ③ 반투명 유리 카드(rx=52 · 안쪽 블러 보정 · 하이라이트 테두리)
- *    ④ 내용(블로그 얼굴 · 장소 줄 · 블로그 이름 · 글 제목 · 글 첫 문장 · 워터마크)
+ *    ④ 내용(블로그 얼굴 · 장소 줄 · 블로그 이름 · 글 제목 · 글 첫 문장)
+ *    ⑤ 꼬리말(왼쪽: 워터마크 + `전문 읽기 →` · 오른쪽 아래: 글 직링크 QR — 흰 둥근 패드)
+ *  - QR 은 외부 API 없이 이 파일 안의 순수 JS 인코더(QRMini · 바이트 모드 · ECC M · Version 1~10)로 그린다.
+ *  - 글 직링크 buildPostUrl() = blog.html 기본 URL + `#/post/` + encodeURIComponent(post.id).
+ *  - 공유하기: navigator.share(files + text) + 글 직링크를 클립보드에도 자동 복사(iOS 카카오톡 text 누락 대비).
  *  - 미리보기 모달에서 공유하기 / 카드 저장(PNG)
  *  - 미리보기·모달 DOM 은 blog.html 의 #shareBackdrop 을 쓴다.
  *  - 설정은 《세 줄 일기》와 공유: 얼굴 tld_face_v1 · 글씨체 --app-font(tld_font) · 테마(tld_theme).
@@ -17,6 +21,7 @@
   var CARD_H = 1350;
   var BLOG_NAME = '여백의 기록';
   var WATERMARK = '여백의 기록 · 세 줄 일기의 짝꿍';
+  var CTA_SCAN = '전문 읽기 →';
   var FACE_SRC = './icon-192.png';
   /* 《세 줄 일기》와 같은 오리진(ThreeLinesDiary/)의 차일드 페이지 — 본체에서 올린 얼굴(tld_face_v1)을 그대로 쓴다 */
   var FACE_LS_KEY = 'tld_face_v1';
@@ -292,6 +297,336 @@
     ctx.restore();
   }
 
+  /* ------------------------------------------------------------------ *
+   * QRMini — 외부 API·네트워크 호출 없는 순수 JS QR 인코더
+   *   바이트 모드 · ECC M · Version 1~10(최대 213바이트) · 마스크 8종 페널티 평가
+   *   ISO/IEC 18004: GF(256) 리드솔로몬(0x11d) · BCH 포맷/버전 정보 · 정렬 패턴
+   * ------------------------------------------------------------------ */
+  var QRMini = (function () {
+    /* ECC M — version: [블록당 EC 코드워드, [[블록 수, 블록당 데이터 코드워드], …]] */
+    var EC_M = {
+      1: [10, [[1, 16]]],
+      2: [16, [[1, 28]]],
+      3: [26, [[1, 44]]],
+      4: [18, [[2, 32]]],
+      5: [24, [[2, 43]]],
+      6: [16, [[4, 27]]],
+      7: [18, [[4, 31]]],
+      8: [22, [[2, 38], [2, 39]]],
+      9: [22, [[3, 36], [2, 37]]],
+      10: [26, [[4, 43], [1, 44]]]
+    };
+    /* 정렬 패턴 중심 좌표 (Version 1 은 없음) */
+    var ALIGN = { 1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50] };
+    var MAX_VERSION = 10;
+
+    var EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+    (function () {
+      var x = 1;
+      for (var i = 0; i < 255; i++) {
+        EXP[i] = x;
+        LOG[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (var j = 255; j < 512; j++) EXP[j] = EXP[j - 255];
+    })();
+
+    function gmul(a, b) { return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]]; }
+
+    function rsGenerator(n) {
+      /* 반환 배열은 상수항부터(낮은 차수 → 높은 차수) — 마지막 원소가 최고차항 계수 1 */
+      var g = [1];
+      for (var i = 0; i < n; i++) {
+        var next = [], k;
+        for (k = 0; k <= g.length; k++) next.push(0);
+        for (var j = 0; j < g.length; j++) {
+          next[j] ^= gmul(g[j], EXP[i]);
+          next[j + 1] ^= g[j];
+        }
+        g = next;
+      }
+      return g;
+    }
+
+    function rsRemainder(data, ecLen) {
+      var gen = rsGenerator(ecLen);
+      var rem = [], i;
+      for (i = 0; i < ecLen; i++) rem.push(0);
+      for (var d = 0; d < data.length; d++) {
+        var factor = data[d] ^ rem[0];
+        for (i = 0; i < ecLen - 1; i++) rem[i] = rem[i + 1];
+        rem[ecLen - 1] = 0;
+        if (factor !== 0) {
+          /* LFSR 은 최고차항(계수 1) 다음 차수부터 높은 차수 순으로 내려온다 → gen 은 거꾸로 읽는다 */
+          for (i = 0; i < ecLen; i++) rem[i] ^= gmul(gen[ecLen - 1 - i], factor);
+        }
+      }
+      return rem;
+    }
+
+    function utf8Bytes(text) {
+      var s = String(text == null ? '' : text);
+      if (typeof TextEncoder !== 'undefined') return Array.prototype.slice.call(new TextEncoder().encode(s));
+      var enc = unescape(encodeURIComponent(s)), out = [];
+      for (var i = 0; i < enc.length; i++) out.push(enc.charCodeAt(i));
+      return out;
+    }
+
+    function totalDataCodewords(version) {
+      var groups = EC_M[version][1], total = 0;
+      for (var i = 0; i < groups.length; i++) total += groups[i][0] * groups[i][1];
+      return total;
+    }
+
+    function byteCapacity(version) {
+      return Math.floor((totalDataCodewords(version) * 8 - 4 - (version < 10 ? 8 : 16)) / 8);
+    }
+
+    function pickVersion(byteLen) {
+      for (var v = 1; v <= MAX_VERSION; v++) if (byteCapacity(v) >= byteLen) return v;
+      return MAX_VERSION;
+    }
+
+    function buildCodewords(bytes, version) {
+      var spec = EC_M[version], ecLen = spec[0], groups = spec[1];
+      var totalData = totalDataCodewords(version);
+      var bits = [];
+      function push(val, n) { for (var b = n - 1; b >= 0; b--) bits.push((val >>> b) & 1); }
+      push(4, 4); /* 바이트 모드 */
+      push(bytes.length, version < 10 ? 8 : 16);
+      var i, j;
+      for (i = 0; i < bytes.length; i++) push(bytes[i], 8);
+      var capBits = totalData * 8;
+      var term = Math.min(4, capBits - bits.length);
+      for (i = 0; i < term; i++) bits.push(0);
+      while (bits.length % 8 !== 0) bits.push(0);
+      var cw = [];
+      for (i = 0; i < bits.length; i += 8) {
+        var v = 0;
+        for (j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+        cw.push(v);
+      }
+      var pads = [0xec, 0x11], p = 0;
+      while (cw.length < totalData) { cw.push(pads[p & 1]); p++; }
+
+      var dataBlocks = [], ecBlocks = [], off = 0;
+      for (i = 0; i < groups.length; i++) {
+        for (j = 0; j < groups[i][0]; j++) {
+          var blk = cw.slice(off, off + groups[i][1]);
+          off += groups[i][1];
+          dataBlocks.push(blk);
+          ecBlocks.push(rsRemainder(blk, ecLen));
+        }
+      }
+      var maxData = 0;
+      for (i = 0; i < dataBlocks.length; i++) if (dataBlocks[i].length > maxData) maxData = dataBlocks[i].length;
+      var out = [];
+      for (i = 0; i < maxData; i++) {
+        for (j = 0; j < dataBlocks.length; j++) if (i < dataBlocks[j].length) out.push(dataBlocks[j][i]);
+      }
+      for (i = 0; i < ecLen; i++) {
+        for (j = 0; j < ecBlocks.length; j++) out.push(ecBlocks[j][i]);
+      }
+      return out;
+    }
+
+    /* 기능 패턴(파인더 · 타이밍 · 정렬 · 포맷/버전 자리)을 놓고 데이터 비트를 지그재그로 배치한 기본 행렬 */
+    function buildBase(version, codewords) {
+      var size = 17 + 4 * version;
+      var total = size * size;
+      var mod = new Uint8Array(total);
+      var fn = new Uint8Array(total);
+      function setFn(x, y, dark) {
+        if (x < 0 || y < 0 || x >= size || y >= size) return;
+        fn[y * size + x] = 1;
+        mod[y * size + x] = dark ? 1 : 0;
+      }
+      var i, dx, dy;
+      /* 타이밍 패턴 — 파인더가 덮어쓴다 */
+      for (i = 0; i < size; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+      /* 파인더 + 분리자 */
+      var corners = [[3, 3], [size - 4, 3], [3, size - 4]];
+      for (var c = 0; c < corners.length; c++) {
+        var cx = corners[c][0], cy = corners[c][1];
+        for (dy = -4; dy <= 4; dy++) {
+          for (dx = -4; dx <= 4; dx++) {
+            var dist = Math.max(Math.abs(dx), Math.abs(dy));
+            setFn(cx + dx, cy + dy, dist !== 2 && dist !== 4);
+          }
+        }
+      }
+      /* 정렬 패턴 — 파인더와 겹치는 모서리 조합은 제외 */
+      var pos = ALIGN[version];
+      for (var pi = 0; pi < pos.length; pi++) {
+        for (var pj = 0; pj < pos.length; pj++) {
+          if ((pi === 0 && pj === 0) || (pi === 0 && pj === pos.length - 1) || (pi === pos.length - 1 && pj === 0)) continue;
+          var ax = pos[pj], ay = pos[pi];
+          for (dy = -2; dy <= 2; dy++) {
+            for (dx = -2; dx <= 2; dx++) setFn(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+          }
+        }
+      }
+      /* 포맷 정보 자리(값은 마스크를 고른 뒤 writeFormat 이 채운다) + 다크 모듈 */
+      for (i = 0; i <= 5; i++) setFn(8, i, 0);
+      setFn(8, 7, 0);
+      setFn(8, 8, 0);
+      setFn(7, 8, 0);
+      for (i = 9; i < 15; i++) setFn(14 - i, 8, 0);
+      for (i = 0; i < 8; i++) setFn(size - 1 - i, 8, 0);
+      for (i = 8; i < 15; i++) setFn(8, size - 15 + i, 0);
+      setFn(8, size - 8, 1); /* 다크 모듈 — (col 8, row 4·version+9 = size-8) */
+      /* 버전 정보 (Version 7 이상) */
+      if (version >= 7) {
+        var rem = version;
+        for (i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+        var vbits = (version << 12) | rem;
+        for (i = 0; i < 18; i++) {
+          var vbit = (vbits >>> i) & 1;
+          var va = size - 11 + (i % 3), vb = Math.floor(i / 3);
+          setFn(va, vb, vbit);
+          setFn(vb, va, vbit);
+        }
+      }
+      /* 데이터 비트 — 오른쪽 아래에서 두 칸씩 위·아래 지그재그 (타이밍 열 6 은 건너뜀) */
+      var totalBits = codewords.length * 8;
+      var bitIdx = 0;
+      var dir = -1;
+      for (var col = size - 1; col > 0; col -= 2) {
+        if (col === 6) col--;
+        for (var k = 0; k < size; k++) {
+          var row = dir === -1 ? size - 1 - k : k;
+          for (var j = 0; j < 2; j++) {
+            var cc = col - j;
+            var idx = row * size + cc;
+            if (fn[idx]) continue;
+            var bval = 0;
+            if (bitIdx < totalBits) bval = (codewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1;
+            mod[idx] = bval;
+            bitIdx++;
+          }
+        }
+        dir = -dir;
+      }
+      return { size: size, fn: fn, mod: mod };
+    }
+
+    /* ECC M(포맷 비트 0b00) + 마스크 번호 → 15비트 포맷 정보(BCH 0x537 · XOR 0x5412) */
+    function writeFormat(mod, size, mask) {
+      var data = mask;
+      var rem = data;
+      for (var r = 0; r < 10; r++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      var bits = ((data << 10) | rem) ^ 0x5412;
+      function bit(k) { return (bits >>> k) & 1; }
+      var i;
+      for (i = 0; i <= 5; i++) mod[i * size + 8] = bit(i);
+      mod[7 * size + 8] = bit(6);
+      mod[8 * size + 8] = bit(7);
+      mod[8 * size + 7] = bit(8);
+      for (i = 9; i < 15; i++) mod[8 * size + (14 - i)] = bit(i);
+      for (i = 0; i < 8; i++) mod[8 * size + (size - 1 - i)] = bit(i);
+      for (i = 8; i < 15; i++) mod[(size - 15 + i) * size + 8] = bit(i);
+      mod[(size - 8) * size + 8] = 1; /* 다크 모듈 (col 8, row size-8) */
+    }
+
+    function maskBit(mask, x, y) {
+      switch (mask) {
+        case 0: return (x + y) % 2 === 0;
+        case 1: return y % 2 === 0;
+        case 2: return x % 3 === 0;
+        case 3: return (x + y) % 3 === 0;
+        case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+        case 5: return (x * y) % 2 + (x * y) % 3 === 0;
+        case 6: return ((x * y) % 2 + (x * y) % 3) % 2 === 0;
+        case 7: return ((x + y) % 2 + (x * y) % 3) % 2 === 0;
+      }
+      return false;
+    }
+
+    function penalty(mod, size) {
+      var score = 0, x, y, run, i;
+      /* 규칙 1 — 가로·세로로 5칸 넘게 이어지는 같은 색 */
+      for (y = 0; y < size; y++) {
+        run = 1;
+        for (x = 1; x < size; x++) {
+          if (mod[y * size + x] === mod[y * size + x - 1]) { run++; if (run === 5) score += 3; else if (run > 5) score += 1; }
+          else run = 1;
+        }
+      }
+      for (x = 0; x < size; x++) {
+        run = 1;
+        for (y = 1; y < size; y++) {
+          if (mod[y * size + x] === mod[(y - 1) * size + x]) { run++; if (run === 5) score += 3; else if (run > 5) score += 1; }
+          else run = 1;
+        }
+      }
+      /* 규칙 2 — 같은 색 2×2 블록 */
+      for (y = 0; y < size - 1; y++) {
+        for (x = 0; x < size - 1; x++) {
+          var a = mod[y * size + x];
+          if (a === mod[y * size + x + 1] && a === mod[(y + 1) * size + x] && a === mod[(y + 1) * size + x + 1]) score += 3;
+        }
+      }
+      /* 규칙 3 — 파인더 유사 패턴 1:1:3:1:1 + 밝은 4칸 */
+      var P1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
+      var P2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+      function matchLine(get) {
+        var s = 0;
+        for (var start = 0; start + 11 <= size; start++) {
+          var m1 = true, m2 = true;
+          for (var k = 0; k < 11; k++) {
+            var v = get(start + k);
+            if (v !== P1[k]) m1 = false;
+            if (v !== P2[k]) m2 = false;
+            if (!m1 && !m2) break;
+          }
+          if (m1) s += 40;
+          if (m2) s += 40;
+        }
+        return s;
+      }
+      for (y = 0; y < size; y++) {
+        (function (yy) { score += matchLine(function (k) { return mod[yy * size + k]; }); })(y);
+      }
+      for (x = 0; x < size; x++) {
+        (function (xx) { score += matchLine(function (k) { return mod[k * size + xx]; }); })(x);
+      }
+      /* 규칙 4 — 어두운 모듈 비율이 50% 에서 5% 벗어날 때마다 */
+      var dark = 0;
+      for (i = 0; i < size * size; i++) dark += mod[i];
+      var total = size * size;
+      score += Math.floor(Math.abs(dark * 100 / total - 50) / 5) * 10;
+      return score;
+    }
+
+    /* text → { version, size, mask, modules(Uint8Array size*size: 1 = 검정) } */
+    function encode(text) {
+      var bytes = utf8Bytes(text);
+      var version = pickVersion(bytes.length);
+      if (bytes.length > byteCapacity(version)) throw new Error('QR data too long: ' + bytes.length);
+      var codewords = buildCodewords(bytes, version);
+      var base = buildBase(version, codewords);
+      var size = base.size;
+      var best = null, bestScore = Infinity, bestMask = 0;
+      for (var mask = 0; mask < 8; mask++) {
+        var mod = new Uint8Array(base.mod);
+        for (var y = 0; y < size; y++) {
+          for (var x = 0; x < size; x++) {
+            var idx = y * size + x;
+            if (base.fn[idx]) continue;
+            if (maskBit(mask, x, y)) mod[idx] ^= 1;
+          }
+        }
+        writeFormat(mod, size, mask);
+        var sc = penalty(mod, size);
+        if (sc < bestScore) { bestScore = sc; best = mod; bestMask = mask; }
+      }
+      return { version: version, size: size, mask: bestMask, modules: best };
+    }
+
+    return { encode: encode };
+  })();
+
   /* 한글은 글자 단위로, 공백 기준으로 줄을 나눈다 */
   function wrapText(ctx, text, maxWidth) {
     var rows = [];
@@ -353,6 +688,62 @@
     return { fontSize: fs2, lineHeight: lh2, rows: rows2, height: rows2.length * lh2 };
   }
 
+  /* ------------------------------------------------------------------ *
+   * 꼬리말 QR — 흰 둥근 패드 안에 글 직링크를 그린다
+   * ------------------------------------------------------------------ */
+  var FOOTER_STACK = "'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+
+  function qrFooterMetrics(qr, cardX, cardY, cardW, cardH) {
+    var n = qr.size;
+    var ms = n <= 49 ? 3 : 2;          /* 모듈 한 칸 px — 정수라야 가장자리가 선명하다 */
+    var quiet = 4;                      /* 조용한 영역 4모듈 (ISO/IEC 18004 최소) */
+    var inner = Math.round(ms * 2.6);   /* 흰 패드 안쪽 여백 */
+    var qrPx = (n + quiet * 2) * ms;
+    var padSize = qrPx + inner * 2;
+    var rightX = cardX + cardW - 104;   /* 본문 오른쪽 끝과 맞춤 */
+    var bottomY = cardY + cardH - 56;   /* 유리 카드 안쪽 아래 */
+    return {
+      n: n, ms: ms, quiet: quiet, inner: inner, qrPx: qrPx, padSize: padSize,
+      padX: rightX - padSize, padY: bottomY - padSize,
+      qx: rightX - padSize + inner + quiet * ms,
+      qy: bottomY - padSize + inner + quiet * ms
+    };
+  }
+
+  function drawQrPad(ctx, qr, m) {
+    /* 흰 둥근 패드 + 은은한 테두리 */
+    ctx.save();
+    roundedRectPath(ctx, m.padX, m.padY, m.padSize, m.padSize, 30);
+    ctx.shadowColor = 'rgba(16,24,40,0.16)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = 'rgba(255,255,255,0.98)';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    roundedRectPath(ctx, m.padX + 1, m.padY + 1, m.padSize - 2, m.padSize - 2, 29);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(22,26,34,0.10)';
+    ctx.stroke();
+    ctx.restore();
+
+    /* QR 모듈 — 같은 행의 이어진 검정 칸은 한 번에 채워 가장자리를 깔끔하게 */
+    var mod = qr.modules, n = qr.size, ms = m.ms;
+    ctx.save();
+    ctx.fillStyle = '#141b26';
+    for (var r = 0; r < n; r++) {
+      var c = 0;
+      while (c < n) {
+        if (!mod[r * n + c]) { c++; continue; }
+        var start = c;
+        while (c < n && mod[r * n + c]) c++;
+        ctx.fillRect(m.qx + start * ms, m.qy + r * ms, (c - start) * ms, ms);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawCard(opts) {
     var post = opts.post;
     var canvas = document.createElement('canvas');
@@ -402,7 +793,12 @@
     var bodyX = cardX + 104;
     var bodyTop = cardY + 252;
     var bodyW = cardW - 208;
-    var bodyBottom = cardY + cardH - 100;
+
+    /* 꼬리말 QR — 글 직링크를 외부 요청 없이 순수 JS 로 인코딩 (실패해도 카드는 그대로 그린다) */
+    var qr = null;
+    try { qr = QRMini.encode(opts.postUrl || buildPostUrl()); } catch (e) { qr = null; }
+    var qrM = qr ? qrFooterMetrics(qr, cardX, cardY, cardW, cardH) : null;
+    var bodyBottom = qrM ? qrM.padY - 30 : cardY + cardH - 100;
     var maxH = bodyBottom - bodyTop;
 
     // 제목
@@ -448,14 +844,43 @@
     }
     ctx.restore();
 
-    // 워터마크
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(45,55,70,0.74)';
-    ctx.font = "700 25px 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-    ctx.fillText(WATERMARK, CARD_W / 2, cardY + cardH - 44);
-    ctx.restore();
+    // ⑤ 꼬리말 — 왼쪽: 워터마크 + `전문 읽기 →` / 오른쪽 아래: 글 직링크 QR 패드
+    if (qr && qrM) {
+      drawQrPad(ctx, qr, qrM);
+      var cy = qrM.padY + qrM.padSize / 2;
+      var footerMaxW = qrM.padX - bodyX - 26;
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      /* 워터마크 (브랜드 한 줄 · 고정 Pretendard 스택) */
+      var wmSize = 25;
+      ctx.font = '700 ' + wmSize + 'px ' + FOOTER_STACK;
+      while (wmSize > 18 && ctx.measureText(WATERMARK).width > footerMaxW) {
+        wmSize--;
+        ctx.font = '700 ' + wmSize + 'px ' + FOOTER_STACK;
+      }
+      ctx.fillStyle = 'rgba(45,55,70,0.74)';
+      ctx.fillText(WATERMARK, bodyX, cy - 2);
+      /* 전문 읽기 → — 앱 글씨체 stack · 민트 강조, 옆의 QR 이 글 직링크 */
+      var ctaSize = 32;
+      ctx.font = '700 ' + ctaSize + 'px ' + stack;
+      while (ctaSize > 22 && ctx.measureText(CTA_SCAN).width > footerMaxW) {
+        ctaSize--;
+        ctx.font = '700 ' + ctaSize + 'px ' + stack;
+      }
+      ctx.fillStyle = 'rgba(11,143,122,0.92)';
+      ctx.fillText(CTA_SCAN, bodyX, cy + 40);
+      ctx.restore();
+    } else {
+      /* QR 을 만들지 못한 예외 — 기존처럼 가운데 워터마크만 */
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = 'rgba(45,55,70,0.74)';
+      ctx.font = '700 25px ' + FOOTER_STACK;
+      ctx.fillText(WATERMARK, CARD_W / 2, cardY + cardH - 44);
+      ctx.restore();
+    }
 
     return canvas;
   }
@@ -510,7 +935,7 @@
       ensureFontLoaded(fontStack, sampleText)
     ]).then(function (res) {
       if (seq !== state.renderSeq) return null;
-      var canvas = drawCard({ post: post, faceImg: res[0], fontStack: fontStack });
+      var canvas = drawCard({ post: post, faceImg: res[0], fontStack: fontStack, postUrl: buildPostUrl() });
       return canvasToBlob(canvas).then(function (blob) {
         if (seq !== state.renderSeq || !blob) return null;
         if (state.cardPreviewUrl) {
@@ -535,9 +960,18 @@
   /* ------------------------------------------------------------------ *
    * 공유 · 저장
    * ------------------------------------------------------------------ */
+  /* 글 직링크 — blog.html 기본 URL(해시·쿼리 제외) + `#/post/` + encodeURIComponent(post.id) */
+  function buildPostUrl() {
+    var post = state.post || {};
+    var base = String(global.location.href).split('#')[0].split('?')[0];
+    var id = post.id == null ? '' : String(post.id);
+    if (!id) return base;
+    return base + '#/post/' + encodeURIComponent(id);
+  }
+
   function buildShareText() {
     var post = state.post || {};
-    var url = String(global.location.href).split('#')[0];
+    var url = buildPostUrl();
     var out = (post.title || '');
     if (post.locationLine) out += '\n' + post.locationLine;
     if (post.excerpt) out += '\n\n' + post.excerpt;
@@ -608,6 +1042,14 @@
     });
   }
 
+  function shareResultToast(result, linkCopied) {
+    if (result === 'shared') toast(linkCopied ? '공유했어요 · 글 링크도 클립보드에 복사해 두었어요' : '공유했어요');
+    else if (result === 'image') toast('카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요' + (linkCopied ? ' · 글 링크도 복사했어요' : ''));
+    else if (result === 'text') toast('텍스트와 링크를 복사했어요');
+    else if (result === 'download') toast('카드 이미지를 저장했어요');
+    else toast('공유를 완료하지 못했어요');
+  }
+
   function onShareClick() {
     if (!state.cardBlob) { renderCard().then(function (c) { if (c) onShareClick(); }); return; }
     var card = { blob: state.cardBlob };
@@ -616,7 +1058,14 @@
       file = new File([card.blob], cardFilename(), { type: 'image/png' });
     } catch (e) { file = null; }
     var shareText = buildShareText();
+    var postUrl = buildPostUrl();
     var title = (state.post && state.post.title) || BLOG_NAME;
+
+    /* iOS Safari 는 files 와 함께 보낸 text 를 카카오톡 등에 넘길 때 누락되곤 한다 —
+       글 직링크만 따로 클립보드에도 복사해 둔다 (실패해도 공유 흐름은 막지 않는다) */
+    var copyJob;
+    try { copyJob = copyTextToClipboard(postUrl).then(function (ok) { return !!ok; }, function () { return false; }); }
+    catch (e) { copyJob = Promise.resolve(false); }
 
     if (typeof navigator.share === 'function') {
       var canFiles = false;
@@ -630,17 +1079,13 @@
         if (err && err.name === 'AbortError') return 'aborted';
         return fallbackShare(card, shareText);
       }).then(function (result) {
-        if (result === 'image') toast('카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요');
-        else if (result === 'text') toast('텍스트와 링크를 복사했어요');
-        else if (result === 'download') toast('카드 이미지를 저장했어요');
+        if (result === 'aborted') return;
+        return copyJob.then(function (copied) { shareResultToast(result, copied); });
       });
       return;
     }
     fallbackShare(card, shareText).then(function (result) {
-      if (result === 'image') toast('카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요');
-      else if (result === 'text') toast('텍스트와 링크를 복사했어요');
-      else if (result === 'download') toast('카드 이미지를 저장했어요');
-      else toast('공유를 완료하지 못했어요');
+      return copyJob.then(function (copied) { shareResultToast(result, copied); });
     });
   }
 
@@ -707,6 +1152,8 @@
     open: open,
     close: close,
     render: renderCard,
-    buildText: buildShareText
+    buildText: buildShareText,
+    buildUrl: buildPostUrl,
+    qr: QRMini
   };
 })(window);
