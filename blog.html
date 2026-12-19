@@ -529,9 +529,8 @@ html[data-theme="dark"] #moreBackdrop { --more-muted: #9aa3b2; --more-accent-ink
 @media (hover: hover) {
   #moreBackdrop .more-item.prj-btn:hover { background: var(--press); }
 }
-/* 1px 헤어라인 구분선 — 항목 상자 규칙(같은 특이도) 뒤에 두어 border-top만 남긴다. hidden 첫 항목 뒤에는 선이 없다. */
-#moreBackdrop .more-sheet .fs-list > * + * { border-top: 1px solid var(--line); }
-#moreBackdrop .more-sheet .fs-list > [hidden] + * { border-top: 0; }
+/* 1px 헤어라인 구분선 — 항목 상자 규칙(같은 특이도) 뒤에 두어 border-top만 남긴다. hidden 항목은 건너뛰고 보이는 항목과 그 다음 보이는 항목 사이에만 그린다(첫 보이는 항목에는 선 없음). */
+#moreBackdrop .more-sheet .fs-list > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid var(--line); }
 .more-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -832,7 +831,7 @@ html body .sc-backdrop.open .sc-sheet {
   </section>
 </main>
 
-<!-- ··· 더보기 시트: 📤 공유하기(🌐 공개 글 상세에서만) · 글씨체 · 글자 크기 · 테마 · 로컬캐시 초기화 -->
+<!-- ··· 더보기 시트: 📤 공유하기(🌐 공개 글 상세에서만) · 글씨체 · 글자 크기 · 테마 · 로컬캐시 초기화 · 계정(맨 아래 — 실수로 로그아웃하지 않도록) -->
 <div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기" data-i18n-aria-label="more">
   <div class="fs-sheet more-sheet">
     <div class="fs-head">
@@ -840,15 +839,6 @@ html body .sc-backdrop.open .sc-sheet {
       <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
     </div>
     <div class="fs-list more-list">
-      <!-- 👤 로그인 상태 — 로그아웃이면 로그인 한 줄, 로그인이면 이메일 + 로그아웃 -->
-      <button type="button" class="fs-item more-item prj-btn" id="acctLoginBtn">
-        <span class="more-label">👤 로그인</span>
-        <span class="more-trail"><span class="more-value">Google · 이메일</span><span class="fs-check more-chevron" aria-hidden="true">›</span></span>
-      </button>
-      <div class="more-row acct-row" id="acctUserRow" hidden>
-        <span class="more-label acct-email" id="acctEmail"></span>
-        <button type="button" class="acct-logout-btn" id="acctLogoutBtn">로그아웃</button>
-      </div>
       <!-- 🌐 모두보기 글 상세에서만 보인다 — 목록·🔒 나만보기 글에서는 hidden. 누르면 더보기 시트를 닫고 공유 카드(#shareBackdrop)를 연다 -->
       <button type="button" class="fs-item more-item prj-btn" id="sharePostBtn" hidden>
         <span class="more-label" data-i18n="moreShare">📤 공유하기</span>
@@ -873,6 +863,15 @@ html body .sc-backdrop.open .sc-sheet {
         <span class="more-label" data-i18n="moreClearCache">🧹 캐시 초기화</span>
         <span class="fs-check more-chevron" aria-hidden="true">›</span>
       </button>
+      <!-- 👤 계정 — 실수로 로그아웃이 눌리지 않도록 시트 맨 아래. 로그아웃이면 로그인 한 줄, 로그인이면 이메일 + 로그아웃 -->
+      <button type="button" class="fs-item more-item prj-btn" id="acctLoginBtn">
+        <span class="more-label">👤 로그인</span>
+        <span class="more-trail"><span class="more-value">Google · 이메일</span><span class="fs-check more-chevron" aria-hidden="true">›</span></span>
+      </button>
+      <div class="more-row acct-row" id="acctUserRow" hidden>
+        <span class="more-label acct-email" id="acctEmail"></span>
+        <button type="button" class="acct-logout-btn" id="acctLogoutBtn">로그아웃</button>
+      </div>
     </div>
   </div>
 </div>
