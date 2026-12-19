@@ -962,6 +962,42 @@ html[data-theme="dark"] #rankBtn.is-b { color: #b4b5ff; }
 #rankBtn.is-c { color: #b9811a; border-color: rgba(201, 138, 28, .38); }
 html[data-theme="dark"] #rankBtn.is-c { color: #f0c05a; }
 
+/* ✨ 이모지 꾸미기 — 유리판 카드 안 작은 ✨ 버튼 1개 (tld-v40) */
+.emoji-deco-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+  margin-bottom: -6px;
+}
+#emojiDecoBtn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .46);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 8px rgba(22, 26, 34, .05);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 17px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  opacity: .9;
+  transition: color .18s ease, border-color .18s ease, background .18s ease, transform .12s ease;
+}
+html[data-theme="dark"] #emojiDecoBtn { background: rgba(255, 255, 255, .06); border-color: var(--line); }
+#emojiDecoBtn:active { transform: scale(.92); }
+#emojiDecoBtn .prj-water-ring { display: none; }
+
 /* Step 2 — 작은 토스트 (이월 알림) */
 .tld-toast {
   position: fixed;
@@ -1803,6 +1839,9 @@ html body .sc-backdrop.open .sc-sheet {
         <textarea class="line" data-line="3" rows="1" placeholder="내일의 우선순위 하나" data-i18n-placeholder="phLine3" aria-label="내일의 우선순위 하나" data-i18n-aria-label="phLine3" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
         <button id="rankBtn" type="button" aria-label="우선순위 등급 A — 탭해서 바꾸기" title="우선순위 등급 (A → B → C)">A</button>
       </div>
+      <div class="emoji-deco-row">
+        <button class="emoji-deco-btn prj-btn" id="emojiDecoBtn" type="button" aria-label="이모지 꾸미기" data-i18n-aria-label="emojiDecoAria" title="이모지 꾸미기" data-i18n-title="emojiDecoAria"><span aria-hidden="true">✨</span></button>
+      </div>
     </section>
   </div>
 
@@ -2078,6 +2117,7 @@ html body .sc-backdrop.open .sc-sheet {
 </div>
 <div id="tldToast" class="tld-toast" role="status" aria-live="polite"></div>
 <script src="assets/text-similarity.js"></script>
+<script src="assets/emoji-decorator.js"></script>
 <script>
 (function () {
   'use strict';
@@ -2128,6 +2168,8 @@ html body .sc-backdrop.open .sc-sheet {
   var priorityStatusBtn = document.getElementById('priorityStatusBtn');
   var priorityChipRank = document.getElementById('priorityChipRank');
   var rankBtn = document.getElementById('rankBtn');
+  var emojiDecoBtn = document.getElementById('emojiDecoBtn');
+  var lastFocusedLine = null;
   var missionSub = document.getElementById('missionSub');
   var missionBtn = document.getElementById('missionBtn');
   var missionBtnText = document.getElementById('missionBtnText');
@@ -2291,6 +2333,26 @@ html body .sc-backdrop.open .sc-sheet {
       var next = RANKS[(RANKS.indexOf(cur) + 1) % RANKS.length];
       setRank(dk, next);
       updateRankBtn();
+    });
+  }
+
+  /* ✨ 이모지 꾸미기 (tld-v40) — 마지막으로 포커스된 줄(없으면 1번 줄)을 대상으로 팝업.
+     적용 시 targetEl.value 반영 + input 이벤트 → autoGrow·saveLine, 이어서 flush() 로 localStorage 즉시 저장·검색 인덱스 증분 갱신. */
+  if (emojiDecoBtn && window.PickleEmojiDecorator) {
+    emojiDecoBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var target = lastFocusedLine || lines[0];
+      if (!target) return;
+      window.PickleEmojiDecorator.openPopup({
+        targetEl: target,
+        lang: 'ko',
+        title: tldText('emojiDecoTitle', '✨ 이모지 꾸미기'),
+        onApply: function () {
+          autoGrow(target);
+          flush();
+          if (diaryIndex) syncDiaryIndexDate(activeDateKey || todayKey);
+        }
+      });
     });
   }
 
@@ -2756,6 +2818,7 @@ html body .sc-backdrop.open .sc-sheet {
       }
     });
     el.addEventListener('focus', function () {
+      lastFocusedLine = el;
       window.setTimeout(function () {
         try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
         catch (e) { el.scrollIntoView(); }
@@ -5133,7 +5196,7 @@ html body .sc-backdrop.open .sc-sheet {
      ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN) -->
 <script src="assets/rtdb-i18n.js"></script>
 <script>
-  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":3,"updatedAt":"2026-12-20T06:57:24+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기","pastSearchPh":"키워드·날짜 검색","pastSearchAria":"지난 일기 검색","pastSearchClear":"검색어 지우기","pastNoResult":"검색 결과가 없어요.","pastSimilarToday":"오늘과 닮은 지난 기록","pastSimilarOpen":"닮은 일기 열기","pastMore":"더 보기","blogRelatedTitle":"이어서 읽기 · 비슷한 여백"}}};
+  const I18N_BUILTIN = {"projectId":"three-lines-diary","version":4,"updatedAt":"2026-12-20T08:04:15+09:00","defaultLang":"ko","langs":["ko"],"strings":{"ko":{"appTitle":"세 줄","more":"더보기","close":"닫기","faceChange":"얼굴 바꾸기","dateCalendar":"날짜 · 달력 열기","backToday":"오늘로 ↩","pastDiary":"지난 일기","exportBtn":"내보내기","blogLink":"긴 글","moreShare":"📤 공유하기","moreShareDesc":"카드 이미지와 링크를 친구에게 보내요","moreFont":"가 글씨체 고르기","moreFontDesc":"손글씨 6종 · 기본 정자체","moreFontSize":"🔠 글자 크기","moreTheme":"☀️ / 🌙 테마 전환","moreThemeDesc":"화이트 ↔ 다크 모드","moreAnnual":"📊 월간 비교 · 연간 회고","moreAnnualDesc":"이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드","moreClearCache":"🧹 로컬캐시 초기화","moreClearCacheDesc":"일기·설정은 남기고 화면 캐시만 새로고침","phLine1":"오늘 마음에 남은 것","phLine2":"감사한 것 하나","phLine3":"내일의 우선순위 하나","yesterdayPriority":"어제의 우선순위","priorityChipAria":"어제 우선순위 완료 체크","todayDiaryAria":"오늘의 세 줄 일기","privacyFooter":"*사용자 기기에만 보관되어요","facePrivacy":"사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.","calendarTitle":"월간 달력","blogTitle":"여백의 기록","writeTitle":"✍️ 긴 글 쓰기","writeTheme":"테마","writeClearCacheDesc":"일기·설정·글은 남기고 화면 캐시만 새로고침","emojiDecoBtn":"✨ 이모지","emojiDecoAria":"이모지 꾸미기","emojiDecoTitle":"✨ 이모지 꾸미기","photoAdd":"📷 사진 추가","photoAddAria":"사진 추가 (최대 5장)","photoStripAria":"선택한 사진","photoRemoveAria":"사진 빼기","photoAlt":"사진","photoLimitToast":"사진은 최대 5장까지 넣을 수 있어요","photoBusy":"사진 압축 중…","photoFailToast":"사진을 읽지 못했어요. 다른 사진을 골라 주세요.","photoBusyWait":"사진을 압축하는 중이에요. 잠시만 기다려 주세요.","galleryAria":"글 사진","galleryOpenAria":"사진 크게 보기","lightboxAria":"사진 크게 보기","lightboxClose":"사진 닫기","pastSearchPh":"키워드·날짜 검색","pastSearchAria":"지난 일기 검색","pastSearchClear":"검색어 지우기","pastNoResult":"검색 결과가 없어요.","pastSimilarToday":"오늘과 닮은 지난 기록","pastSimilarOpen":"닮은 일기 열기","pastMore":"더 보기","blogRelatedTitle":"이어서 읽기 · 비슷한 여백"}}};
   (function initTldI18n() {
     function applyTldI18n() {
       var ctrl = window.__tldI18n;

@@ -14,6 +14,7 @@
   3. 내일의 우선순위 하나
 - **날짜·줄별 로컬 저장**: `localStorage`에 `j|YYYY-MM-DD|1`, `j|YYYY-MM-DD|2`, `j|YYYY-MM-DD|3` 키로 300ms 디바운스 자동 저장됩니다. 날짜가 바뀌면 오늘 칸은 비워지고 지난 기록은 그대로 남습니다.
 - **지난 일기 펼침**: 하단 `지난 일기`를 누르면 이전 날짜들의 기록이 최신순으로 펼쳐지고 다시 누르면 닫힙니다.
+- **✨ 이모지 꾸미기 (2026-12-20 · tld-v40)**: 공통 모듈 `assets/emoji-decorator.js`(`PickleEmojiDecorator` · `getStringAndReturnStringWithImoziesAsManyAsPossible`, Dashboard 사본과 동일 MD5 · 의존성 0)로 문장에 어울리는 이모지를 풍성하게 붙입니다. 한/영/일 키워드 사전 1,579개(일상·신앙·가족·업무·집수리·감정·날씨·음식·취미 등 10분류) 내장 · `풍성하게(max, 기본)`/`적당히(balanced)` 밀도 · 이미 같은 이모지가 바로 옆에 있으면 중복 삽입하지 않음 · 줄 끝 감정·분위기 이모지 보강. 본체 유리판 카드 안 작은 `✨` 버튼(`#emojiDecoBtn`)은 마지막으로 포커스된 줄(없으면 1번 줄)을 대상으로, `write.html`의 `📷 사진 추가` 옆 `✨ 이모지` 버튼은 본문을 대상으로 극단적 단순 팝업(입력 → 실시간 미리보기 → `적용`/`취소`, 라이트/다크 자동)을 엽니다. `적용` 시 입력칸에 반영 + `input`·`change` 이벤트로 자동 저장 · 사전 토큰화 인덱스 증분 갱신까지 이어집니다.
 - **⚡ 지난 일기 1,000건+ 점진 로딩 · 사전 토큰화 검색 · 코사인 유사도 (2026-12-20 · tld-v39)**: 공통 모듈 `assets/text-similarity.js`(`PickleTextSimilarity` — 한국어 조사·어미 경량 정리 + 한글 2글자 바이그램 + 영문 소문자 + 숫자 토큰화 · 역인덱스 `token → Map<id, tf>` · TF-IDF 코사인 유사도 · 의존성 0 · `pickle-prjs-dash-board` 사본과 동일 MD5)을 본체와 《여백의 기록》이 함께 씁니다.
   - `지난 일기`를 열면 최근 **20건**만 먼저 그리고, 목록 하단 센티넬(`IntersectionObserver`)에 닿으면 20건씩 이어 붙입니다. 폴백 `더 보기` 버튼도 있습니다.
   - 목록 위 **검색 1줄**(`🔍 키워드·날짜 검색` · `×`)은 `지난 일기`가 열렸을 때만 보입니다. 입력하면 역인덱스에서 즉시 필터링하고(예: `환풍기` · `스위치` · `2026-12-05` · `12.05`), 결과가 없으면 빈 상태 안내를 보여 줍니다.
@@ -28,7 +29,7 @@
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
 - **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `<style>` 끝 오버라이드로 통일합니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
-- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 3 · `langs: ["ko"]` · 54키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 각 HTML 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
+- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 4 · `langs: ["ko"]` · 57키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 각 HTML 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
 
 ## 디렉터리 구조
 
@@ -39,7 +40,7 @@ ThreeLinesDiary/
 ├── write.html                  # ✍️ 긴 글 쓰기 / 고치기 — Firebase Auth 로그인 강제 · authorUid 소유권 · 🔒 나만보기 ↔ 🌐 모두보기 (PIN 없음)
 ├── data/
 │   └── posts.json              # 정적 기본 글 데이터 (최신 글이 앞, 원문 보존 · 수정/삭제 불가) — 2026-12-19 현재 posts: [] (오늘 글은 Firestore 🌐 모두보기로 이관)
-│   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 3 · ko 54키)
+│   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 4 · ko 57키)
 ├── assets/
 │   ├── font-select.js          # FontSelect 공통 글씨체 선택 시트 (tld_font)
 │   ├── font-size-toggle.js     # PickleFontSize 4단계 글자 크기 순환토글 (tld_font_size_step)
@@ -47,6 +48,7 @@ ThreeLinesDiary/
 │   ├── image-compress.js       # PickleImageCompress — 공통 WebP 이미지 압축(공통 복사용 · Dashboard 사본과 동일)
 │   ├── image-cache.js          # PickleImageCache — 기기 IndexedDB 이미지 캐시 db tld_image_cache_v1(공통 복사용 · Dashboard 사본과 동일)
 │   ├── text-similarity.js      # PickleTextSimilarity — 사전 토큰화 · 역인덱스 검색 · TF-IDF 코사인 유사도(공통 복사용 · Dashboard 사본과 동일)
+│   ├── emoji-decorator.js      # PickleEmojiDecorator — 이모지 데코레이터 + 극단적 단순 팝업(공통 복사용 · Dashboard 사본과 동일)
 │   ├── share-card.js           # 《세 줄 일기》 전용 1080×1350 유리 공유 카드
 │   ├── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 + 글 직링크 QR (BlogShareCard)
 │   ├── essay-store.js          # EssayStore — Firestore essays(🌐 public · 🔒 private 본인만) · authorUid 소유권 · 예전 localStorage 🔒 하위 호환 · 원탭 toggleVisibility
@@ -59,7 +61,7 @@ ThreeLinesDiary/
 ├── scripts/
 │   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·data-i18n 참조·내장 사본) — 정본은 pickle-prjs-dash-board/scripts/
 │   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify·--embed)
-├── sw.js                       # 서비스 워커 (tld-v39 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
+├── sw.js                       # 서비스 워커 (tld-v40 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)
