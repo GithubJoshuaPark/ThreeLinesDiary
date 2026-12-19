@@ -17,7 +17,7 @@
  *    Google 로그인(로그인·회원가입 탭 모두) → 성공 즉시 로그인 완료(세션 유지 · 인증 메일 없음)
  *                                    user_profile/{uid} 에 isEmailVerified:true, joinedDt(최초 생성), latestLoginDt, roles 기록
  *
- *    roles: ['user'] — 이메일이 soromiso@gmail.com 이면 ['user', 'admin']
+ *    roles: Custom Claim admin === true → ['user', 'admin'], 아니면 ['user'] (getIdTokenResult().claims.admin)
  *    로그인 완료 상태(user)는 emailVerified === true 인 계정만 담는다 — 미인증 계정은 글쓰기·발행을 막는다.
  *
  *  오류는 콘솔 에러 없이 반환값(code)과 summary() 로만 기록한다. 비밀키·토큰은 저장하지 않는다.
@@ -42,7 +42,6 @@
     appId: '1:149798099677:web:46bf3e9cf7bcf01778d934'
   };
   var PROFILE_COLLECTION = 'user_profile';
-  var ADMIN_EMAIL = 'soromiso@gmail.com';
 
   var ctxPromise = null;
   var ctx = null;
@@ -61,9 +60,18 @@
   var pendingRoles = null;
   var pendingRedirectOutcome = null;
 
-  function rolesForEmail(email) {
-    var e = String(email || '').trim().toLowerCase();
-    return e === ADMIN_EMAIL ? ['user', 'admin'] : ['user'];
+  /* Custom Claim 기반 역할 — ID 토큰의 admin claim 이 true 일 때만 관리자 (이메일 비교 없음) */
+  function rolesFromClaims(claims) {
+    return claims && claims.admin === true ? ['user', 'admin'] : ['user'];
+  }
+
+  async function rolesForUser(user) {
+    try {
+      var tokenResult = user && user.getIdTokenResult ? await user.getIdTokenResult() : null;
+      return rolesFromClaims(tokenResult && tokenResult.claims);
+    } catch (_) {
+      return ['user'];
+    }
   }
 
   function codeOf(err) {
@@ -157,20 +165,10 @@
   }
 
   async function hydrateUser(user) {
-    var roles = rolesForEmail(user.email);
+    var roles = await rolesForUser(user);
     var pStatus = 'ok';
     if (pendingRoles && pendingRoles.uid === user.uid && Array.isArray(pendingRoles.roles) && pendingRoles.roles.length) {
       roles = pendingRoles.roles.slice();
-    } else if (ctx) {
-      try {
-        var snap = await ctx.fs.getDoc(ctx.fs.doc(ctx.db, PROFILE_COLLECTION, user.uid));
-        if (snap.exists()) {
-          var d = snap.data() || {};
-          if (Array.isArray(d.roles) && d.roles.length) roles = d.roles.slice();
-        }
-      } catch (e) {
-        pStatus = classify(e);
-      }
     }
     pendingRoles = null;
     settled = {
@@ -275,11 +273,11 @@
     var fs = c.fs;
     var ref = fs.doc(c.db, PROFILE_COLLECTION, user.uid);
     try {
+      var roles = await rolesForUser(user);
       var snap = await fs.getDoc(ref);
       var existing = snap.exists() ? (snap.data() || {}) : null;
       if (existing) {
-        /* 이미 문서가 있으면 기존 joinedDt·roles 보존 */
-        var roles = Array.isArray(existing.roles) && existing.roles.length ? existing.roles.slice() : rolesForEmail(user.email);
+        /* 이미 문서가 있으면 기존 joinedDt·roles 보존 (roles 는 Custom Claim 기준) */
         var isVer = typeof existing.isEmailVerified === 'boolean' ? existing.isEmailVerified : !!verified;
         await fs.updateDoc(ref, {
           isEmailVerified: isVer,
@@ -290,17 +288,16 @@
         profileStatus = 'ok';
         return { status: 'ok', existed: true, roles: roles };
       }
-      var newRoles = rolesForEmail(user.email);
       await fs.setDoc(ref, {
         isEmailVerified: !!verified,
         joinedDt: fs.serverTimestamp(),
-        roles: newRoles,
+        roles: roles,
         email: user.email || '',
         updatedAt: fs.serverTimestamp()
       });
-      pendingRoles = { uid: user.uid, roles: newRoles };
+      pendingRoles = { uid: user.uid, roles: roles };
       profileStatus = 'ok';
-      return { status: 'ok', existed: false, roles: newRoles };
+      return { status: 'ok', existed: false, roles: roles };
     } catch (e) {
       profileStatus = classify(e);
       lastCode = codeOf(e);
@@ -312,6 +309,7 @@
     var fs = c.fs;
     var ref = fs.doc(c.db, PROFILE_COLLECTION, user.uid);
     try {
+      var roles = await rolesForUser(user);
       var snap = await fs.getDoc(ref);
       var existing = snap.exists() ? (snap.data() || {}) : null;
       if (existing) {
@@ -320,23 +318,21 @@
           latestLoginDt: fs.serverTimestamp(),
           updatedAt: fs.serverTimestamp()
         });
-        var roles = Array.isArray(existing.roles) && existing.roles.length ? existing.roles.slice() : rolesForEmail(user.email);
         pendingRoles = { uid: user.uid, roles: roles };
         profileStatus = 'ok';
         return { status: 'ok', created: false, roles: roles };
       }
-      var newRoles = rolesForEmail(user.email);
       await fs.setDoc(ref, {
         isEmailVerified: true,
         joinedDt: fs.serverTimestamp(),
         latestLoginDt: fs.serverTimestamp(),
-        roles: newRoles,
+        roles: roles,
         email: user.email || '',
         updatedAt: fs.serverTimestamp()
       });
-      pendingRoles = { uid: user.uid, roles: newRoles };
+      pendingRoles = { uid: user.uid, roles: roles };
       profileStatus = 'ok';
-      return { status: 'ok', created: true, roles: newRoles };
+      return { status: 'ok', created: true, roles: roles };
     } catch (e) {
       profileStatus = classify(e);
       lastCode = codeOf(e);
@@ -597,10 +593,9 @@
   }
 
   global.TldFirebaseAuth = {
-    ADMIN_EMAIL: ADMIN_EMAIL,
     PROFILE_COLLECTION: PROFILE_COLLECTION,
     SDK_VERSION: FIREBASE_SDK_VERSION,
-    rolesForEmail: rolesForEmail,
+    rolesFromClaims: rolesFromClaims,
     init: init,
     onAuthChange: onAuthChange,
     signUpWithEmail: signUpWithEmail,
