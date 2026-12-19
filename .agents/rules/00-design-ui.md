@@ -21,7 +21,7 @@
 - [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
 - [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체` · `Aa 글자 크기` · `☀️ 테마` · `🧹 캐시 초기화`(2026-12-19 `tld-v31` 극단적 단순화 — 시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 없음 · 행 `min-height: 48px` · 오른쪽 값/화살표). 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
 - [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="blog.html"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
-- [ ] **작성자 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 `source`가 `public`/`private`일 때만 보인다(기본 글 `posts.json`은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` 원탭 전환) · `#editBtn` `✏️ 수정` · `#deleteBtn` `🗑 삭제`. 셋 다 비밀번호(6자 이상 · 공백 제외 · 영문·숫자·특수문자) 모달(`#pinBackdrop`)을 거치며, 이 기기의 IndexedDB 프로필(`tld_author_db`)이 글의 `salt`·`pinHash`와 같으면 1탭 빠른 통과. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
+- [ ] **본인 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 로그인한 본인 글 — `post.authorUid === authUser.uid` 일 때만 보인다(기본 글 `posts.json`·타인 글·로그아웃은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` **원탭** · PIN 모달 없음) · `#editBtn` `✏️ 수정`(`write.html?edit={id}`) · `#deleteBtn` `🗑 삭제`(두 번 눌러 확인). 글쓰기·수정·삭제·전환은 Firebase Auth 로그인(`emailVerified`)이 필수이고 `write.html` 은 미로그인 시 `#authOverlay` 강제 모달을 닫을 수 없다. 인앱 브라우저면 모달 상단에 `InAppBrowserGuard` 배너. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
 - [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="blog.html"`인 `<a class="tap past-toggle prj-btn">`.
 - [ ] **선택지는 순환토글 우선**: ① 프랭클린 실행 기호(`#priorityStatusBtn`) ○ → ✓ done → ● doing → → carry → × cancel → ○ ② 테마 ☀️↔🌙 ③ 글자 크기 `Aa` 4단계(`기본/+2/+4/+6`) ④ A/B/C 등급(`#rankBtn`) ⑤ 기간 필터(달력 ‹ ›) ⑥ 글씨체는 시트에서 1개 선택. 버튼을 나열하지 않는다.
 - [ ] **선택지를 한 번에 나열해 고르게 하지 않는다** — 버튼 하나를 먼저 두고, 누른 뒤에 갈래를 보여 준다.
@@ -101,10 +101,10 @@
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v30+로 올렸는가?
+- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v35+로 올렸는가?
 - [ ] 11. verify-mobile-390 스킬(본체 + blog.html + write.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
-- [ ] 12. 🔒 나만보기 글이 서버(Firestore)로 나가지 않고, 평문 비밀번호가 어디에도(localStorage · IndexedDB `tld_author_db` · Firestore `essays`/`user_profile`) 저장되지 않았는가? 공유 카드에서 🔒 글은 QR·직링크를 뺐는가?
-- [ ] 13. 작성자 프로필(`tld_author_db` `profiles/current`) · `user_profile`(공개 글 발행 시 upsert) · 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 중복 0건으로 동작하고, `🧹 로컬캐시 초기화`가 두 IndexedDB와 localStorage를 보존하는가?
+- [ ] 12. 🔒 나만보기 글(`visibility:'private'` · `authorUid`)이 보안 규칙상 로그인한 작성자 본인에게만 보이고(목록·직링크), 공유 카드에서 QR·직링크를 뺐는가? `pinHash`·`salt`·비밀번호 입력 같은 예전 PIN 흔적이 새 코드·문서에 없고, `user_profile/{uid}` 는 본인만 읽는가?
+- [ ] 13. 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 같은 문서의 `visibility` 만 바꾸고 중복 0건이며, `🧹 로컬캐시 초기화`가 IndexedDB(`tld_share_bg_db`)와 localStorage(예전 `tld_private_essays_v1`·i18n 캐시 포함)를 보존하는가?
 - [ ] 14. 새 UI 문구는 `data/three-lines-diary_i18n.json`(ko)에 반영하고 HTML에 `data-i18n*` 속성으로 연결했는가? `validate_i18n.py --all` PASS · RTDB 반영(§11)을 마쳤는가?
 ```
 
@@ -118,6 +118,6 @@ UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 �
 - [ ] HTML 문구 요소는 `data-i18n="key"`(textContent) · `data-i18n-placeholder="key"` · `data-i18n-aria-label="key"` · `data-i18n-title="key"` 속성으로 연결하고, 스크립트 생성 문구는 `tldT('key')`를 쓴다. `index.html`·`blog.html`·`write.html` 모두 같은 `I18N_BUILTIN` 내장 사본을 가진다.
 - [ ] 키를 추가·수정·삭제했으면 **`version`을 올린다**: `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` (내용이 바뀌었을 때만 `version` +1 · `updatedAt` KST 자동 갱신 → 세 HTML 내장 사본 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인).
 - [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `data-i18n*`/`tldT('key')` 미등록 참조 · 내장 사본(`I18N_BUILTIN`) 일치.
-- [ ] `sw.js` `CACHE_NAME` 상향(현재 `tld-v33`) 후 배포. 기기 캐시 `three-lines-diary_i18n_v1`는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
+- [ ] `sw.js` `CACHE_NAME` 상향(현재 `tld-v34`) 후 배포. 기기 캐시 `three-lines-diary_i18n_v1`는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
 - [ ] 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`). 스크립트는 `Path(__file__)` 기준 상대경로 — 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 - [ ] RTDB `/i18n` 규칙은 `.read: true` · `.write: false` · `.validate: "false"`(공개 읽기 전용) — 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만 바꾼다.
