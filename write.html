@@ -519,10 +519,11 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
     <div class="fw-card gate-card">
       <p class="gate-lock" aria-hidden="true">🔒</p>
       <h2 class="gate-title">비밀번호 확인</h2>
-      <p class="gate-desc">이 글을 고치려면 비밀번호(6자 이상)가 필요해요.</p>
+      <p class="gate-desc" id="gateDesc">이 글을 고치려면 비밀번호(6자 이상)가 필요해요.</p>
       <input class="pin-input" id="gatePin" type="password" inputmode="text" maxlength="32" autocomplete="off" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호 (6자 이상)">
       <p class="fw-error" id="gateError" role="alert" hidden></p>
       <button type="button" class="save-btn prj-btn prj-btn-primary" id="gateBtn">확인</button>
+      <button type="button" class="save-btn prj-btn prj-btn-primary" id="gateQuickBtn" hidden>🔑 이 기기에서 인증됨 — 바로 열기</button>
     </div>
   </section>
 
@@ -558,6 +559,12 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       </label>
     </div>
     <p class="fw-hint" id="pinHint">수정·삭제 때 쓰는 비밀번호 · 영문·숫자·특수문자 6자 이상 · 평문으로 저장되지 않아요</p>
+
+    <!-- 기기 프로필(IndexedDB tld_author_db) 재사용 — 같은 비밀번호로 바로 발행, 누르면 새 비밀번호로 바꾸기 -->
+    <button type="button" class="chip-toggle prj-btn" id="profileReuseToggle" aria-pressed="true" hidden>
+      <span class="chip-toggle-label">🔑 이 기기에서 인증됨</span>
+      <span class="more-state" id="profileReuseState">같은 비번</span>
+    </button>
 
     <!-- 수정 모드 전용: 비밀번호 확인됨 · 비밀번호 바꾸기 -->
     <p class="fw-hint fw-verified" id="editHint" hidden></p>
@@ -764,6 +771,8 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
   var vis = 'private';
   var saving = false;
   var changePinOn = false;
+  var localProfile = null;
+  var reuseProfileOn = true;
 
   /* ---- 본문 자동 높이 · 글자 수 ---- */
   function autoGrow() {
@@ -788,6 +797,42 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       var v = this.value.replace(/\s+/g, '').slice(0, 32);
       if (v !== this.value) this.value = v;
     });
+  });
+
+  /* ---- 기기 프로필(IndexedDB tld_author_db) — 재방문 시 닉네임 자동 채움 · 같은 비밀번호 재사용 ---- */
+  var PIN_HINT_DEFAULT = $('pinHint').textContent;
+  function canReuseProfile() {
+    if (mode !== 'new' || !localProfile || !localProfile.pinHash || !localProfile.salt) return false;
+    if ($('authorInput').value.trim() !== localProfile.nickname) return false;
+    return reuseProfileOn;
+  }
+  function syncProfileUi() {
+    var tgl = $('profileReuseToggle'), st = $('profileReuseState'), hint = $('pinHint');
+    if (!tgl || !hint) return;
+    if (mode !== 'new') { tgl.hidden = true; return; }
+    var nameMatches = !!(localProfile && localProfile.nickname && $('authorInput').value.trim() === localProfile.nickname);
+    if (!localProfile || !nameMatches) {
+      tgl.hidden = true;
+      $('pinField').hidden = false;
+      hint.textContent = PIN_HINT_DEFAULT;
+      hint.classList.remove('fw-verified');
+      return;
+    }
+    tgl.hidden = false;
+    tgl.setAttribute('aria-pressed', reuseProfileOn ? 'true' : 'false');
+    st.textContent = reuseProfileOn ? '같은 비번' : '새 비번';
+    $('pinField').hidden = reuseProfileOn;
+    hint.textContent = reuseProfileOn
+      ? '이 기기에 기억된 프로필로 바로 발행돼요 · 새 비밀번호로 바꾸려면 위 버튼을 누르세요'
+      : PIN_HINT_DEFAULT;
+    hint.classList.toggle('fw-verified', reuseProfileOn);
+  }
+  $('authorInput').addEventListener('input', syncProfileUi);
+  $('profileReuseToggle').addEventListener('click', function () {
+    reuseProfileOn = !reuseProfileOn;
+    if (reuseProfileOn) $('pinInput').value = '';
+    syncProfileUi();
+    if (!reuseProfileOn) setTimeout(function () { try { $('pinInput').focus(); } catch (e) {} }, 40);
   });
 
   /* ---- 공개 범위 순환토글 ---- */
@@ -842,7 +887,20 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
 
   function showGate() {
     showOnly('gate');
-    setTimeout(function () { try { $('gatePin').focus(); } catch (e) {} }, 60);
+    var quick = !!(ES && ES.isLocalProfileMatch && ES.isLocalProfileMatch(editPost));
+    $('gateQuickBtn').hidden = !quick;
+    $('gatePin').hidden = quick;
+    $('gateBtn').hidden = quick;
+    var descEl = $('gateDesc');
+    if (descEl) descEl.textContent = quick
+      ? '이 기기에서 인증된 작성자예요 — 비밀번호 없이 바로 열 수 있어요.'
+      : '이 글을 고치려면 비밀번호(6자 이상)가 필요해요.';
+    if (quick) {
+      $('gateQuickBtn').textContent = '🔑 ' + ((localProfile && localProfile.nickname) || '이 기기') + ' 인증됨 — 바로 열기';
+      $('gateError').hidden = true;
+    } else {
+      setTimeout(function () { try { $('gatePin').focus(); } catch (e) {} }, 60);
+    }
   }
 
   function showMissing(res) {
@@ -886,6 +944,7 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
     $('newPinField').hidden = true;
     setVis(editPost.visibility === 'public' ? 'public' : 'private');
     syncCount();
+    syncProfileUi();
   }
 
   /* ---- 🔒 수정 게이트 (직접 ?edit= 로 들어온 경우) ---- */
@@ -911,6 +970,7 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       }
       ES.grantEdit(editPost.id);
       $('gatePin').value = '';
+      ES.rememberLocalProfile(editPost.author, editPost.pinHash, editPost.salt).then(function (p) { if (p) localProfile = p; });
       showEditor();
     }).catch(function () {
       $('gateBtn').disabled = false;
@@ -918,6 +978,12 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
     });
   }
   $('gateBtn').addEventListener('click', gateSubmit);
+  $('gateQuickBtn').addEventListener('click', function () {
+    if (!editPost || !ES) return;
+    ES.grantEdit(editPost.id);
+    showEditor();
+    showToast('🔑 이 기기에서 인증됨 — 바로 열었어요');
+  });
   $('gatePin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); gateSubmit(); } });
 
   /* ---- 저장 ---- */
@@ -955,10 +1021,11 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
     if (!ES.isCryptoAvailable()) { showError('이 브라우저에서는 비밀번호를 안전하게 처리할 수 없어요. https 주소에서 열어 주세요.'); return; }
 
     if (mode === 'new') {
-      var pin = $('pinInput').value;
-      if (!/^\S{6,32}$/.test(pin)) { showError('비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); try { $('pinInput').focus(); } catch (e) {} return; }
+      var reuse = canReuseProfile();
+      var pin = reuse ? '' : $('pinInput').value;
+      if (!reuse && !/^\S{6,32}$/.test(pin)) { showError('비밀번호는 공백 없이 6자 이상으로 넣어 주세요.'); try { $('pinInput').focus(); } catch (e) {} return; }
       setBusy(true);
-      ES.createEssay({ title: title, body: body, author: author, pin: pin, visibility: vis }).then(function (res) {
+      ES.createEssay({ title: title, body: body, author: author, pin: pin, reuseProfile: reuse, visibility: vis }).then(function (res) {
         ES.saveAuthor(author);
         goToPost(res.post.id);
       }).catch(function (err) {
@@ -1018,7 +1085,7 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       $('writeTitle').textContent = '✍️ 글 고치기';
       document.title = '글 고치기 · 여백의 기록';
       showOnly('loading');
-      ES.getEssay(eid).then(function (res) {
+      ES.getLocalProfile().then(function (prof) { localProfile = prof; return ES.getEssay(eid); }).then(function (res) {
         if (!res || !res.post) { showMissing(res || { status: 'missing' }); return; }
         if (res.source === 'static') { showMissing({ status: 'static' }); return; }
         editPost = res.post;
@@ -1032,11 +1099,17 @@ html[data-theme="dark"] body .pkl-fs-badge { background: rgba(238, 241, 246, .94
       return;
     }
 
-    /* 새 글 — 기본은 🔒 나만보기 */
+    /* 새 글 — 기본은 🔒 나만보기 · 기기 프로필이 있으면 닉네임을 자동으로 채우고 같은 비밀번호를 재사용한다 */
     mode = 'new';
-    $('authorInput').value = ES.getSavedAuthor();
-    setVis('private');
-    showOnly('form');
+    ES.getLocalProfile().then(function (prof) {
+      localProfile = prof;
+      var saved = ES.getSavedAuthor();
+      $('authorInput').value = (prof && prof.nickname) ? prof.nickname : saved;
+      reuseProfileOn = !!(prof && prof.pinHash && prof.salt);
+      setVis('private');
+      showOnly('form');
+      syncProfileUi();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
