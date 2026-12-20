@@ -1,11 +1,11 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기(index.html)·차일드 여백의 기록(blog.html)·긴 글 쓰기(write.html)를 390×844에서 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 설정 공유, ✍️ 글쓰기(🔒 나만보기 저장·수정·삭제·비밀번호 6자 이상), Firestore 오류 처리, 🧹 로컬캐시 초기화의 사용자 데이터 보존, 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v42)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
 
-**언제**: `index.html`·`blog.html`·`write.html`·`css/*.css`·`js/*.js`·`data/posts.json`·`assets/*.js`를 고친 직후(로컬), `main`에 올린 직후(라이브). 디자인 불변식은 [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), 배포 규칙은 [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md), DOM·키 사실은 [`../../../AGENTS.md`](../../../AGENTS.md).
+**언제**: `index.html`·`src/**`·`public/**`(`sw.js`·호환 `blog.html`/`write.html`·아이콘)·`data/*.json` 을 고친 직후(`npm run build` + `vite preview` 로컬), `main` 머지·Actions 배포 직후(라이브). **2026-12-20 Step 5 부터 React 19 + Vite 6 + TypeScript 5.7 단일 SPA** — 화면은 `src/views`·`src/components`, 정적 자산·SW·호환 페이지는 `public/` 에 있다. 아래 §1~§13 의 `blog.html`·`write.html`·`assets/*.js`·`css/*.js` 표기는 이관 전 바닐라 시절 검증 이력이며, 현재는 §14 가 기준이다(같은 DOM ID·클래스가 SPA 뷰 `?view=blog`·`?view=write` 에 그대로 있다). 디자인 불변식은 [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), 배포 규칙은 [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md), DOM·키 사실은 [`../../../AGENTS.md`](../../../AGENTS.md).
 
 **절대 규칙**: 검증 스크립트와 스크린샷은 저장소 **밖** 임시 폴더(`/tmp/verify390-tld/…`)에 만들고 **커밋하지 않는다**. 일기 테스트 데이터는 새 브라우저 컨텍스트에서만 쓴다.
 
@@ -19,13 +19,20 @@ python3 -m playwright install chromium        # 최초 1회
 # 리눅스에서 libnspr4.so / libnss3.so 오류: sudo python3 -m playwright install-deps chromium
 ```
 
-## 1. 로컬 서버
+## 1. 로컬 서버 (Step 5 Vite)
 
 ```bash
 cd <repo-root>
-python3 -m json.tool data/posts.json > /dev/null && echo "posts.json OK"
-python3 -m http.server 8000                   # → http://localhost:8000/  /blog.html
+export PATH=/workspace/.cache/node22/bin:$PATH      # 로컬 작업 환경 Node 22
+npm ci
+npm run typecheck                                  # 0 errors
+npm run build                                      # typecheck + vite build → dist/
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v42 는 프로덕션 빌드에서만 등록)
 ```
+
+- `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v42) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -35,7 +42,7 @@ import json, sys, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:8000"
+BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:4173/ThreeLinesDiary"
 OUT = Path("/tmp/verify390-tld"); OUT.mkdir(parents=True, exist_ok=True)
 R = {"base": BASE, "console_errors": [], "page_errors": [], "checks": {}}
 
@@ -73,7 +80,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: R["page_errors"].append(str(e)))
 
     # ===== 1) 본체 index.html =====
-    pg.goto(BASE + "/", wait_until="networkidle"); pg.wait_for_timeout(1200)
+    pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_selector(".app-shell"); pg.wait_for_timeout(1600)
     put("theme_default_light", pg.evaluate("localStorage.getItem('tld_theme') !== 'dark'"))
     put("date_single_line", pg.evaluate("""() => { const el = document.getElementById('dateLabel');
         return el && getComputedStyle(el).whiteSpace === 'nowrap' && el.getBoundingClientRect().height < 40; }"""))
@@ -160,7 +167,7 @@ with sync_playwright() as p:
     put("clear_cache_used_cb_query", "_cb=" in pg.url, {"url": pg.url})
 
     # ===== 2) 차일드 blog.html — 같은 컨텍스트라 설정 공유 상태 =====
-    pg.goto(BASE + "/blog.html", wait_until="networkidle"); pg.wait_for_timeout(900)
+    pg.goto(BASE + "/?view=blog", wait_until="domcontentloaded"); pg.wait_for_selector(".app-shell"); pg.wait_for_timeout(1200)
     put("blog_list_visible", pg.locator("#listView").is_visible() and not pg.locator("#postView").is_visible())
     put("blog_has_post", pg.locator("#postList a, #postList [role=button], #postList .post-card").count() >= 0)
     put("blog_theme_shared_dark", pg.evaluate("document.documentElement.getAttribute('data-theme') === 'dark' || document.body.getAttribute('data-theme') === 'dark' || localStorage.getItem('tld_theme') === 'dark'"))
@@ -186,7 +193,7 @@ with sync_playwright() as p:
     pg.locator("#backBtn").click(); pg.wait_for_timeout(400)
     put("blog_back_to_list", pg.locator("#listView").is_visible())
     pg.locator("#homeBtn").click(); pg.wait_for_timeout(700)
-    put("blog_home_to_index", pg.url.rstrip("/").endswith("8000") or pg.url.endswith("/ThreeLinesDiary/") or pg.url.endswith("/ThreeLinesDiary"), {"url": pg.url})
+    put("blog_home_to_index", "/ThreeLinesDiary/" in pg.url and "view=blog" not in pg.url, {"url": pg.url})
     ctx.close()
     browser.close()
 
@@ -198,7 +205,7 @@ print("RESULT:", "PASS" if R["ok"] else "FAIL")
 실행:
 
 ```bash
-python3 /tmp/verify390-tld/verify_tld_390.py http://localhost:8000
+python3 /tmp/verify390-tld/verify_tld_390.py http://127.0.0.1:4173/ThreeLinesDiary   # 로컬 vite preview
 python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/ThreeLinesDiary   # 배포 후
 ```
 
@@ -226,20 +233,20 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. 이 앱의 SW는 **Cache-First**라 기존에 방문했던 브라우저 컨텍스트는 옛 파일을 준다 — 스크립트의 `new_context`처럼 새 컨텍스트로 열어야 한다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -1` 로 새 `CACHE_NAME`(예 `tld-v30`) 확인.
-3. 응답 HTML MD5를 로컬 `index.html`·`blog.html`과 비교한다(→ `../../rules/01-deploy-and-verify.md` E).
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v42`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v42`) 확인.
+3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
 ## 5. 자주 막히는 지점
 
-- **옛 화면이 계속 보임**: Cache-First SW. `CACHE_NAME`을 올리지 않았거나 같은 컨텍스트/이전 탭이 남아 있음. 새 컨텍스트 + `?_cb=`로 확인.
-- **`file://`로 열기**: `fetch('./data/posts.json')`·SW 등록이 실패한다. 반드시 `python3 -m http.server`.
+- **옛 화면이 계속 보임**: 오프라인 캐시는 `CACHE_NAME` 을 올려야 정리된다. 같은 컨텍스트/이전 탭이 남아 있으면 새 컨텍스트 + `?_cb=` 로 확인한다.
+- **`file://`로 열기 / `python3 -m http.server`**: Vite 엔트리(`/src/main.tsx`)·public 자산·SW 등록이 동작하지 않는다. 반드시 `npm run build` → `npm run preview`(또는 `npm run dev`).
 - **로컬 날짜와 UTC**: 스크립트의 `toISOString()`은 UTC 기준이라 자정 부근에 날짜 키가 달라질 수 있다. 검증의 `diary_persisted_after_reload`는 같은 브라우저 세션 안에서 다시 읽는 방식이므로 안전하지만, 수동 확인 시 최신 키(`j|YYYY-MM-DD|1` 중 값이 들어간 것)를 `Object.keys(localStorage)`에서 찾아 본다.
 - **FontSelect 시트의 백드롭**: `body > .fs-backdrop`이 아니라 다른 `.fs-backdrop`과 겹칠 수 있다. `.fs-backdrop.open` 중 항목이 보이는 것을 고른다.
 - **공유 카드 렌더 시간**: `document.fonts.load`(최대 1.8초) 때문인데 카드가 그려질 때까지 1.5~2초 대기 후 프리뷰를 확인한다.
 - **연간 회고 시트**: `#moreAnnualBtn` 클릭 시 `#moreBackdrop`이 먼저 닫혀야 한다. 열려 있으면 결함.
-- **`networkidle` 가 끝나지 않음**: `blog.html`·`write.html`은 Firestore JS SDK(11.10.0)를 쓰고, SDK가 WebChannel(`firestore.googleapis.com/.../Listen/channel`) 연결을 페이지 동안 열어 둔다. `wait_until="networkidle"` 대신 `domcontentloaded` 또는 `load` + 고정 대기(`wait_for_timeout`)를 쓰고, Firestore 결과는 `window.EssayStore.summary().firestore.status`가 `loading`을 벗어날 때까지 폴링한다.
+- **`networkidle` 가 끝나지 않음**: blog·write 뷰는 Firestore JS SDK(11.10.0)를 쓰고, SDK가 WebChannel(`firestore.googleapis.com/.../Listen/channel`) 연결을 페이지 동안 열어 둔다. `wait_until="networkidle"` 대신 `domcontentloaded` 또는 `load` + 고정 대기(`wait_for_timeout`)를 쓰고, Firestore 결과는 `window.EssayStore.summary().firestore.status`가 `loading`을 벗어날 때까지 폴링한다.
 
 ## 6. ✍️ `write.html` · Firestore 검증 추가 (2026-12-19 · tld-v28→v29)
 
@@ -306,14 +313,14 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ---
 
-## UI i18n 후속 절차 (2026-12-19~ · 필수)
+## UI i18n 후속 절차 (2026-12-19~ · Step 5 현행)
 
 UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 처리한다(`00-design-ui.md` §11 · `AGENTS.md` §3.6):
 
-1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
-2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신, embed가 먼저 실행되므로) **한 번 더 `--embed --verify`** 로 3페이지 공용 `js/tld-i18n-boot.js`의 내장 `I18N_BUILTIN` 을 올라간 `version`·`updatedAt`까지 맞춘다 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
-3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v41`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
+2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
+3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v42`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -403,3 +410,18 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 98 | 시트·검색·이모지 | 더보기(5버튼 + 글자 크기 행 = 6항목) · 달력(`#dateLabel`) · 얼굴(`#faceOpenBtn`) 롱 바텀시트 `bottom 844` · 지난 일기 검색(`커피` 1건 · 없는 말 빈 상태) · 닮은 기록 칩 · `#emojiDecoBtn` 팝업 prefill→미리보기→적용→localStorage |
 | 99 | blog·write | blog 더보기 4항목(+계정 줄) · Auth 모달 390px 안 · 공개 글 읽기(`#postBody .para`) · `#postGallery`(사진 데이터 있는 글은 갤러리·라이트박스) · write 강제 Auth 모달(닫기 불가) · 폼(제목·본문·닉네임·사진 0/5·✨ 이모지·🔒↔🌐 순환토글) |
 | 100 | SW · 스크린샷 | `caches.keys()` `['tld-v41']` · 프리캐시에 `css/*.css` 3개·`js/*.js` 5개 포함 · `sw.js` `CACHE_NAME = 'tld-v41'` · 콘솔 에러 0 · 가로 넘침 0px · 스크린샷 `tld-split-live-index-390.png`·`tld-split-live-blog-390.png`·`tld-split-live-write-390.png`(저장소 커밋 금지) |
+
+## 14. 🚀 Step 5 — Vite 라이브 전환 검증 (2026-12-20 · tld-v42)
+
+`npm run build` 후 `npx vite preview --host 127.0.0.1 --port 4173 --strictPort` → `http://127.0.0.1:4173/ThreeLinesDiary/` 에서 390×844 Playwright 새 컨텍스트로 확인한다. 콘솔 에러·`pageerror` 0건, 응답 4xx/5xx 0건, 가로 넘침 0px 공통.
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 101 | Vite 엔트리 | 루트 `index.html` 이 유일한 엔트리(`/src/main.tsx`, `<div id="root">`, 테마 FOUC 인라인 1개) · `index.vite.html` 없음 · `vite.config.ts` 에 `rollupOptions.input` 없음 · `vite build` → `dist/index.html` + `dist/assets/index-<hash>.js|css` |
+| 102 | 레거시 정리 | 루트에 `blog.html`·`write.html`·`sw.js`·`css/`·`js/`·`assets/` 없음 · `public/` 에 `blog.html`·`write.html`·`sw.js`·`manifest.webmanifest`·아이콘 4종·`og-image.png`·`data/*`·`assets/splash/*` |
+| 103 | 서비스 워커 | 프로덕션에서 `navigator.serviceWorker.ready` · scope `…/ThreeLinesDiary/` · `caches.keys()` 에 `tld-v42` 만 있고 `tld-v41` 없음 · 프리캐시에 `index.html`·`blog.html`·`write.html`·`data/posts.json` 과 해시 번들(`/assets/index-*.js`·`.css`) 포함 · 페이지가 컨트롤됨 |
+| 104 | `blog.html` 호환 | `blog.html?post={id}&utm=…` → `./?view=blog&post={id}&utm=…`(쿼리 보존 · `.app-shell[data-view=blog]`) · `blog.html#/post/{id}` → `./?view=blog&post={id}` · `blog.html` → `./?view=blog` · `http-equiv="refresh"` 폴백 존재 |
+| 105 | `write.html` 호환 | `write.html?edit={id}&utm=…` → `./?view=write&edit={id}&utm=…`(`data-view=write` · 강제 `#authOverlay.is-forced`) · `write.html` → `./?view=write` |
+| 106 | 3뷰 스모크 | 일기(`/`) 3줄 입력·저장 유지·더보기 6항목·공유 카드 1080×1350·글씨체/글자 크기·월간/연간 회고 · blog(`?view=blog`) 목록·상세·공유 카드 · write(`?view=write`) 강제 로그인 모달 — 라이트/다크 넘침 0px |
+| 107 | i18n | `python3 scripts/validate_i18n.py --all` PASS (scan = `index.html` + `src/**/*.{ts,tsx}` · builtin skip) |
+| 108 | 대표 스크린샷 | `downloads/tld-step5-vite-390.png` — 390×844 @3x, Step 5 결과가 보이는 화면 |

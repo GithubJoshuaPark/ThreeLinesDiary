@@ -1,397 +1,58 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="세 줄 일기">
-<meta name="description" content="내 마음의 떠 오르는 세 줄 읽기">
-<meta property="og:type" content="website">
-<meta property="og:title" content="세 줄 일기 · Three Lines Diary">
-<meta property="og:description" content="내 마음의 떠 오르는 세 줄 읽기">
-<meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/">
-<meta property="og:site_name" content="세 줄 일기">
-<meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png?v=4">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="세 줄 일기 · Three Lines Diary">
-<meta name="twitter:description" content="내 마음의 떠 오르는 세 줄 읽기">
-<meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png?v=4">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest">
-<!-- iOS Native Launch Screens (Light & Dark) -->
-<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1125x2436.png" media="(prefers-color-scheme: light) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1125x2436.png" media="(prefers-color-scheme: dark) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1170x2532.png" media="(prefers-color-scheme: light) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1170x2532.png" media="(prefers-color-scheme: dark) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1179x2556.png" media="(prefers-color-scheme: light) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1179x2556.png" media="(prefers-color-scheme: dark) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1206x2622.png" media="(prefers-color-scheme: light) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1206x2622.png" media="(prefers-color-scheme: dark) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1290x2796.png" media="(prefers-color-scheme: light) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1290x2796.png" media="(prefers-color-scheme: dark) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-light-1320x2868.png" media="(prefers-color-scheme: light) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<link rel="apple-touch-startup-image" href="assets/splash/splash-dark-1320x2868.png" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)">
-<title>세 줄 일기</title>
-<script>
-  try {
-    var t = localStorage.getItem('tld_theme');
-    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-  } catch (_e) {}
-</script>
-<link rel="stylesheet" href="css/diary.css">
-</head>
-<body>
-<div id="pwaSplash" class="pwa-splash" aria-hidden="true">
-  <div class="pwa-splash-stage">
-    <div class="pwa-splash-ring"></div>
-    <div class="pwa-splash-ring r2"></div>
-    <img class="pwa-splash-icon" src="icon-192.png" alt="세 줄 일기" width="96" height="96" />
-  </div>
-  <div class="pwa-splash-title">세 줄 일기</div>
-  <div class="pwa-splash-dots"><span></span><span></span><span></span></div>
-</div>
-<div class="bg" aria-hidden="true">
-  <span class="orb orb-1"></span>
-  <span class="orb orb-2"></span>
-  <span class="orb orb-3"></span>
-</div>
-<main>
-  <header class="head">
-    <div class="head-left">
-      <div class="face-stage" id="faceStage">
-        <span class="face-backlight" aria-hidden="true"></span>
-        <button class="face-btn prj-btn" id="faceOpenBtn" type="button" aria-label="얼굴 바꾸기" data-i18n-aria-label="faceChange" title="얼굴 바꾸기" data-i18n-title="faceChange">
-          <img id="headerFaceImg" src="./icon-192.png" alt="내 얼굴" />
-        </button>
-      </div>
-      <div>
-        <button type="button" class="date" id="dateLabel" aria-label="날짜 · 달력 열기" data-i18n-aria-label="dateCalendar"></button>
-        <h1 class="title" data-i18n="appTitle">세 줄</h1>
-        <div class="mission-sub" id="missionSub" hidden></div>
-      </div>
-    </div>
-    <div class="head-actions">
-      <button class="btn-theme more-menu-btn prj-btn" id="moreMenuBtn" type="button" aria-label="더보기" data-i18n-aria-label="more" title="더보기" data-i18n-title="more" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">···</span></button>
-    </div>
-  </header>
-
-  <div class="today">
-    <div class="priority-row" id="priorityRow" hidden>
-      <button id="priorityChip" class="priority-chip" type="button" hidden aria-pressed="false" aria-label="어제 우선순위 완료 체크" data-i18n-aria-label="priorityChipAria">
-        <span class="pc-check" aria-hidden="true">○</span>
-        <span class="pc-body">
-          <span class="pc-label" data-i18n="yesterdayPriority">어제의 우선순위</span>
-          <span class="pc-text" id="priorityChipText"></span>
-        </span>
-        <span class="pc-rank" id="priorityChipRank" aria-hidden="true">A</span>
-      </button>
-      <button id="priorityStatusBtn" type="button" hidden aria-label="어제 우선순위 기호 바꾸기">○</button>
-    </div>
-    <button id="backTodayChip" class="today-chip" type="button" hidden data-i18n="backToday">오늘로 ↩</button>
-    <section class="glass" aria-label="오늘의 세 줄 일기" data-i18n-aria-label="todayDiaryAria">
-      <textarea class="line" data-line="1" rows="1" placeholder="오늘 마음에 남은 것" data-i18n-placeholder="phLine1" aria-label="오늘 마음에 남은 것" data-i18n-aria-label="phLine1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
-      <textarea class="line" data-line="2" rows="1" placeholder="감사한 것 하나" data-i18n-placeholder="phLine2" aria-label="감사한 것 하나" data-i18n-aria-label="phLine2" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></textarea>
-      <div class="line3-wrap">
-        <textarea class="line" data-line="3" rows="1" placeholder="내일의 우선순위 하나" data-i18n-placeholder="phLine3" aria-label="내일의 우선순위 하나" data-i18n-aria-label="phLine3" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
-        <button id="rankBtn" type="button" aria-label="우선순위 등급 A — 탭해서 바꾸기" title="우선순위 등급 (A → B → C)">A</button>
-      </div>
-      <div class="emoji-deco-row">
-        <button class="emoji-deco-btn prj-btn" id="emojiDecoBtn" type="button" aria-label="이모지 꾸미기" data-i18n-aria-label="emojiDecoAria" title="이모지 꾸미기" data-i18n-title="emojiDecoAria"><span aria-hidden="true">✨</span></button>
-      </div>
-    </section>
-  </div>
-
-  <div class="past">
-    <div class="bottom-links">
-      <button class="tap past-toggle prj-btn" id="pastToggle" type="button" aria-expanded="false" aria-controls="pastList" data-i18n="pastDiary">지난 일기</button>
-      <span class="bottom-dot" aria-hidden="true">·</span>
-      <button class="tap past-toggle prj-btn" id="exportOpenBtn" type="button" data-i18n="exportBtn">내보내기</button>
-      <span class="bottom-dot" aria-hidden="true">·</span>
-      <a class="tap past-toggle prj-btn" id="blogLinkBtn" href="blog.html" data-i18n="blogLink">긴 글</a>
-    </div>
-    <p class="privacy-footer" data-i18n="privacyFooter">*사용자 기기에만 보관되어요</p>
-    <button class="tap cal-open-btn prj-btn" id="calOpenBtn" type="button" hidden>📅 달력</button>
-    <div class="past-search" id="pastSearchWrap" hidden>
-      <span class="past-search-ico" aria-hidden="true">🔍</span>
-      <input class="past-search-input" id="pastSearchInput" type="search" inputmode="search" placeholder="키워드·날짜 검색" data-i18n-placeholder="pastSearchPh" aria-label="지난 일기 검색" data-i18n-aria-label="pastSearchAria" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
-      <button class="past-search-clear" id="pastSearchClear" type="button" aria-label="검색어 지우기" data-i18n-aria-label="pastSearchClear" hidden>×</button>
-    </div>
-    <div class="past-sim-today" id="pastSimToday" hidden>
-      <span class="past-sim-today-label" data-i18n="pastSimilarToday">오늘과 닮은 지난 기록</span>
-      <span class="past-sim-chips" id="pastSimTodayChips"></span>
-    </div>
-    <ol class="past-list" id="pastList" hidden></ol>
-    <button class="past-more prj-btn" id="pastMoreBtn" type="button" hidden data-i18n="pastMore">더 보기</button>
-  </div>
-</main>
-<div class="fs-backdrop" id="exportBackdrop" role="dialog" aria-modal="true" aria-label="일기 내보내기">
-  <div class="fs-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title">일기 내보내기</h2>
-      <button type="button" class="fs-close prj-btn" id="exportCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <div class="fs-list">
-      <button type="button" class="fs-item prj-btn" id="exportCopyBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">📝 전체 텍스트 복사</span>
-          <span class="fs-desc">저장된 모든 날짜의 세 줄을 클립보드에 복사해요</span>
-        </span>
-      </button>
-      <button type="button" class="fs-item prj-btn" id="exportTxtBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">📄 텍스트 파일 저장 (.txt)</span>
-          <span class="fs-desc">날짜별로 정리된 읽기 좋은 문서로 내려받아요</span>
-        </span>
-      </button>
-      <button type="button" class="fs-item prj-btn" id="exportJsonBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">💾 JSON 백업 저장 (.json)</span>
-          <span class="fs-desc">전체 일기 데이터를 구조화된 백업 파일로 보관해요</span>
-        </span>
-      </button>
-      <button type="button" class="fs-item prj-btn" id="exportIcsBtn" disabled>
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">📆 내일 캘린더에 넣기</span>
-          <span class="fs-desc" id="exportIcsDesc">3번째 줄에 내일의 우선순위를 적으면 내일 08:30 일정으로 담아요</span>
-        </span>
-      </button>
-    </div>
-    <p class="export-status" id="exportStatus" role="status" aria-live="polite"></p>
-  </div>
-</div>
-<div class="fs-backdrop cal-backdrop" id="calPickBackdrop" role="dialog" aria-modal="true" aria-label="내일 캘린더에 넣기">
-  <div class="fs-sheet cal-pick-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title">📆 내일 캘린더에 넣기</h2>
-      <button type="button" class="fs-close prj-btn" id="calPickCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <p class="cal-pick-desc" id="calPickDesc"></p>
-    <div class="fs-list">
-      <button type="button" class="fs-item prj-btn" id="pickIcsBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">🍎 Apple / 기본 캘린더 (.ics)</span>
-          <span class="fs-desc">iOS · macOS · 삼성 · 아웃룩 등 표준 .ics 일정 파일을 바로 만들어요</span>
-        </span>
-      </button>
-      <button type="button" class="fs-item prj-btn" id="pickGoogleBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">🗓 Google 캘린더</span>
-          <span class="fs-desc">새 탭에서 Google 캘린더 일정 등록 화면을 바로 열어요</span>
-        </span>
-      </button>
-    </div>
-    <p class="export-status" id="calPickStatus" role="status" aria-live="polite"></p>
-  </div>
-</div>
-<div class="fs-backdrop" id="faceBackdrop" role="dialog" aria-modal="true" aria-label="얼굴 갈아 끼우기">
-  <div class="fs-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title">얼굴 갈아 끼우기</h2>
-      <button type="button" class="fs-close prj-btn" id="faceCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <div class="face-preview-box">
-      <img id="modalFaceImg" src="./icon-192.png" alt="현재 얼굴 미리보기" />
-      <div>
-        <div class="face-hero-title">내 일기장 대표 얼굴</div>
-        <div class="face-hero-desc">상단 동그라미를 눌러 언제든 바꿀 수 있어요</div>
-      </div>
-    </div>
-    <div class="fs-list">
-      <button type="button" class="fs-item prj-btn" id="faceChangeBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">📷 사진으로 얼굴 바꾸기</span>
-          <span class="fs-desc">정사각형으로 자동 맞춤 · 기기에만 저장돼요</span>
-        </span>
-      </button>
-      <button type="button" class="fs-item prj-btn" id="faceResetBtn" hidden>
-        <span class="fs-item-main">
-          <span class="fs-sample" style="font-size:17px;">↩️ 기본 캐릭터로 되돌리기</span>
-          <span class="fs-desc">세 줄 일기 3D 캐릭터 얼굴로 돌아가요</span>
-        </span>
-      </button>
-    </div>
-    <p class="face-privacy" data-i18n="facePrivacy">사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.</p>
-    <input type="file" id="faceFileInput" accept="image/*" hidden />
-  </div>
-</div>
-<div class="fs-backdrop cal-backdrop" id="calBackdrop" role="dialog" aria-modal="true" aria-label="월간 달력" data-i18n-aria-label="calendarTitle">
-  <div class="fs-sheet cal-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title">📅 달력</h2>
-      <button type="button" class="fs-close prj-btn" id="calCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <button type="button" class="mission-bar" id="missionBtn" aria-label="내 가치관(사명) 한 문장">
-      <span class="ms-ico" aria-hidden="true">🧭</span>
-      <span class="ms-txt" id="missionBtnText">가치관(사명) 한 문장 적기</span>
-    </button>
-    <p class="cal-summary" id="calSummary"></p>
-    <p class="cal-week-summary" id="calWeekSummary"></p>
-    <div class="streak-badges" id="streakBadges" aria-label="연속 기록 배지"></div>
-    <div class="cal-nav">
-      <button type="button" class="cal-nav-btn prj-btn" id="calPrevBtn" aria-label="이전 달">‹</button>
-      <span class="cal-month" id="calMonthLabel"></span>
-      <button type="button" class="cal-nav-btn prj-btn" id="calNextBtn" aria-label="다음 달">›</button>
-    </div>
-    <div class="cal-week-head" aria-hidden="true"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
-    <div class="cal-grid" id="calGrid"></div>
-    <div class="cal-legend">
-      <span class="cal-legend-item"><span class="cal-dot mint"></span> 일기</span>
-      <span class="cal-legend-item"><span class="cal-dot gold"></span> 완료</span>
-      <span class="cal-legend-item"><span class="cal-dot emerald"></span> 진행</span>
-      <span class="cal-legend-item"><span class="cal-dot lavender"></span> 이월</span>
-    </div>
-    <button type="button" class="prj-btn" id="monthlyReviewBtn">✨ 이 달 회고 카드</button>
-  </div>
-</div>
-<div class="fs-backdrop" id="monthlyReviewBackdrop" role="dialog" aria-modal="true" aria-label="이 달 회고 카드">
-  <div class="fs-sheet mr-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title" id="monthlyReviewTitle">✨ 이 달 회고 카드</h2>
-      <button type="button" class="fs-close prj-btn" id="monthlyReviewCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <div class="mr-preview-wrap" id="monthlyReviewPreviewWrap">
-      <img id="monthlyReviewImg" class="mr-preview-img" alt="이 달 회고 카드 미리보기" hidden />
-      <div id="monthlyReviewLoading" class="mr-loading">카드를 만드는 중…</div>
-    </div>
-    <div class="mr-actions">
-      <button type="button" class="mr-action prj-btn prj-btn-primary" id="monthlyReviewShareBtn" disabled>공유하기</button>
-      <button type="button" class="mr-action prj-btn" id="monthlyReviewSaveBtn" disabled>PNG 저장</button>
-    </div>
-    <p class="mr-status" id="monthlyReviewStatus" role="status" aria-live="polite"></p>
-  </div>
-</div>
-<div class="fs-backdrop" id="annualReviewBackdrop" role="dialog" aria-modal="true" aria-label="월간 비교 · 연간 회고">
-  <div class="fs-sheet ar-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title" data-i18n="moreAnnual">📊 월간 비교 · 연간 회고</h2>
-      <button type="button" class="fs-close prj-btn" id="annualCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <div class="ar-year-nav">
-      <button type="button" class="ar-nav-btn prj-btn" id="annualPrevYearBtn" aria-label="이전 해">‹</button>
-      <span class="ar-year-label" id="annualYearLabel">2026년</span>
-      <button type="button" class="ar-nav-btn prj-btn" id="annualNextYearBtn" aria-label="다음 해">›</button>
-    </div>
-    <section class="ar-card" id="annualCompareCard" aria-label="이번 달 vs 지난 달 비교">
-      <div class="ar-card-head">
-        <h3 class="ar-card-title" id="annualCompareTitle">이번 달 vs 지난 달</h3>
-        <span class="ar-card-sub" id="annualCompareSub"></span>
-      </div>
-      <div class="ar-cmp-list" id="annualCompareList"></div>
-    </section>
-    <section class="ar-card" aria-label="월별 작성 일수">
-      <div class="ar-card-head">
-        <h3 class="ar-card-title">월별 작성 일수</h3>
-        <span class="ar-card-sub" id="annualChartSub">12개월</span>
-      </div>
-      <div class="ar-chart" id="annualChart" role="group" aria-label="월별 작성 일수 막대 그래프"></div>
-    </section>
-    <section class="ar-card" aria-label="연간 회고 카드">
-      <div class="ar-card-head">
-        <h3 class="ar-card-title" id="annualCardTitle">연간 회고 카드</h3>
-        <span class="ar-card-sub">1080×1350</span>
-      </div>
-      <div class="mr-preview-wrap ar-preview-wrap">
-        <img id="annualPreviewImg" class="mr-preview-img" alt="연간 회고 카드 미리보기" hidden />
-        <div id="annualLoading" class="mr-loading">카드를 만드는 중…</div>
-      </div>
-      <div class="mr-actions">
-        <button type="button" class="mr-action prj-btn prj-btn-primary" id="annualShareBtn" disabled>공유하기</button>
-        <button type="button" class="mr-action prj-btn" id="annualSaveBtn" disabled>PNG 저장</button>
-      </div>
-      <p class="mr-status" id="annualStatus" role="status" aria-live="polite"></p>
-    </section>
-  </div>
-</div>
-<div class="fs-backdrop" id="missionBackdrop" role="dialog" aria-modal="true" aria-label="내 가치관(사명)">
-  <div class="fs-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title">🧭 내 가치관(사명)</h2>
-      <button type="button" class="fs-close prj-btn" id="missionCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <p class="mission-hint">하루를 시작할 때 떠올릴 한 문장을 적어 두세요. 이 기기에만 보관돼요.</p>
-    <input type="text" class="mission-input" id="missionInput" maxlength="80" placeholder="예: 작은 약속을 지키며 오늘을 정직하게 살자" autocomplete="off" enterkeyhint="done" aria-label="내 가치관(사명) 한 문장" />
-    <div class="mission-actions">
-      <button type="button" class="fs-item prj-btn" id="missionSaveBtn">저장</button>
-      <button type="button" class="fs-item prj-btn" id="missionDeleteBtn" hidden>삭제</button>
-    </div>
-  </div>
-</div>
-<div class="fs-backdrop" id="moreBackdrop" role="dialog" aria-modal="true" aria-label="더보기" data-i18n-aria-label="more">
-  <div class="fs-sheet more-sheet">
-    <div class="fs-head">
-      <h2 class="fs-title" data-i18n="more">더보기</h2>
-      <button type="button" class="fs-close prj-btn" id="moreCloseBtn" aria-label="닫기" data-i18n-aria-label="close" data-i18n="close">닫기</button>
-    </div>
-    <div class="fs-list more-list">
-      <button type="button" class="fs-item prj-btn more-item" id="shareAppBtn" data-more-close>
-        <span class="fs-item-main">
-          <span class="fs-sample" data-i18n="moreShare">📤 공유하기</span>
-          <span class="fs-desc" data-i18n="moreShareDesc">카드 이미지와 링크를 친구에게 보내요</span>
-        </span>
-        <span class="fs-check more-chevron" aria-hidden="true">›</span>
-      </button>
-      <button type="button" class="fs-item prj-btn more-item" id="fontSelectBtn" data-more-close>
-        <span class="fs-item-main">
-          <span class="fs-sample" data-i18n="moreFont">가 글씨체 고르기</span>
-          <span class="fs-desc" data-i18n="moreFontDesc">손글씨 6종 · 기본 정자체</span>
-        </span>
-        <span class="fs-check more-chevron" aria-hidden="true">›</span>
-      </button>
-      <div class="more-row" id="moreFontSizeRow">
-        <span class="more-row-label" data-i18n="moreFontSize">🔠 글자 크기</span>
-        <div class="more-fs-seg" role="group" aria-label="글자 크기 단계">
-          <button type="button" class="more-fs-opt prj-btn" data-fs-step="0" aria-pressed="true">기본</button>
-          <button type="button" class="more-fs-opt prj-btn" data-fs-step="1" aria-pressed="false">+2</button>
-          <button type="button" class="more-fs-opt prj-btn" data-fs-step="2" aria-pressed="false">+4</button>
-          <button type="button" class="more-fs-opt prj-btn" data-fs-step="3" aria-pressed="false">+6</button>
-        </div>
-      </div>
-      <button type="button" class="fs-item prj-btn more-item" id="themeToggleBtn" aria-label="화이트/다크 테마 전환" aria-pressed="false">
-        <span class="fs-item-main">
-          <span class="fs-sample" data-i18n="moreTheme">☀️ / 🌙 테마 전환</span>
-          <span class="fs-desc" data-i18n="moreThemeDesc">화이트 ↔ 다크 모드</span>
-        </span>
-        <span class="more-state" id="themeStateLabel">☀️ 라이트</span>
-      </button>
-      <button type="button" class="fs-item prj-btn more-item" id="moreAnnualBtn" data-more-close>
-        <span class="fs-item-main">
-          <span class="fs-sample" data-i18n="moreAnnual">📊 월간 비교 · 연간 회고</span>
-          <span class="fs-desc" data-i18n="moreAnnualDesc">이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드</span>
-        </span>
-        <span class="fs-check more-chevron" aria-hidden="true">›</span>
-      </button>
-      <button type="button" class="fs-item prj-btn more-item" id="clearCacheBtn">
-        <span class="fs-item-main">
-          <span class="fs-sample" data-i18n="moreClearCache">🧹 로컬캐시 초기화</span>
-          <span class="fs-desc" data-i18n="moreClearCacheDesc">일기·설정은 남기고 화면 캐시만 새로고침</span>
-        </span>
-        <span class="fs-check more-chevron" aria-hidden="true">›</span>
-      </button>
-      <!-- 향후 기능 추가 페이지는 이 .more-list 안에 같은 .more-item(.fs-item) 형태로 이어 붙입니다 -->
-    </div>
-  </div>
-</div>
-<div id="tldToast" class="tld-toast" role="status" aria-live="polite"></div>
-<script src="assets/text-similarity.js"></script>
-<script src="assets/emoji-decorator.js"></script>
-<script src="js/diary-app.js"></script>
-<script src="assets/font-select.js"></script>
-<script src="assets/font-size-toggle.js"></script>
-<script src="assets/share-card.js"></script>
-<script src="assets/prj-btn-style.js"></script>
-<script src="assets/image-cache.js"></script>
-<script src="js/diary-ui-init.js"></script>
-<!-- UI i18n — 정본 data/three-lines-diary_i18n.json (ko) · assets/rtdb-i18n.js · js/tld-i18n-boot.js:
-     ① localStorage `three-lines-diary_i18n_v1` 동기 로드 → ② Firebase RTDB /i18n/three-lines-diary version 비교 →
-     ③ 정적 JSON → ④ 내장 사본(I18N_BUILTIN, js/tld-i18n-boot.js) -->
-<script src="assets/rtdb-i18n.js"></script>
-<script src="js/tld-i18n-boot.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)" />
+    <meta name="robots" content="noindex" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="세 줄 일기" />
+    <meta name="description" content="내 마음의 떠 오르는 세 줄 읽기" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="세 줄 일기 · Three Lines Diary" />
+    <meta property="og:description" content="내 마음의 떠 오르는 세 줄 읽기" />
+    <meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/" />
+    <meta property="og:site_name" content="세 줄 일기" />
+    <meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png?v=4" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="세 줄 일기 · Three Lines Diary" />
+    <meta name="twitter:description" content="내 마음의 떠 오르는 세 줄 읽기" />
+    <meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png?v=4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- iOS Native Launch Screens (Light & Dark) — public/assets/splash/ 12종 -->
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1125x2436.png" media="(prefers-color-scheme: light) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1125x2436.png" media="(prefers-color-scheme: dark) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1170x2532.png" media="(prefers-color-scheme: light) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1170x2532.png" media="(prefers-color-scheme: dark) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1179x2556.png" media="(prefers-color-scheme: light) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1179x2556.png" media="(prefers-color-scheme: dark) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1206x2622.png" media="(prefers-color-scheme: light) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1206x2622.png" media="(prefers-color-scheme: dark) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1290x2796.png" media="(prefers-color-scheme: light) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1290x2796.png" media="(prefers-color-scheme: dark) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1320x2868.png" media="(prefers-color-scheme: light) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1320x2868.png" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <title>세 줄 일기 · Three Lines Diary</title>
+    <script>
+      // 첫 페인트 전 테마 적용(FOUC 방지) — 기존 localStorage 키(tld_theme)를 읽는다.
+      try {
+        var t = localStorage.getItem('tld_theme');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (_e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

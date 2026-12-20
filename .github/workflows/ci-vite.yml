@@ -1,9 +1,8 @@
 name: CI · Vite + React + TS
 
-# 세 줄 일기 React + Vite + TypeScript 전환 — dev 푸시와 main 대상 PR마다
-# 타입체크(tsc --noEmit)와 Vite 프로덕션 빌드를 검증하고 dist/index.vite.html 존재를 확인한다.
-# 이 워크플로우는 검증만 한다 — 배포·GitHub Pages 설정은 바꾸지 않는다.
-# 라이브 GitHub Pages 앱(index.html · blog.html · write.html)은 Step 5까지 그대로 유지된다.
+# dev 푸시와 main 대상 PR마다 타입체크(tsc --noEmit)와 Vite 프로덕션 빌드를 검증하고
+# dist/index.html(Vite 엔트리) · dist/sw.js(tld-v42) · dist/blog.html · dist/write.html 존재를 확인한다.
+# 이 워크플로우는 검증만 한다 — 배포는 .github/workflows/deploy-pages.yml 이 맡는다.
 
 on:
   push:
@@ -45,6 +44,10 @@ jobs:
       - name: Verify dist output
         run: |
           test -d dist
-          test -f dist/index.vite.html
+          test -f dist/index.html
+          test -f dist/sw.js
+          test -f dist/blog.html
+          test -f dist/write.html
+          grep -q "tld-v42" dist/sw.js
           ls -la dist
           ls -la dist/assets

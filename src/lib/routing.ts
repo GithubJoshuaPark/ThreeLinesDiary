@@ -9,7 +9,7 @@
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(pushState / replaceState):
- *   - diary : `index.vite.html`
+ *   - diary : `index.html` (또는 루트 `./`)
  *   - blog  : `?view=blog` (목록) · `?post={id}` (상세)
  *   - write : `?view=write` (새 글) · `?edit={id}` (수정)
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.

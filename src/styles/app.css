@@ -9,7 +9,7 @@
  * 7) 일기 뷰 실행 기호 순환 버튼(`.status-cycle-btn`) 등 Step 3 추가분
  *
  * 라이브 파일(index.html · blog.html · write.html · css/* · js/* · assets/*)은 바꾸지 않았고,
- * 이 파일은 Vite 엔트리(index.vite.html → src/main.tsx) 전용이다.
+ * 이 파일은 Vite 엔트리(index.html → src/main.tsx) 전용이다.
  */
 
 .app-shell {
