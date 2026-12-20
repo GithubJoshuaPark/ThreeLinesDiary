@@ -143,3 +143,19 @@ python3 -m http.server 8000
 
 브라우저에서 `http://localhost:8000`으로 열면 바로 사용할 수 있습니다.  
 원격 `main` 브랜치에 푸시하면 GitHub Pages(`https://githubjoshuapark.github.io/ThreeLinesDiary/`)로 정적 배포됩니다.
+
+### React + Vite + TypeScript 전환 골격 (`dev` 브랜치 · Step 1)
+
+`dev` 브랜치에서 React 19 + Vite 6 + TypeScript 5.7 단일 SPA 전환을 진행 중입니다. Step 5까지 라이브 GitHub Pages 앱(`index.html`·`blog.html`·`write.html`)은 기존 바닐라 파일을 그대로 유지하며, Vite 엔트리는 `index.vite.html` 입니다.
+
+```bash
+npm install
+npm run typecheck    # tsc --noEmit (tsconfig.json + tsconfig.node.json)
+npm run build        # typecheck + vite build → dist/index.vite.html
+npm run preview      # → http://localhost:4173/ThreeLinesDiary/index.vite.html
+```
+
+- `src/context/AppContext.tsx` — 전역 상태(뷰 · 테마 · UI 언어 · 더보기 시트 · 로그인 모달 · 토스트)
+- `src/layouts/AppLayout.tsx` — 공통 셸(상단 내비게이션 + 뷰 전환 + 더보기/인증/토스트 슬롯)
+- `src/views/` — `DiaryView` · `BlogView` · `WriteView` 미리보기 스모크
+- `.github/workflows/ci-vite.yml` — `dev` push · `main` 대상 PR에서 `tsc --noEmit` + `vite build` + `dist/index.vite.html` 확인
