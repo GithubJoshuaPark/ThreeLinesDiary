@@ -512,12 +512,6 @@ html[data-theme="dark"] [data-view="blog"] #moreBackdrop {--more-muted: #9aa3b2;
 [data-view="blog"] .more-chevron {color: var(--more-muted) !important; font-weight: 400 !important; font-size: 20px !important; line-height: 1;}
 [data-view="blog"] .more-state {flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--more-accent-ink); white-space: nowrap;}
 [data-view="blog"] .more-fs-mount {display: inline-flex; align-items: center; flex-shrink: 0;}
-[data-view="blog"] #moreBackdrop .pkl-fs-label {display: none;}
-[data-view="blog"] #moreBackdrop .pkl-fs-dots {gap: 3px;}
-[data-view="blog"] #moreBackdrop .pkl-fs-dot {width: 5px; height: 5px; background: rgba(22, 26, 34, .22);}
-[data-view="blog"] #moreBackdrop .pkl-fs-dot.active {background: var(--accent);}
-html[data-theme="dark"] [data-view="blog"] #moreBackdrop .pkl-fs-dot {background: rgba(255, 255, 255, .30);}
-html[data-theme="dark"] [data-view="blog"] #moreBackdrop .pkl-fs-dot.active {background: var(--accent);}
 [data-view="blog"] .more-fs-mount .pkl-fs-btn {background: var(--btn-bg);
   border-color: var(--btn-border);
   color: var(--ink);

@@ -103,14 +103,14 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
       <section className="fs-sheet app-more-sheet">
         <div className="app-more-head">
           <h2 className="app-more-title">{t('more')}</h2>
-          <button type="button" className="app-more-close prj-btn" aria-label={t('close')} onClick={closeMore}>
+          <button type="button" className="app-more-close" aria-label={t('close')} onClick={closeMore}>
             닫기
           </button>
         </div>
 
         <div className="app-more-list" data-step4-slot-anchor="after-share">
           {moreShare ? (
-            <button type="button" className="app-more-item prj-btn" data-testid="more-share" onClick={onShare}>
+            <button type="button" className="app-more-item" data-testid="more-share" onClick={onShare}>
               <span className="app-more-main">
                 <span className="app-more-label">{t('moreShare') || '📤 공유하기'}</span>
                 <span className="app-more-desc">{t('moreShareDesc') || '카드 이미지와 링크를 친구에게 보내요'}</span>
@@ -130,7 +130,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
 
           <button
             type="button"
-            className="app-more-item prj-btn"
+            className="app-more-item"
             data-testid="more-theme"
             aria-pressed={isDark}
             aria-label="화이트/다크 테마 전환"
@@ -147,7 +147,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
 
           <button
             type="button"
-            className="app-more-item prj-btn"
+            className="app-more-item"
             data-testid="more-lang"
             aria-label="UI 언어 순환 (한국어 · English · 日本語)"
             onClick={() => cycleLang()}
@@ -163,7 +163,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
 
           {/* 📊 월간 비교 · 연간 회고 — diary 뷰에서 6번째 항목 (공유 · 글씨체 · 글자 크기 · 테마 · UI 언어 다음) */}
           {onOpenAnnualReview ? (
-            <button type="button" className="app-more-item prj-btn" data-testid="more-annual" onClick={onAnnual}>
+            <button type="button" className="app-more-item" data-testid="more-annual" onClick={onAnnual}>
               <span className="app-more-main">
                 <span className="app-more-label">{t('moreAnnual') || '📊 월간 비교 · 연간 회고'}</span>
                 <span className="app-more-desc">
@@ -176,7 +176,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
             </button>
           ) : null}
 
-          <button type="button" className="app-more-item prj-btn" data-testid="more-clear-cache" onClick={onClearCache}>
+          <button type="button" className="app-more-item" data-testid="more-clear-cache" onClick={onClearCache}>
             <span className="app-more-main">
               <span className="app-more-label">{t('moreClearCache') || '🧹 로컬캐시 초기화'}</span>
               <span className="app-more-desc">{t('moreClearCacheDesc') || '일기·설정은 남기고 화면 캐시만 새로고침'}</span>
@@ -197,7 +197,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
               </button>
             </div>
           ) : (
-            <button type="button" className="app-more-item prj-btn" data-testid="more-login" onClick={onLogin}>
+            <button type="button" className="app-more-item" data-testid="more-login" onClick={onLogin}>
               <span className="app-more-main">
                 <span className="app-more-label">👤 로그인</span>
                 <span className="app-more-desc">Google · 이메일</span>

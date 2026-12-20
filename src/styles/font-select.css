@@ -16,12 +16,4 @@
 
 /* Step 4 — 더보기 시트 안 글씨체 행(현재 글씨체 이름) · 글자 크기 행 */
 .app-more-state.app-more-font-name { max-width: 128px; overflow: hidden; text-overflow: ellipsis; }
-.app-more-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 56px;
-  padding: 10px 2px;
-  border-bottom: 1px solid var(--line);
-}
+/* .app-more-row(글자 크기 행)는 app.css 의 둥근 카드 행 규칙이 담당한다 (PR #7) */
