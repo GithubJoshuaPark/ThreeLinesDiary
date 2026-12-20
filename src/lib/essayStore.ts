@@ -370,7 +370,8 @@ let cloudCache: EssayPost[] = []; /* 공개 글 + 로그인한 본인의 비공�
 let cloudStatus = 'idle'; /* idle | loading | ok | permission-denied | unavailable | timeout | offline | error */
 let cloudError: string | null = null;
 
-function loadFirebase(): Promise<{ fs: FirebaseModule; db: unknown; sts: FirebaseModule; storage: unknown }> {
+/* 공개글 댓글 훅(useEssayComments)도 같은 Firestore 인스턴스를 재사용한다 */
+export function loadFirebase(): Promise<{ fs: FirebaseModule; db: unknown; sts: FirebaseModule; storage: unknown }> {
   if (fbPromise) return fbPromise;
   fbPromise = Promise.all([
     import(/* @vite-ignore */ FIREBASE_CDN + 'firebase-app.js'),

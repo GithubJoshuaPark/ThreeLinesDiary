@@ -6,11 +6,12 @@
 - **라이브 URL**: https://githubjoshuapark.github.io/ThreeLinesDiary/
 - **저장소**: https://github.com/GithubJoshuaPark/ThreeLinesDiary
 
-> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`tld-v42`), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
+> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`tld-v43`, 2026-12-21 PR #6), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
 
 ## 목적과 핵심 기능
 
-- **🚀 React 19 + Vite 6 + TypeScript 5.7 단일 SPA (2026-12-20 · Step 5 · tld-v42)**: 라이브 엔트리는 루트 `index.html` 하나이며 `src/main.tsx` → `src/App.tsx`(Provider 트리: App → Auth → Diary → Essay → Emoji → Font → AppLayout)로 뜹니다. 화면은 `src/views/DiaryView.tsx`(일기) · `BlogView.tsx`(《여백의 기록》) · `WriteView.tsx`(✍️ 글쓰기)이고, URL 라우팅(`src/lib/routing.ts`)이 `?view=diary|blog|write` · `?post={id}` · `#/post/{id}` · `?edit={id}` 를 처리합니다. `public/` 의 정적 자산(아이콘 · manifest · `sw.js` · `data/` · iOS 스플래시 12종 · URL 호환 `blog.html`/`write.html`)이 `dist/` 로 복사되고, `src/` 는 해시 번들 `assets/index-<hash>.js|css` 로 묶입니다. 바닐라 시절의 루트 `blog.html`·`write.html`·`sw.js`·`css/`·`js/`·`assets/` 는 Step 5 에서 정리했습니다. `public/sw.js`(`tld-v42`)는 설치 시 해시 번들을 프리캐시하고, 네비게이션은 Network-First + SPA 셸 폴백 · 해시 자산은 Cache-First · `data/` 는 Network-First 로 동작하며 activate 에서 이전 `tld-v41` 캐시를 삭제합니다.
+- **💬 공개글 유튜브형 댓글 (2026-12-21 · PR #6 · tld-v43)**: 《여백의 기록》 공개 글(`visibility !== 'private'` · Firestore `essays` 글)의 본문·공유/수정 아래에만 댓글 섹션(`#postComments.post-comments`)이 열립니다. `src/components/blog/EssayComments.tsx` · `src/hooks/useEssayComments.ts` — Firestore `essays/{essayId}/comments/{commentId}` 를 `onSnapshot` 으로 실시간 구독(최신순). 헤더 `댓글 {N}개` · 로그인하면 이니셜 아바타 + 1줄→자동 확장 textarea(1~1,000자 · Enter 줄바꿈 · 포커스/입력 시 `취소`·`등록` · 카운터 `N / 1,000`) · 비로그인이면 `로그인하고 댓글 남기기` 버튼 → 공통 `AuthModal`. 댓글은 아바타 · 작성자 · `방금 전`/`N분 전`/`YYYY.MM.DD`(+`수정됨`) · 본문(`overflow-wrap:anywhere`) · 본인 `수정`(인라인)·`삭제`(두 번 눌러 확인) · 원글 작성자 `삭제`. 문서 필드는 **정확히 5개**(`authorUid`·`author`·`body`·`createdAt`·`updatedAt`, 시간은 `serverTimestamp()`)만 저장합니다. `🔒 나만보기`·로컬 전용 글에는 섹션 자체가 없습니다.
+- **🚀 React 19 + Vite 6 + TypeScript 5.7 단일 SPA (2026-12-20 · Step 5 · tld-v42)**: 라이브 엔트리는 루트 `index.html` 하나이며 `src/main.tsx` → `src/App.tsx`(Provider 트리: App → Auth → Diary → Essay → Emoji → Font → AppLayout)로 뜹니다. 화면은 `src/views/DiaryView.tsx`(일기) · `BlogView.tsx`(《여백의 기록》) · `WriteView.tsx`(✍️ 글쓰기)이고, URL 라우팅(`src/lib/routing.ts`)이 `?view=diary|blog|write` · `?post={id}` · `#/post/{id}` · `?edit={id}` 를 처리합니다. `public/` 의 정적 자산(아이콘 · manifest · `sw.js` · `data/` · iOS 스플래시 12종 · URL 호환 `blog.html`/`write.html`)이 `dist/` 로 복사되고, `src/` 는 해시 번들 `assets/index-<hash>.js|css` 로 묶입니다. 바닐라 시절의 루트 `blog.html`·`write.html`·`sw.js`·`css/`·`js/`·`assets/` 는 Step 5 에서 정리했습니다. `public/sw.js`(`tld-v43`)는 설치 시 해시 번들을 프리캐시하고, 네비게이션은 Network-First + SPA 셸 폴백 · 해시 자산은 Cache-First · `data/` 는 Network-First 로 동작하며 activate 에서 이전 `tld-v41` 캐시를 삭제합니다.
 - **세 줄 입력**: 오늘 날짜 아래 반투명 유리판(`backdrop-filter: blur`) 카드 하나에 세 개의 밑줄 입력 칸을 둡니다.
   1. 오늘 마음에 남은 것
   2. 감사한 것 하나
@@ -32,7 +33,7 @@
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
 - **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `css/*.css` 끝 오버라이드로 통일합니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
-- **UI i18n (2026-12-19 · Step 5 현행)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 4 · `langs: ["ko"]` · 57키, 런타임 사본 `public/data/`)이고 `src/hooks/useRtdbI18n.ts` → `src/lib/rtdbI18n.ts` 가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ 정적 JSON 폴백 → ④ Vite 빌드에 직접 import 한 내장 JSON 순으로 적용합니다. React 컴포넌트는 `t('key')` 로 문구를 읽고, `scripts/validate_i18n.py`(검증, scan = `index.html` + `src/**/*.{ts,tsx}`) · `scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` 로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
+- **UI i18n (2026-12-21 · PR #6 현행)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 5 · `langs: ["ko","en","ja"]` · 각 89키 — 댓글 키 32개 포함, 런타임 사본 `public/data/`)이고 `src/hooks/useRtdbI18n.ts` → `src/lib/rtdbI18n.ts` 가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ 정적 JSON 폴백 → ④ Vite 빌드에 직접 import 한 내장 JSON 순으로 적용합니다. React 컴포넌트는 `t('key')` 로 문구를 읽고, `scripts/validate_i18n.py`(검증, scan = `index.html` + `src/**/*.{ts,tsx}`) · `scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` 로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
 
 ## 디렉터리 구조
 
@@ -58,14 +59,14 @@ ThreeLinesDiary/
 ├── public/                     # Vite 가 dist/ 로 그대로 복사
 │   ├── blog.html               # URL 호환 리다이렉트 → ./?view=blog(&post=…)
 │   ├── write.html              # URL 호환 리다이렉트 → ./?view=write(&edit=…)
-│   ├── sw.js                   # Service Worker (CACHE_NAME = 'tld-v42')
+│   ├── sw.js                   # Service Worker (CACHE_NAME = 'tld-v43')
 │   ├── manifest.webmanifest    # PWA 매니페스트
 │   ├── apple-touch-icon.png · icon-192.png · icon-512.png · favicon-32.png · og-image.png
 │   ├── assets/splash/          # iOS 네이티브 런치 이미지 12종
 │   └── data/                   # 런타임 fetch 용 사본 (posts.json · three-lines-diary_i18n.json) — 루트 data/ 와 동일 유지
 ├── data/                       # ★ 정본 — Vite 가 빌드에 직접 import
 │   ├── posts.json              # 통합 글 자료 (version 1 · tracks · posts[]) — 2026-12-19 현재 posts: []
-│   └── three-lines-diary_i18n.json  # ★ UI i18n 정본 (projectId three-lines-diary · version 4 · ko 57키)
+│   └── three-lines-diary_i18n.json  # ★ UI i18n 정본 (projectId three-lines-diary · version 5 · ko/en/ja 각 89키)
 ├── scripts/
 │   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·src의 t('key') 참조) — 정본은 pickle-prjs-dash-board/scripts/
 │   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify)
@@ -141,6 +142,6 @@ npm run dev                      # 개발 서버(HMR · SW 미등록)
 
 - `dist/` 구성: Vite 번들 `index.html` + `assets/index-<hash>.js|css`, `public/` 정적 자산(아이콘 · manifest · `sw.js` · `data/` · `assets/splash/` · URL 호환 `blog.html`/`write.html`).
 - **GitHub Pages 배포**: `main` 에 푸시하면 `.github/workflows/deploy-pages.yml` 이 공식 2-job(`build` → `deploy`, `needs: build`)으로 `npm ci` · `npm run typecheck` · `npm run build` 후 `dist/` 를 `actions/deploy-pages` 로 배포합니다. 수동 실행은 Actions 탭 `Deploy to GitHub Pages` → `Run workflow`(`workflow_dispatch`). **저장소 소유자가 `Settings → Pages → Source` 를 `GitHub Actions` 로 한 번 바꿔야** 라이브에 반영됩니다.
-- 작업 흐름: `dev` 브랜치에서 작업 → `dev → main` PR(`CI · Vite + React + TS` 초록불) → 소유자가 머지 → Actions 배포. PR 검증은 `.github/workflows/ci-vite.yml` 이 `dev` 푸시와 `main` 대상 PR마다 `npm ci` · `tsc --noEmit` · `vite build` · `dist/index.html`·`dist/sw.js`(`tld-v42`)·`dist/blog.html`·`dist/write.html` 존재 확인을 실행합니다.
-- `python3 scripts/validate_i18n.py --all` 로 i18n 정합성·미등록 키 참조를 검증합니다. 정적 자산·프리캐시를 바꾸면 `public/sw.js` 의 `CACHE_NAME` 을 올립니다(`tld-v42` → 다음 번호). `data/*.json` 을 고치면 `public/data/*.json` 사본도 함께 맞춥니다.
+- 작업 흐름: `dev` 브랜치에서 작업 → `dev → main` PR(`CI · Vite + React + TS` 초록불) → 소유자가 머지 → Actions 배포. PR 검증은 `.github/workflows/ci-vite.yml` 이 `dev` 푸시와 `main` 대상 PR마다 `npm ci` · `tsc --noEmit` · `vite build` · `dist/index.html`·`dist/sw.js`(`tld-v43`)·`dist/blog.html`·`dist/write.html` 존재 확인을 실행합니다.
+- `python3 scripts/validate_i18n.py --all` 로 i18n 정합성·미등록 키 참조를 검증합니다. 정적 자산·프리캐시를 바꾸면 `public/sw.js` 의 `CACHE_NAME` 을 올립니다(`tld-v43` → 다음 번호). `data/*.json` 을 고치면 `public/data/*.json` 사본도 함께 맞춥니다.
 - 배포 후 옛 화면이 보이면 `··· → 🧹 로컬캐시 초기화`(CacheStorage·SW만 초기화 · 일기·설정 보존) 또는 홈 화면 앱을 완전히 닫았다 다시 여세요.
