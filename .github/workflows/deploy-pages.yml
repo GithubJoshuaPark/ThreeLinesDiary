@@ -1,0 +1,70 @@
+name: Deploy to GitHub Pages
+
+# main 에 푸시되면 세 줄 일기(React 19 + Vite 6 + TypeScript 5.7 단일 SPA)를 빌드해 GitHub Pages 로 배포한다.
+# 수동 실행은 Actions 탭 → "Deploy to GitHub Pages" → Run workflow (workflow_dispatch).
+# 저장소 소유자가 Pages 설정(Settings → Pages → Source)을 "GitHub Actions" 로 두어야 배포가 반영된다.
+#
+# 공식 Pages 2-job 구조: build(아티팩트 업로드) → deploy(needs: build, 배포).
+# 단일 job 에서는 upload-pages-artifact 완료 직후 deploy-pages 가 실행되며
+# "Found 0 artifact(s)" 레이스가 발생하므로 build 와 deploy 를 분리한다.
+#
+# dist/ 구성: Vite 번들(index.html + assets/index-<hash>.js|css) + public/
+#            (아이콘 · manifest · sw.js(tld-v42) · data/ · blog.html/write.html URL 호환 페이지 · assets/splash/)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build → artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Typecheck (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Build (vite build)
+        run: npm run build
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: deploy → GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
