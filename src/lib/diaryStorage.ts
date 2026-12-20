@@ -1,0 +1,411 @@
+/**
+ * 세 줄 일기 로컬 저장소 — 라이브 `js/diary-app.js` 의 localStorage 키·읽기/쓰기 규칙 이관 (Step 2)
+ *
+ *  - 일기 줄     : `j|YYYY-MM-DD|1` · `j|YYYY-MM-DD|2` · `j|YYYY-MM-DD|3`
+ *  - 등급        : `j|YYYY-MM-DD|rank`  ('A' | 'B' | 'C', 기본 A)
+ *  - 실행 기호   : `j|YYYY-MM-DD|status` ('' | done | doing | carry | cancel) · `j|YYYY-MM-DD|done` ('1' | '0') 자동 호환
+ *  - 한 줄 미션  : `tld_mission_v1`
+ *  - 테마        : `tld_theme` ('light' | 'dark')
+ *  - 얼굴        : `tld_face_v1`
+ *  위 키를 바꾸거나 지우지 않는다(라이브 바닐라 앱과 같은 오리진 저장소 100% 호환).
+ */
+import type {
+  CalendarStats,
+  DailyLog,
+  DayMark,
+  DiaryEntry,
+  DiaryHighlight,
+  DiaryRank,
+  DiaryStatus,
+  Milestone,
+  PastDiaryItem,
+} from '../types/diary';
+
+export const THEME_STORAGE_KEY = 'tld_theme';
+export const MISSION_KEY = 'tld_mission_v1';
+export const FACE_KEY = 'tld_face_v1';
+export const FONT_STORAGE_KEY = 'tld_font';
+export const FONT_SIZE_STORAGE_KEY = 'tld_font_size_step';
+
+export const RANKS: readonly DiaryRank[] = ['A', 'B', 'C'];
+export const STATUS_ORDER: readonly DiaryStatus[] = ['', 'done', 'doing', 'carry', 'cancel'];
+export const STATUS_GLYPH: Record<DiaryStatus, string> = { done: '✓', doing: '●', carry: '→', cancel: '×', '': '○' };
+export const STATUS_LABEL: Record<DiaryStatus, string> = {
+  done: '완료',
+  doing: '진행 중',
+  carry: '이월',
+  cancel: '취소',
+  '': '기본',
+};
+export const MILESTONES: readonly Milestone[] = [
+  { emoji: '🌱', days: 3 },
+  { emoji: '🔥', days: 7 },
+  { emoji: '💎', days: 14 },
+  { emoji: '👑', days: 30 },
+  { emoji: '🏆', days: 60 },
+];
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function pad2(n: number): string {
+  return n < 10 ? '0' + n : '' + n;
+}
+
+export function keyOfDate(d: Date): string {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+export function todayKey(): string {
+  return keyOfDate(new Date());
+}
+
+export function labelOfDate(d: Date): string {
+  return String(d.getFullYear()).slice(-2) + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + WEEKDAYS[d.getDay()] + ')';
+}
+
+export function storageKey(dateKey: string, n: 1 | 2 | 3): string {
+  return 'j|' + dateKey + '|' + n;
+}
+
+export function isDateKey(value: unknown): value is string {
+  return typeof value === 'string' && DATE_KEY_RE.test(value);
+}
+
+export function dateFromKey(dk: string): Date {
+  const p = dk.split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+}
+
+export function addDaysKey(dk: string, delta: number): string {
+  const d = dateFromKey(dk);
+  d.setDate(d.getDate() + delta);
+  return keyOfDate(d);
+}
+
+export function formatPastDate(dateKey: string): string {
+  const p = dateKey.split('-');
+  if (p.length !== 3) return dateKey;
+  const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  if (isNaN(d.getTime())) return dateKey;
+  return labelOfDate(d);
+}
+
+/* ── 원시 read/write (실패해도 예외를 던지지 않는다 — 라이브와 동일) ── */
+export function readItem(k: string): string | null {
+  try {
+    return window.localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+
+export function writeItem(k: string, v: string): void {
+  try {
+    window.localStorage.setItem(k, v);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function removeItem(k: string): void {
+  try {
+    window.localStorage.removeItem(k);
+  } catch {
+    /* ignore */
+  }
+}
+
+/* Step 1 — A/B/C 미니 등급 (기본 A) */
+export function getRank(dk: string): DiaryRank {
+  const r = readItem('j|' + dk + '|rank');
+  return r === 'A' || r === 'B' || r === 'C' ? r : 'A';
+}
+
+export function setRank(dk: string, r: DiaryRank): void {
+  writeItem('j|' + dk + '|rank', r);
+}
+
+export function nextRank(cur: DiaryRank): DiaryRank {
+  return RANKS[(RANKS.indexOf(cur) + 1) % RANKS.length];
+}
+
+/* Step 2 — 프랭클린 실행 기호 (status 우선, 기존 done==='1' 자동 호환) */
+export function getStatus(dk: string): DiaryStatus {
+  const s = readItem('j|' + dk + '|status');
+  if (s === null || s === undefined) {
+    return readItem('j|' + dk + '|done') === '1' ? 'done' : '';
+  }
+  if (s === '1') return 'done';
+  return s === 'done' || s === 'doing' || s === 'carry' || s === 'cancel' ? s : '';
+}
+
+export function setStatus(dk: string, s: DiaryStatus | ''): void {
+  writeItem('j|' + dk + '|status', s || '');
+  writeItem('j|' + dk + '|done', s === 'done' ? '1' : '0');
+}
+
+export function nextStatus(cur: DiaryStatus): DiaryStatus {
+  return STATUS_ORDER[(STATUS_ORDER.indexOf(cur) + 1) % STATUS_ORDER.length];
+}
+
+export function getMission(): string {
+  return (readItem(MISSION_KEY) || '').trim();
+}
+
+export function setMission(v: string): void {
+  const t = String(v || '').trim();
+  if (t) writeItem(MISSION_KEY, t);
+  else removeItem(MISSION_KEY);
+}
+
+/* ── 줄 읽기 ── */
+export function readLines(dateKey: string): [string, string, string] {
+  return [
+    readItem(storageKey(dateKey, 1)) ?? '',
+    readItem(storageKey(dateKey, 2)) ?? '',
+    readItem(storageKey(dateKey, 3)) ?? '',
+  ];
+}
+
+export function diaryTextOf(dateKey: string): string {
+  const parts: string[] = [];
+  for (let n = 1; n <= 3; n++) {
+    const v = readItem(storageKey(dateKey, n as 1 | 2 | 3));
+    if (v && String(v).trim()) parts.push(String(v).trim());
+  }
+  return parts.join('\n');
+}
+
+export function readDailyLog(dateKey: string): DailyLog {
+  const status = getStatus(dateKey);
+  return {
+    date: dateKey,
+    lines: {
+      1: readItem(storageKey(dateKey, 1)) ?? '',
+      2: readItem(storageKey(dateKey, 2)) ?? '',
+      3: readItem(storageKey(dateKey, 3)) ?? '',
+    },
+    rank: getRank(dateKey),
+    status,
+    done: status === 'done',
+  };
+}
+
+/* ── 스캔 (라이브 collectPast / collectIndexableDates / collectDayMarks 이관) ── */
+function scanDiaryKeys(): Array<{ key: string; dateKey: string; n: number }> {
+  const out: Array<{ key: string; dateKey: string; n: number }> = [];
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || k.indexOf('j|') !== 0) continue;
+      const parts = k.split('|');
+      if (parts.length !== 3) continue;
+      const dk = parts[1];
+      const n = Number(parts[2]);
+      if (!DATE_KEY_RE.test(dk) || !(n >= 1 && n <= 3)) continue;
+      out.push({ key: k, dateKey: dk, n });
+    }
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+export function collectPast(today: string = todayKey()): PastDiaryItem[] {
+  const dates: Record<string, Partial<Record<1 | 2 | 3, string>>> = {};
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || k.indexOf('j|') !== 0) continue;
+      const parts = k.split('|');
+      if (parts.length !== 3) continue;
+      const dk = parts[1];
+      const n = Number(parts[2]);
+      if (!DATE_KEY_RE.test(dk) || !(n >= 1 && n <= 3)) continue;
+      if (dk >= today) continue;
+      const v = window.localStorage.getItem(k);
+      if (!v || !v.trim()) continue;
+      if (!dates[dk]) dates[dk] = {};
+      dates[dk][n as 1 | 2 | 3] = v;
+    }
+  } catch {
+    /* ignore */
+  }
+  return Object.keys(dates)
+    .sort()
+    .reverse()
+    .map((dk) => ({ date: dk, lines: dates[dk] }));
+}
+
+export function collectIndexableDates(): string[] {
+  const seen: Record<string, boolean> = {};
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || k.indexOf('j|') !== 0) continue;
+      const parts = k.split('|');
+      if (parts.length !== 3) continue;
+      const dk = parts[1];
+      const n = Number(parts[2]);
+      if (!DATE_KEY_RE.test(dk) || !(n >= 1 && n <= 3)) continue;
+      if (seen[dk]) continue;
+      const v = window.localStorage.getItem(k);
+      if (v && v.trim()) seen[dk] = true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return Object.keys(seen).sort();
+}
+
+/* 전체 내보내기·백업용 목록 — 기존 collectAllEntries 모양 */
+export function collectAllEntries(): DiaryEntry[] {
+  const dates: Record<string, Partial<Record<1 | 2 | 3, string>>> = {};
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || k.indexOf('j|') !== 0) continue;
+      const parts = k.split('|');
+      if (parts.length !== 3) continue;
+      const dk = parts[1];
+      const n = Number(parts[2]);
+      if (!DATE_KEY_RE.test(dk) || !(n >= 1 && n <= 3)) continue;
+      const v = window.localStorage.getItem(k);
+      if (!v || !v.trim()) continue;
+      if (!dates[dk]) dates[dk] = {};
+      dates[dk][n as 1 | 2 | 3] = v.trim();
+    }
+  } catch {
+    /* ignore */
+  }
+  return Object.keys(dates)
+    .sort()
+    .reverse()
+    .map((dk) => ({
+      date: dk,
+      label: formatPastDate(dk),
+      lines: [dates[dk][1] || '', dates[dk][2] || '', dates[dk][3] || ''] as [string, string, string],
+    }));
+}
+
+/* Step 2 — 미니 월간 달력 마크 */
+export function collectDayMarks(): Record<string, DayMark> {
+  const dates: Record<string, boolean> = {};
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || k.indexOf('j|') !== 0) continue;
+      const parts = k.split('|');
+      if (parts.length !== 3) continue;
+      if (!DATE_KEY_RE.test(parts[1])) continue;
+      dates[parts[1]] = true;
+    }
+  } catch {
+    /* ignore */
+  }
+  const marks: Record<string, DayMark> = {};
+  Object.keys(dates).forEach((dk) => {
+    let diary = false;
+    for (let n = 1; n <= 3; n++) {
+      const v = readItem(storageKey(dk, n as 1 | 2 | 3));
+      if (v && v.trim()) {
+        diary = true;
+        break;
+      }
+    }
+    const status = getStatus(dk);
+    if (diary || status) marks[dk] = { diary, status, done: status === 'done' };
+  });
+  return marks;
+}
+
+export function calcStreak(marks: Record<string, DayMark>, today: string = todayKey()): number {
+  let cur = today;
+  if (!marks[cur] || !marks[cur].diary) cur = addDaysKey(today, -1);
+  let count = 0;
+  let guard = 0;
+  while (marks[cur] && marks[cur].diary && guard < 3700) {
+    count++;
+    cur = addDaysKey(cur, -1);
+    guard++;
+  }
+  return count;
+}
+
+export function calcBestStreak(marks: Record<string, DayMark>): number {
+  const keys = Object.keys(marks)
+    .filter((k) => marks[k] && marks[k].diary)
+    .sort();
+  let best = 0;
+  let run = 0;
+  let prev = '';
+  for (const dk of keys) {
+    run = prev && addDaysKey(prev, 1) === dk ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = dk;
+  }
+  return best;
+}
+
+export function collectMonthStats(year: number, month: number): CalendarStats {
+  const marks = collectDayMarks();
+  const monthPrefix = year + '-' + pad2(month + 1) + '-';
+  const daysIn = new Date(year, month + 1, 0).getDate();
+  let writtenDays = 0;
+  let done = 0;
+  let doing = 0;
+  let carry = 0;
+  let aRank = 0;
+  let preferred: DiaryHighlight | null = null;
+  let fallback: DiaryHighlight | null = null;
+  for (let d = 1; d <= daysIn; d++) {
+    const dk = monthPrefix + pad2(d);
+    const m = marks[dk];
+    if (!m) continue;
+    if (m.diary) writtenDays++;
+    if (m.status === 'done') done++;
+    else if (m.status === 'doing') doing++;
+    else if (m.status === 'carry') carry++;
+    if ((m.diary || m.status) && getRank(dk) === 'A') aRank++;
+    if (m.diary) {
+      const entryLines: string[] = [];
+      for (let n = 1; n <= 3; n++) {
+        const v = (readItem(storageKey(dk, n as 1 | 2 | 3)) || '').trim();
+        if (v) entryLines.push(v);
+      }
+      const entry: DiaryHighlight = {
+        date: dk,
+        label: labelOfDate(dateFromKey(dk)),
+        rank: getRank(dk),
+        lines: entryLines,
+      };
+      fallback = entry;
+      if (entry.rank === 'A') preferred = entry;
+    }
+  }
+  const best = calcBestStreak(marks);
+  const earned = MILESTONES.filter((ms) => best >= ms.days);
+  return {
+    year,
+    month,
+    daysIn,
+    writtenDays,
+    bestStreak: best,
+    currentStreak: calcStreak(marks),
+    done,
+    doing,
+    carry,
+    aRank,
+    mission: getMission(),
+    earned: [...earned],
+    highlight: preferred || fallback,
+  };
+}
+
+export function countDiaryEntries(today: string = todayKey()): number {
+  return collectPast(today).length;
+}
+
+export function scanDiaryStorageKeys(): Array<{ key: string; dateKey: string; n: number }> {
+  return scanDiaryKeys();
+}
