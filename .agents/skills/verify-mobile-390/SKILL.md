@@ -5,7 +5,7 @@ description: 세 줄 일기(index.html)·차일드 여백의 기록(blog.html)·
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
 
-**언제**: `index.html`·`blog.html`·`write.html`·`data/posts.json`·`assets/*.js`를 고친 직후(로컬), `main`에 올린 직후(라이브). 디자인 불변식은 [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), 배포 규칙은 [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md), DOM·키 사실은 [`../../../AGENTS.md`](../../../AGENTS.md).
+**언제**: `index.html`·`blog.html`·`write.html`·`css/*.css`·`js/*.js`·`data/posts.json`·`assets/*.js`를 고친 직후(로컬), `main`에 올린 직후(라이브). 디자인 불변식은 [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), 배포 규칙은 [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md), DOM·키 사실은 [`../../../AGENTS.md`](../../../AGENTS.md).
 
 **절대 규칙**: 검증 스크립트와 스크린샷은 저장소 **밖** 임시 폴더(`/tmp/verify390-tld/…`)에 만들고 **커밋하지 않는다**. 일기 테스트 데이터는 새 브라우저 컨텍스트에서만 쓴다.
 
@@ -311,9 +311,9 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 처리한다(`00-design-ui.md` §11 · `AGENTS.md` §3.6):
 
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). HTML에 `data-i18n="key"`(또는 `-placeholder`/`-aria-label`/`-title`)를 붙이거나 JS에서 `tldT('key')`로 참조한다.
-2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신, embed가 먼저 실행되므로) **한 번 더 `--embed --verify`** 로 세 HTML(`index.html`·`blog.html`·`write.html`)의 내장 `I18N_BUILTIN` 을 올라간 `version`·`updatedAt`까지 맞춘다 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
+2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → (변경 시 `version` +1·`updatedAt` 갱신, embed가 먼저 실행되므로) **한 번 더 `--embed --verify`** 로 3페이지 공용 `js/tld-i18n-boot.js`의 내장 `I18N_BUILTIN` 을 올라간 `version`·`updatedAt`까지 맞춘다 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인.
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`data-i18n*`/`tldT('key')` 미등록 참조·내장 사본 일치.
-4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v40`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `sw.js` `CACHE_NAME` 상향(현재 `tld-v41`) 후 배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -392,3 +392,14 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 93 | 적용 | `적용` → 팝업 닫힘 · 대상 `.line` value = 미리보기 · `localStorage['j|오늘|n']` 즉시 저장 · `diaryIndex` 가 있으면 그 날짜 1건만 증분 갱신(적용 후 `#pastSimToday` 닮은 기록 칩으로 확인) · `write.html` 은 `#bodyInput` 반영 + `#bodyCount` 갱신 |
 | 94 | 글쓰기 버튼 | `write.html` `.fw-photo-bar .fw-photo-actions` 에 `📷 사진 추가` 옆 `✨ 이모지`(`#emojiDecoBtn`, 44px · `data-i18n="emojiDecoBtn"` · `aria-label="이모지 꾸미기"`) · 같은 줄 · 카드 안 · 390px 넘침 0px · 미로그인 강제 모달 유지 |
 | 95 | SW · i18n | `caches.keys()` `['tld-v40']` · 프리캐시에 `assets/emoji-decorator.js` · i18n `version 4`(ko 57키 — `emojiDecoBtn`·`emojiDecoAria`·`emojiDecoTitle`) · 콘솔 에러 0 · 스크린샷 `tld-emoji-popup-390.png`(저장소 커밋 금지) |
+
+
+## 13. 🏗️ HTML/CSS/JS 계층화 분리 검증 (2026-12-20 · tld-v41)
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 96 | 외부 자원 | index: `link[href="css/diary.css"]` · `js/diary-app.js` · `js/diary-ui-init.js` · `js/tld-i18n-boot.js` 로드, HTML 원문에 `<style` 0, 헤드 FOUC 인라인 스크립트 1개 · blog: `css/blog.css` · `js/blog-app.js` · `js/tld-i18n-boot.js`, 인라인 2개(테마·직링크 `data-boot`) · write: `css/write.css` · `js/write-app.js` · `js/tld-i18n-boot.js`, 인라인 1개 |
+| 97 | 초기화 동등 | `window.tldT` · `window.tldApplyI18n` · `window.__tldI18n.getVersion() === 4` · `PickleTextSimilarity` · `PickleEmojiDecorator` · `FontSelect` · `pklFontSizeCtrl` · `PrjBtnStyle` · `ShareCard` · `__tldAutoGrowLines` · 스플래시 제거 |
+| 98 | 시트·검색·이모지 | 더보기(5버튼 + 글자 크기 행 = 6항목) · 달력(`#dateLabel`) · 얼굴(`#faceOpenBtn`) 롱 바텀시트 `bottom 844` · 지난 일기 검색(`커피` 1건 · 없는 말 빈 상태) · 닮은 기록 칩 · `#emojiDecoBtn` 팝업 prefill→미리보기→적용→localStorage |
+| 99 | blog·write | blog 더보기 4항목(+계정 줄) · Auth 모달 390px 안 · 공개 글 읽기(`#postBody .para`) · `#postGallery`(사진 데이터 있는 글은 갤러리·라이트박스) · write 강제 Auth 모달(닫기 불가) · 폼(제목·본문·닉네임·사진 0/5·✨ 이모지·🔒↔🌐 순환토글) |
+| 100 | SW · 스크린샷 | `caches.keys()` `['tld-v41']` · 프리캐시에 `css/*.css` 3개·`js/*.js` 5개 포함 · `sw.js` `CACHE_NAME = 'tld-v41'` · 콘솔 에러 0 · 가로 넘침 0px · 스크린샷 `tld-split-live-index-390.png`·`tld-split-live-blog-390.png`·`tld-split-live-write-390.png`(저장소 커밋 금지) |
