@@ -8,8 +8,8 @@ UI i18n 검증 (`scripts/validate_i18n.py`)
 검사 항목:
   1. 공통 스키마 — projectId · version(정수 ≥1) · updatedAt(ISO-8601) · defaultLang · langs · strings
   2. 언어(langs) 간 키 누락·추가, 빈 값, `{placeholder}` 불일치
-  3. HTML/JS 미등록 키 참조 — `t('key')` 호출(Daily Express · Dashboard), TLD 는
-     `data-i18n*` 속성과 `tldT('key')` 호출
+  3. HTML/JS 미등록 키 참조 — `t('key')` 호출(Daily Express · Dashboard · 세 줄 일기 Vite `src/**/*.{ts,tsx}`),
+     TLD 는 `data-i18n*` 속성과 `tldT('key')` 호출
   4. (선택) HTML/JS 내장 i18n 사전(`const I18N_BUILTIN`)이 `data/` JSON 의 내용과 같은지
      — Daily Express · Dashboard(`js/dashboard-app.js`) · 세 줄 일기
 
@@ -70,6 +70,7 @@ PROJECTS: dict[str, dict] = {
         "dirs": ["three-lines-diary-repo", "ThreeLinesDiary"],
         "file": "data/three-lines-diary_i18n.json",
         # 2026-12-20 HTML/CSS/JS 분리: 마크업(data-i18n*)은 3개 HTML, tldT 참조는 js/*.js, I18N_BUILTIN 내장 사본은 js/tld-i18n-boot.js
+        # 2026-12-20 Step 4: React + Vite 전환 소스(src/**/*.ts · src/**/*.tsx)의 `t('key')` 참조도 함께 검사한다.
         "scan": [
             "index.html",
             "blog.html",
@@ -78,6 +79,8 @@ PROJECTS: dict[str, dict] = {
             "js/blog-app.js",
             "js/write-app.js",
             "js/diary-ui-init.js",
+            "src/**/*.ts",
+            "src/**/*.tsx",
         ],
         "ref_mode": "tld",
         "embed_html": ["js/tld-i18n-boot.js"],
@@ -277,23 +280,36 @@ def _read_scan_file(path: Path) -> str | None:
 
 
 def collect_referenced_keys(project_id: str, project_dir: Path) -> tuple[dict[str, set[str]], list[str]]:
-    """스캔 대상 HTML/JS 에서 i18n 키 참조를 모은다. (파일별 참조 키, 스캔한 파일 목록)"""
+    """스캔 대상 HTML/JS/TS 에서 i18n 키 참조를 모은다. (파일별 참조 키, 스캔한 파일 목록)
+
+    `scan` 항목은 상대 경로 또는 glob(`src/**/*.ts` 등)일 수 있다. TS/TSX 파일은
+    React 쪽 `t('key')` 호출(T_CALL_RE)과 TLD 참조 패턴(`tldT('key')` · `data-i18n*`)을 모두 검사한다.
+    """
     info = PROJECTS[project_id]
     per_file: dict[str, set[str]] = {}
     scanned: list[str] = []
-    for rel in info.get("scan", []):
-        path = project_dir / rel
-        text = _read_scan_file(path)
-        if text is None:
-            continue
-        scanned.append(rel)
-        keys: set[str] = set()
-        if info.get("ref_mode") == "tld":
-            keys |= set(TLD_T_CALL_RE.findall(text))
-            keys |= set(DATA_I18N_ATTR_RE.findall(text))
+    for pattern in info.get("scan", []):
+        if any(ch in pattern for ch in "*?["):
+            matched = sorted(project_dir.glob(pattern))
+            rels = [p.relative_to(project_dir).as_posix() for p in matched if p.is_file()]
         else:
-            keys |= set(T_CALL_RE.findall(text))
-        per_file[rel] = keys
+            rels = [pattern]
+        for rel in rels:
+            path = project_dir / rel
+            text = _read_scan_file(path)
+            if text is None:
+                continue
+            scanned.append(rel)
+            keys: set[str] = set()
+            is_ts = rel.endswith(".ts") or rel.endswith(".tsx")
+            if info.get("ref_mode") == "tld":
+                keys |= set(TLD_T_CALL_RE.findall(text))
+                keys |= set(DATA_I18N_ATTR_RE.findall(text))
+                if is_ts:
+                    keys |= set(T_CALL_RE.findall(text))
+            else:
+                keys |= set(T_CALL_RE.findall(text))
+            per_file[rel] = keys
     return per_file, scanned
 
 

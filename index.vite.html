@@ -10,7 +10,39 @@
     <meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)" />
     <meta name="robots" content="noindex" />
-    <title>세 줄 일기 — Vite + React (Step 3)</title>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="세 줄 일기" />
+    <meta name="description" content="내 마음의 떠 오르는 세 줄 읽기" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="세 줄 일기 · Three Lines Diary" />
+    <meta property="og:description" content="내 마음의 떠 오르는 세 줄 읽기" />
+    <meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/" />
+    <meta property="og:site_name" content="세 줄 일기" />
+    <meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png?v=4" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="세 줄 일기 · Three Lines Diary" />
+    <meta name="twitter:description" content="내 마음의 떠 오르는 세 줄 읽기" />
+    <meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png?v=4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- iOS Native Launch Screens (Light & Dark) — public/assets/splash/ 12종 -->
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1125x2436.png" media="(prefers-color-scheme: light) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1125x2436.png" media="(prefers-color-scheme: dark) and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1170x2532.png" media="(prefers-color-scheme: light) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1170x2532.png" media="(prefers-color-scheme: dark) and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1179x2556.png" media="(prefers-color-scheme: light) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1179x2556.png" media="(prefers-color-scheme: dark) and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1206x2622.png" media="(prefers-color-scheme: light) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1206x2622.png" media="(prefers-color-scheme: dark) and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1290x2796.png" media="(prefers-color-scheme: light) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1290x2796.png" media="(prefers-color-scheme: dark) and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-light-1320x2868.png" media="(prefers-color-scheme: light) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/assets/splash/splash-dark-1320x2868.png" media="(prefers-color-scheme: dark) and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <title>세 줄 일기 — Vite + React (Step 4)</title>
     <script>
       // 첫 페인트 전 테마 적용(FOUC 방지) — 기존 index.html 과 같은 localStorage 키(tld_theme)를 읽는다.
       try {

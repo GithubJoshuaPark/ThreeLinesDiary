@@ -20,11 +20,13 @@ import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
  */
 
 export interface MoreSheetProps {
-  /** Step 4 에서 글씨체 고르기 · 글자 크기 UI 가 들어올 자리 */
+  /** Step 4 글씨체 고르기 · 글자 크기 UI (`가 글씨체 고르기` 행 + `🔠 글자 크기` 토글 행) */
   step4Slot?: ReactNode;
+  /** 📊 월간 비교 · 연간 회고 시트 열기 — diary 뷰에서만 전달된다 */
+  onOpenAnnualReview?: (() => void) | null;
 }
 
-export default function MoreSheet({ step4Slot }: MoreSheetProps) {
+export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetProps) {
   const {
     isMoreOpen,
     closeMore,
@@ -70,6 +72,12 @@ export default function MoreSheet({ step4Slot }: MoreSheetProps) {
   const onLogin = () => {
     closeMore();
     openAuth();
+  };
+
+  const onAnnual = () => {
+    if (!onOpenAnnualReview) return;
+    closeMore();
+    onOpenAnnualReview();
   };
 
   const onLogout = () => {
@@ -152,6 +160,21 @@ export default function MoreSheet({ step4Slot }: MoreSheetProps) {
               {LANG_LABEL[lang]} · {langIndex}/3
             </span>
           </button>
+
+          {/* 📊 월간 비교 · 연간 회고 — diary 뷰에서 6번째 항목 (공유 · 글씨체 · 글자 크기 · 테마 · UI 언어 다음) */}
+          {onOpenAnnualReview ? (
+            <button type="button" className="app-more-item prj-btn" data-testid="more-annual" onClick={onAnnual}>
+              <span className="app-more-main">
+                <span className="app-more-label">{t('moreAnnual') || '📊 월간 비교 · 연간 회고'}</span>
+                <span className="app-more-desc">
+                  {t('moreAnnualDesc') || '이번 달 vs 지난 달 · 12개월 그래프 · 연간 카드'}
+                </span>
+              </span>
+              <span className="app-more-chev" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          ) : null}
 
           <button type="button" className="app-more-item prj-btn" data-testid="more-clear-cache" onClick={onClearCache}>
             <span className="app-more-main">

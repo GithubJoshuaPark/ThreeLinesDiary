@@ -7,6 +7,8 @@ import './styles/diary.css';
 import './styles/blog.css';
 import './styles/write.css';
 import './styles/app.css';
+import './styles/font-size.css';
+import './styles/font-select.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

@@ -118,6 +118,66 @@ export interface DiaryHighlight {
   lines: string[];
 }
 
+/* ── 월간 비교 · 연간 회고 (`js/diary-app.js` collectDayRecords ~ arBuildReport 이관, Step 4) ── */
+
+export interface DayRecord {
+  date: string;
+  linesWritten: number;
+  hasDiary: boolean;
+  status: DiaryStatus;
+  rank: DiaryRank;
+}
+
+export interface AnnualMonthStats {
+  year: number;
+  /** 0-based (Date.getMonth 와 동일) */
+  month: number;
+  daysIn: number;
+  daysWritten: number;
+  totalLines: number;
+  doneCount: number;
+  doingCount: number;
+  carryCount: number;
+  cancelCount: number;
+  statusDays: number;
+  completionRate: number;
+  longestStreak: number;
+  diaryKeys: string[];
+}
+
+export interface AnnualTotals {
+  year: number;
+  month: number;
+  daysInYear: number;
+  daysWritten: number;
+  totalLines: number;
+  doneCount: number;
+  doingCount: number;
+  carryCount: number;
+  cancelCount: number;
+  statusDays: number;
+  completionRate: number;
+  longestStreak: number;
+  overallBestStreak: number;
+  bestMonth: { month: number; daysWritten: number } | null;
+}
+
+export interface AnnualReport {
+  year: number;
+  /** 선택한 달 — 0-based */
+  month: number;
+  monthStats: AnnualMonthStats[];
+  targetMonth: AnnualMonthStats;
+  prevMonth: AnnualMonthStats;
+  totals: AnnualTotals;
+  mission: string;
+}
+
+export interface ComparisonDelta {
+  cls: 'is-up' | 'is-down' | 'is-flat';
+  text: string;
+}
+
 /* ── 유사도 · 검색 (PickleTextSimilarity) ───────────────── */
 
 export type SearchMatchType = 'exact' | 'partial' | 'date' | 'mixed';
