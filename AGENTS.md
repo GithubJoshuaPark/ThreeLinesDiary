@@ -39,6 +39,13 @@
 - 별도 앱 《SimpleLife》를 `blog.html`로 통합했다. 《SimpleLife》용 trackId는 쓰지 않는다 — 허용 트랙은 `"threeLineDiary"` | `"simpleEssay"` 둘뿐이다.
 - 얼굴 업로드(`tld_face_v1`) · 얼굴 아바타 · 공유 카드 · 연간 회고 등 본체 기능은 유지된다.
 
+### 1.2 React + Vite + TypeScript 전환 (dev 브랜치 · Step 1 · 2026-12-20)
+
+- 2026-12-20부터 `dev` 브랜치에서 React 19 + Vite 6 + TypeScript 5.7 단일 SPA 전환을 단계적으로 진행한다(Step 1~5, 각 단계 `dev → main` PR). **Step 5까지 라이브 파일(`index.html` · `blog.html` · `write.html` · `css/*` · `js/*` · `sw.js` · `assets/*` · `data/*`)은 바꾸지 않는다.**
+- Step 1 골격: `package.json`(React 19 · Vite 6 · TypeScript 5.7 · `@vitejs/plugin-react`) · `tsconfig.json`(src) · `tsconfig.node.json`(vite.config.ts) · `vite.config.ts`(`base: '/ThreeLinesDiary/'` · `rollupOptions.input: 'index.vite.html'` · `outDir: 'dist'`) · `index.vite.html`(Vite 엔트리 — 라이브 `index.html` 은 그대로) · `.github/workflows/ci-vite.yml`(`dev` push · `main` 대상 PR에서 `tsc --noEmit` + `vite build` + `dist/index.vite.html` 존재 확인) · `.gitignore`(`node_modules/` · `dist/` · `.vite/`).
+- `src/` — **Layout + Context 중심 설계**: `src/context/AppContext.tsx`(전역 상태: 뷰 `'diary' | 'blog' | 'write'`, 테마 `light/dark` — 기존 `tld_theme` 공유, UI 언어 `ko/en/ja`, 더보기 시트 열림, 로그인 모달 열림, 토스트) · `src/layouts/AppLayout.tsx`(공통 셸: 상단 브랜드 + 뷰 전환 내비게이션 + `···` 버튼 + `moreSlot`·`authSlot`·`toastSlot` 슬롯 + 본문 `children`) · `src/App.tsx` + `src/main.tsx` · `src/views/DiaryView.tsx`·`BlogView.tsx`·`WriteView.tsx`(Step 1 미리보기 스모크) · `src/styles/app.css`.
+- Node 22 기준 명령: `npm install` → `npm run typecheck` → `npm run build` → `npm run preview` (미리보기 엔트리 `…/ThreeLinesDiary/index.vite.html`). 검증 기준은 390×844에서 콘솔 에러 0 · 가로 넘침 0px · 뷰 전환 · 더보기 시트 · 테마 · 토스트 · 로그인 모달 슬롯 동작.
+
 ---
 
 ## 2. 파일 구조

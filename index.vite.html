@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)" />
+    <meta name="robots" content="noindex" />
+    <title>세 줄 일기 — Vite + React (Step 1)</title>
+    <script>
+      // 첫 페인트 전 테마 적용(FOUC 방지) — 기존 index.html 과 같은 localStorage 키(tld_theme)를 읽는다.
+      try {
+        var t = localStorage.getItem('tld_theme');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (_e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
