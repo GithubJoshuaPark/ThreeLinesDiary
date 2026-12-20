@@ -1,0 +1,27 @@
+/* FontSelect — 글씨체 선택 시트 (손글씨 6종 + 기본 정자체 · Step 4)
+ * 라이브 `assets/font-select.js` 의 injectAssets() 가 주입하던 @font-face · 스타일을 그대로 옮긴 것.
+ * 시트 베이스(`.fs-*`)는 `src/styles/app.css`, 폰트 목록 · localStorage `tld_font` · `--app-font`/`--font-scale`
+ * 적용은 `src/hooks/useFontSelect.ts`, 시트 UI 는 `src/components/common/FontSelectModal.tsx` 가 맡는다.
+ */
+@font-face { font-family: 'OngleipRyuryu'; src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2405-2@1.0/Ownglyph_ryurue-Rg.woff2') format('woff2'); font-weight: normal; font-display: swap; }
+@font-face { font-family: 'KyoboHandwriting2022khn'; src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2304-2@1.0/KyoboHandwriting2022khn.woff2') format('woff2'); font-weight: normal; font-display: swap; }
+
+.fs-sheet button { font-family: inherit; }
+.fs-head-actions { display: flex; align-items: center; gap: 8px; }
+.fs-item.active {
+  border-color: var(--accent, #0b8f7a);
+  background: var(--press, rgba(11, 143, 122, 0.1));
+}
+.fs-desc { font-family: 'Pretendard', -apple-system, sans-serif; }
+
+/* Step 4 — 더보기 시트 안 글씨체 행(현재 글씨체 이름) · 글자 크기 행 */
+.app-more-state.app-more-font-name { max-width: 128px; overflow: hidden; text-overflow: ellipsis; }
+.app-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}

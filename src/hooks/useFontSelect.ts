@@ -1,0 +1,187 @@
+import { useCallback, useLayoutEffect, useState } from 'react';
+
+/**
+ * FontSelect — 글씨체 선택 훅 (라이브 `assets/font-select.js` 이관, 2026-12-20 Step 4)
+ *
+ *  라이브와 같은 것:
+ *   - `localStorage` 키 `tld_font` · 기본 글씨체 `gaegu`(개구쟁이) — index.html · blog.html · write.html 공유
+ *   - CSS 변수 `--app-font`(font-family) · `--font-scale`(scale)
+ *   - 글씨체 7종 목록(이름·설명·family·previewFamily·scale)과 Google Fonts URL
+ *   - 시트는 `FontSelectModal` 컴포넌트, 스타일·@font-face 는 `src/styles/font-select.css`
+ */
+
+export const FONT_SELECT_STORAGE_KEY = 'tld_font';
+export const FONT_SELECT_DEFAULT_ID = 'gaegu';
+export const FONT_SELECT_CSS_VAR = '--app-font';
+export const FONT_SELECT_SCALE_VAR = '--font-scale';
+export const FONT_SELECT_GOOGLE_FONTS_URL =
+  'https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gamja+Flower&family=Hi+Melody&family=Nanum+Pen+Script&display=swap';
+
+export interface FontOption {
+  id: string;
+  name: string;
+  desc: string;
+  family: string;
+  previewFamily: string;
+  scale: number;
+}
+
+export const FONT_SELECT_FONTS: FontOption[] = [
+  {
+    id: 'ryuryu',
+    name: '온글잎 류류체',
+    desc: '연필로 사각사각 적은 따뜻한 손글씨',
+    family: "'OngleipRyuryu', 'Pretendard', -apple-system, sans-serif",
+    previewFamily: "'OngleipRyuryu', sans-serif",
+    scale: 1.08,
+  },
+  {
+    id: 'kyobo2022',
+    name: '교보 손글씨 김혜남',
+    desc: '또렷한 볼펜 손편지 느낌 (완성형)',
+    family: "'KyoboHandwriting2022khn', 'Pretendard', -apple-system, sans-serif",
+    previewFamily: "'KyoboHandwriting2022khn', sans-serif",
+    scale: 1.02,
+  },
+  {
+    id: 'nanum-pen',
+    name: '나눔손글씨 펜',
+    desc: '가는 펜 다이어리의 정석',
+    family: "'Nanum Pen Script', 'Pretendard', -apple-system, sans-serif",
+    previewFamily: "'Nanum Pen Script', sans-serif",
+    scale: 1.16,
+  },
+  {
+    id: 'gaegu',
+    name: '개구쟁이',
+    desc: '동글동글 친근한 연필 노트',
+    family: "'Gaegu', 'Pretendard', -apple-system, sans-serif",
+    previewFamily: "'Gaegu', sans-serif",
+    scale: 1.08,
+  },
+  {
+    id: 'hi-melody',
+    name: '하이멜로디',
+    desc: '여백이 넉넉한 가벼운 손글씨',
+    family: "'Hi Melody', 'Pretendard', -apple-system, sans-serif",
+    previewFamily: "'Hi Melody', sans-serif",
+    scale: 1.12,
+  },
+  {
+    id: 'gamja',
+    name: '감자꽃',
+    desc: '귀엽고 자연스러운 손글씨',
+    family: "'Gamja Flower', 'Pretendard', -apple-system, sans-serif",
+    previewFamily: "'Gamja Flower', sans-serif",
+    scale: 1.08,
+  },
+  {
+    id: 'system',
+    name: '기본 정자체',
+    desc: '깔끔한 산세리프 고딕',
+    family: "'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif",
+    previewFamily: "'Pretendard', -apple-system, sans-serif",
+    scale: 1.0,
+  },
+];
+
+/** 라이브 findFont — 없는 id 는 FONTS[0](온글잎 류류체) 로 떨어진다 */
+export function findFont(id: string | null | undefined): FontOption {
+  for (let i = 0; i < FONT_SELECT_FONTS.length; i++) {
+    if (FONT_SELECT_FONTS[i].id === id) return FONT_SELECT_FONTS[i];
+  }
+  return FONT_SELECT_FONTS[0];
+}
+
+let fontAssetsInjected = false;
+
+/** 라이브 FontSelect.injectAssets — Google Fonts 스타일시트 한 번 주입 */
+export function injectFontSelectAssets(): void {
+  if (fontAssetsInjected || typeof document === 'undefined') return;
+  fontAssetsInjected = true;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = FONT_SELECT_GOOGLE_FONTS_URL;
+  link.setAttribute('data-font-select', '1');
+  document.head.appendChild(link);
+}
+
+function applyCssVars(font: FontOption, cssVar: string, scaleVar: string): void {
+  document.documentElement.style.setProperty(cssVar, font.family);
+  document.documentElement.style.setProperty(scaleVar, String(font.scale || 1));
+}
+
+function readInitialFontId(storageKey: string, defaultFontId: string): string {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) return findFont(saved).id;
+  } catch {
+    /* 저장소 사용 불가 → 기본 글씨체 */
+  }
+  return findFont(defaultFontId).id;
+}
+
+export interface UseFontSelectOptions {
+  storageKey?: string;
+  defaultFontId?: string;
+  cssVar?: string;
+  scaleVar?: string;
+}
+
+export interface UseFontSelectResult {
+  fonts: FontOption[];
+  fontId: string;
+  currentFont: FontOption;
+  open: boolean;
+  openPicker: () => void;
+  closePicker: () => void;
+  applyFont: (id: string) => void;
+}
+
+export function useFontSelect(options: UseFontSelectOptions = {}): UseFontSelectResult {
+  const storageKey = options.storageKey ?? FONT_SELECT_STORAGE_KEY;
+  const defaultFontId = options.defaultFontId ?? FONT_SELECT_DEFAULT_ID;
+  const cssVar = options.cssVar ?? FONT_SELECT_CSS_VAR;
+  const scaleVar = options.scaleVar ?? FONT_SELECT_SCALE_VAR;
+
+  const [fontId, setFontId] = useState<string>(() => readInitialFontId(storageKey, defaultFontId));
+  const [open, setOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    injectFontSelectAssets();
+  }, []);
+
+  // 라이브 apply(currentId, false) 와 같은 시점(첫 페인트 전)에 CSS 변수를 심는다.
+  useLayoutEffect(() => {
+    applyCssVars(findFont(fontId), cssVar, scaleVar);
+  }, [fontId, cssVar, scaleVar]);
+
+  const openPicker = useCallback(() => setOpen(true), []);
+  const closePicker = useCallback(() => setOpen(false), []);
+
+  const applyFont = useCallback(
+    (id: string) => {
+      const font = findFont(id);
+      // 라이브 FontSelect.apply() 는 onChange(rebase) 전에 CSS 변수를 먼저 바꾼다 — 같은 순서를 지킨다.
+      applyCssVars(font, cssVar, scaleVar);
+      setFontId(font.id);
+      try {
+        localStorage.setItem(storageKey, font.id);
+      } catch {
+        /* 저장소 사용 불가 → 현재 세션만 적용 */
+      }
+      setOpen(false);
+    },
+    [cssVar, scaleVar, storageKey],
+  );
+
+  return {
+    fonts: FONT_SELECT_FONTS,
+    fontId,
+    currentFont: findFont(fontId),
+    open,
+    openPicker,
+    closePicker,
+    applyFont,
+  };
+}

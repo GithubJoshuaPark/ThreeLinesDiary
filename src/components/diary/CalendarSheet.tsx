@@ -29,6 +29,10 @@ export interface CalendarSheetProps {
   mission: string;
   onPickDate: (dateKey: string) => void;
   onOpenMission: () => void;
+  /** ✨ 이 달 회고 카드 — 그 달(0-based)을 넘겨 MonthlyReviewSheet 를 연다 */
+  onOpenMonthlyReview?: (year: number, month: number) => void;
+  /** 위에 월간 회고 시트가 열려 있으면 ESC 는 그쪽이 먼저 닫는다 */
+  escapeSuspended?: boolean;
 }
 
 export default function CalendarSheet({
@@ -41,6 +45,8 @@ export default function CalendarSheet({
   mission,
   onPickDate,
   onOpenMission,
+  onOpenMonthlyReview,
+  escapeSuspended = false,
 }: CalendarSheetProps) {
   const { t } = useApp();
   const [view, setView] = useState<{ y: number; m: number }>(() => {
@@ -58,11 +64,11 @@ export default function CalendarSheet({
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !escapeSuspended) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, escapeSuspended]);
 
   const { y: calY, m: calM } = view;
   const marks = dayMarks;
@@ -241,6 +247,18 @@ export default function CalendarSheet({
             <span className="cal-dot lavender" /> 이월
           </span>
         </div>
+
+        {onOpenMonthlyReview ? (
+          <button
+            type="button"
+            className="prj-btn"
+            id="monthlyReviewBtn"
+            data-testid="monthly-review-open"
+            onClick={() => onOpenMonthlyReview(calY, calM)}
+          >
+            ✨ 이 달 회고 카드
+          </button>
+        ) : null}
       </div>
     </div>
   );

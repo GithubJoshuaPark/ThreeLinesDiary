@@ -144,14 +144,14 @@ python3 -m http.server 8000
 브라우저에서 `http://localhost:8000`으로 열면 바로 사용할 수 있습니다.  
 원격 `main` 브랜치에 푸시하면 GitHub Pages(`https://githubjoshuapark.github.io/ThreeLinesDiary/`)로 정적 배포됩니다.
 
-### React + Vite + TypeScript 전환 (`dev` 브랜치 · Step 1~3)
+### React + Vite + TypeScript 전환 (`dev` 브랜치 · Step 1~4)
 
 `dev` 브랜치에서 React 19 + Vite 6 + TypeScript 5.7 단일 SPA 전환을 진행 중입니다. Step 5까지 라이브 GitHub Pages 앱(`index.html`·`blog.html`·`write.html`)은 기존 바닐라 파일을 그대로 유지하며, Vite 엔트리는 `index.vite.html` 입니다.
 
 ```bash
 npm install
 npm run typecheck    # tsc --noEmit (tsconfig.json + tsconfig.node.json)
-npm run build        # typecheck + vite build + scripts/copy-vite-assets.mjs → dist/index.vite.html
+npm run build        # typecheck + vite build (public/ 정적 자산이 dist/ 로 함께 복사됨) → dist/index.vite.html
 npm run preview      # → http://localhost:4173/ThreeLinesDiary/index.vite.html
 ```
 
@@ -167,5 +167,12 @@ npm run preview      # → http://localhost:4173/ThreeLinesDiary/index.vite.html
 - `src/components/blog/related.ts` — 이어서 읽기 · 비슷한 여백(relatedIds 우선 → 코사인 유사도 최대 2편)
 - `src/views/` — `DiaryView`(세 줄 입력·등급/상태 순환·어제 우선순위 칩·달력/연속·지난 일기 1,000건+ 점진 로딩/검색/닮은 칩·일기 공유 카드 1080×1350) · `BlogView`(목록·상세 `?post=`/`#/post/`·WebP 갤러리+라이트박스+IndexedDB 캐시·블로그 공유 카드+QR·작성자 전용 전환/수정/삭제) · `WriteView`(필수 로그인 가드·WebP 사진 5장·✨ 이모지·🔒/🌐 순환토글·`?edit=` 수정)
 - `src/lib/` (Step 3 추가) — `shareCard.js` · `blogShareCard.js` · `prjBtnStyle.js`(라이브 `assets/*.js` ESM 이관 사본 + `.d.ts`) · `routing.ts`(`?post=` · `#/post/` · `?edit=` · `?view=` · `/blog.html` · `/write.html` 호환) · `clearCache.ts` · `inAppBrowserGuard.ts`
-- `scripts/copy-vite-assets.mjs` — 빌드 뒤 dist/ 로 아이콘·`data/posts.json` 복사(preview 에서 라이브 상대 경로 유지)
+- `src/hooks/` (Step 4) — `useFontSelect`(글씨체 7종 · `tld_font` · `--app-font`/`--font-scale`) · `useFontSize`(4단계 `tld_font_size_step` · 0/+2/+4/+6px · `--fs-delta` · `rebase`) · `src/context/FontContext.tsx`(`FontProvider` — 3개 뷰 공용 1벌)
+- `src/components/common/` (Step 4) — `FontSelectModal`(글씨체 고르기 시트 1벌) · `FontSizeToggle` + `FontSizeBadge`(4단계 순환토글) · `PwaSplash`(앱 내 2단 스플래시 `#pwaSplash` · 680ms 페이드아웃 · 380ms 제거 · 2500ms 폴백)
+- `src/components/diary/` (Step 4) — `MonthlyReviewSheet`(달력 `✨ 이 달 회고 카드` → 1080×1350 PNG) · `AnnualReviewSheet`(월간 비교 4지표 · 12개월 막대 그래프 · 연도 이동 · 연간 회고 카드 1080×1350 PNG)
+- `src/lib/` (Step 4) — `reviewStats.ts`(`collectDayRecords`·`buildAnnualReport`·`deltaInfo`) · `reviewCard.ts`(월간 `drawMonthlyCard` · 연간 `drawAnnualCard` · 유리 프레임 · PNG 변환 · 공유/저장)
+- `src/styles/` (Step 4) — `font-select.css`(@font-face · `.fs-item.active`) · `font-size.css`(`.pkl-fs-*`) · `app.css` 전역 `.pwa-splash` 이관
+- `public/` (Step 4) — `manifest.webmanifest` · `icon-192/512.png` · `favicon-32.png` · `apple-touch-icon.png` · `og-image.png` · `data/three-lines-diary_i18n.json` · `data/posts.json` · `assets/splash/*` 12종 (Vite 가 `dist/` 로 복사 — `scripts/copy-vite-assets.mjs` 는 삭제)
+- `index.vite.html` (Step 4) — OG/Twitter · manifest · 아이콘 · iOS 스플래시 12종 `apple-touch-startup-image` 링크
+- `scripts/validate_i18n.py` — `three-lines-diary` scan 에 `src/**/*.ts` · `src/**/*.tsx`(`t('key')` 참조) 포함
 - `.github/workflows/ci-vite.yml` — `dev` push · `main` 대상 PR에서 `tsc --noEmit` + `vite build` + `dist/index.vite.html` 확인

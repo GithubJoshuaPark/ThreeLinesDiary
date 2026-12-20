@@ -3,9 +3,11 @@ import CalendarSheet from '../components/diary/CalendarSheet';
 import ExportSheet from '../components/diary/ExportSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
 import MissionSheet from '../components/diary/MissionSheet';
+import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import EmojiPopup from '../components/common/EmojiPopup';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
+import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
 import {
   addDaysKey,
@@ -56,6 +58,7 @@ export default function DiaryView() {
     goBlogList,
   } = useApp();
   const diary = useDiaryContext();
+  const font = useFontContext();
   const {
     today,
     activeDateKey,
@@ -88,6 +91,8 @@ export default function DiaryView() {
   const [missionOpen, setMissionOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
+  /** 달력 하단 `✨ 이 달 회고 카드` 로 연 달 (null 이면 닫힘) */
+  const [monthlyReview, setMonthlyReview] = useState<{ y: number; m: number } | null>(null);
 
   const lineRefs = useRef<Array<HTMLTextAreaElement | null>>([null, null, null]);
   const lastFocusedLineRef = useRef<HTMLTextAreaElement | null>(null);
@@ -113,7 +118,8 @@ export default function DiaryView() {
 
   useEffect(() => {
     lineRefs.current.forEach((el) => autoGrow(el));
-  }, [lines, activeDateKey, autoGrow]);
+    // 글씨체·글자 크기가 바뀌면 줄 높이를 다시 맞춘다 (라이브 FontSelect.onChange · PickleFontSize.onChange)
+  }, [lines, activeDateKey, autoGrow, font.fontRevision, font.step]);
 
   /* ── 공유하기(더보기 시트 📤) — 1080×1350 일기 공유 카드 ──────────────── */
   useEffect(() => {
@@ -629,20 +635,34 @@ export default function DiaryView() {
       {/* ── 시트 ─────────────────────────────────────────────────────── */}
       <CalendarSheet
         open={calendarOpen}
-        onClose={() => setCalendarOpen(false)}
+        onClose={() => {
+          setCalendarOpen(false);
+          setMonthlyReview(null);
+        }}
         today={today}
         activeDateKey={activeDateKey}
         dayMarks={dayMarks}
         revision={revision}
         mission={diary.mission}
+        escapeSuspended={!!monthlyReview}
         onPickDate={(dk) => {
           setCalendarOpen(false);
+          setMonthlyReview(null);
           if (dk !== activeDateKey) setActiveDate(dk);
         }}
         onOpenMission={() => {
           setCalendarOpen(false);
+          setMonthlyReview(null);
           setMissionOpen(true);
         }}
+        onOpenMonthlyReview={(year, month) => setMonthlyReview({ y: year, m: month })}
+      />
+
+      <MonthlyReviewSheet
+        open={!!monthlyReview}
+        year={monthlyReview?.y ?? 0}
+        month={monthlyReview?.m ?? 0}
+        onClose={() => setMonthlyReview(null)}
       />
 
       <ExportSheet

@@ -1,0 +1,93 @@
+/* PickleFontSize — 공통 4단계 글자 크기 순환토글 (0 / +2 / +4 / +6 px · Step 4)
+ * 라이브 `assets/font-size-toggle.js` 의 injectStyle() 이 주입하던 스타일을 그대로 옮긴 것.
+ * 동작(localStorage `tld_font_size_step` · `--fs-delta` · 자동 스케일링)은
+ * `src/hooks/useFontSize.ts` + `src/components/common/FontSizeToggle.tsx` 가 맡는다.
+ */
+.pkl-fs-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 38px;
+  height: 32px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #e4e7e5);
+  background: var(--surface, #ffffff);
+  color: var(--ink, #17201c);
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background-color 0.18s ease;
+}
+.pkl-fs-btn:hover { border-color: var(--accent, #0f766e); }
+.pkl-fs-btn:active { transform: scale(0.92); }
+.pkl-fs-btn.pkl-fs-compact { height: 30px; min-width: 36px; padding: 3px 8px; gap: 2.5px; }
+.pkl-fs-label {
+  font-size: 11px !important;
+  font-weight: 800;
+  line-height: 1 !important;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  pointer-events: none;
+}
+.pkl-fs-label .pkl-fs-sub { font-size: 9px !important; opacity: 0.72; font-weight: 700; }
+.pkl-fs-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  pointer-events: none;
+}
+.pkl-fs-dot {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: var(--line, rgba(120, 130, 125, 0.32));
+  transition: background-color 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-theme="dark"] .pkl-fs-dot {
+  background: rgba(255, 255, 255, 0.22);
+}
+.pkl-fs-dot.active {
+  background: var(--accent, #0f766e);
+  transform: scale(1.18);
+}
+.pkl-fs-badge {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate3d(-50%, 10px, 0);
+  background: var(--ink, #17201c);
+  color: var(--surface, #ffffff);
+  font-size: 12px !important;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10005;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pkl-fs-badge.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+/* 더보기 시트 행 안의 토글 버튼은 라이브 blog/write 의 `.more-fs-mount` 규칙과 같은 모양 */
+.app-more-row .pkl-fs-btn {
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--ink);
+  box-shadow: 0 4px 12px rgba(22, 26, 34, 0.06);
+}
+.app-more-row .pkl-fs-btn:hover { border-color: var(--accent); }
+.app-more-row .pkl-fs-dot { background: var(--btn-border); }
+html[data-theme="dark"] .app-more-row .pkl-fs-dot { background: rgba(255, 255, 255, 0.22); }
+.app-more-row .pkl-fs-dot.active { background: var(--accent); }
