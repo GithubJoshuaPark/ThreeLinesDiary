@@ -14,7 +14,7 @@
 - [ ] Firebase 콘솔·GitHub Settings/Environments/Pages 같은 **소유자 전용 영역은 열지 않는다**. Firestore 보안 규칙은 `pickle-prjs-dash-board/firebase/firestore.rules` 정본을 `scripts/firebase_firestore_rules.py --dry-run` → `--deploy --yes` 로만 배포한다.
 - [ ] 서버의 **절대경로**(홈 디렉터리·작업 폴더 루트를 가리키는 `/Users/…`, `/home/…` 같은 경로)를 남기지 않는다.
 - [ ] `LICENSE`(MIT, `Copyright (c) 2026 Joshua Park`) 유지. 공개 저장소는 fork/clone 자유·원본 `main` 보호 전제.
-- [ ] 저장소 **루트** 기준으로 올린다(`index.html`·`blog.html`·`write.html`·`data/posts.json`·`assets/*`·아이콘·`og-image.png`). 하위 폴더에 사본을 만들지 않는다.
+- [ ] 저장소 **루트** 기준으로 올린다(`index.html`·`blog.html`·`write.html`·`css/*.css`·`js/*.js`·`data/posts.json`·`assets/*`·아이콘·`og-image.png`). 하위 폴더에 사본을 만들지 않는다.
 - [ ] 다른 저장소 변경을 이 저장소 커밋에 섞지 않는다. 대시보드 동기화는 별도 단계(D).
 
 ---
@@ -23,10 +23,10 @@
 
 - [ ] **공유 미리보기**: `og:title`, `og:description`, `og:image`(1200×630 `og-image.png`; 본체는 `?v=4`, 차일드는 쿼리 없음), `og:url`(본체 `…/ThreeLinesDiary/`, 차일드 `…/ThreeLinesDiary/blog.html`, 글쓰기 `…/ThreeLinesDiary/write.html`), `twitter:card=summary_large_image`, `twitter:image` 유지.
 - [ ] **홈 화면 아이콘 세트**: `apple-touch-icon.png`(180), `icon-192.png`, `icon-512.png`, `favicon-32.png`, `manifest.webmanifest`, `apple-mobile-web-app-title`(본체 `세 줄 일기`, 차일드 `여백의 기록`), `theme-color`(라이트 `#e3f6ee` / 다크 `#0a0f2c`). 아이콘·OG에 숫자/고정 텍스트 금지.
-- [ ] **Service Worker 캐시 버전**: `sw.js`의 `CACHE_NAME`을 올린다. 현재 **`tld-v40`** → 캐시 대상(`index.html`, `blog.html`, `write.html`, `data/posts.json`, `data/three-lines-diary_i18n.json`, `assets/*.js`, `manifest`, 아이콘) 중 하나라도 바뀌면 **`tld-v40` 이상**으로 상향. `assets/splash/`가 아니라 `ASSETS` 목록 밖 파일은 SW 캐시에 안 들어가지만 HTML meta·HTTP 캐시(`og-image.png?v=`)를 함께 고려한다. 새 정적 자산을 추가하면 `ASSETS`에도 넣는다. `sw.js`는 같은 오리진만 다루고 Firestore·gstatic 외부 요청은 가로채지 않는다.
+- [ ] **Service Worker 캐시 버전**: `sw.js`의 `CACHE_NAME`을 올린다. 현재 **`tld-v41`** → 캐시 대상(`index.html`, `blog.html`, `write.html`, `css/*.css`, `js/*.js`, `data/posts.json`, `data/three-lines-diary_i18n.json`, `assets/*.js`, `manifest`, 아이콘) 중 하나라도 바뀌면 **`tld-v41` 이상**으로 상향. `assets/splash/`가 아니라 `ASSETS` 목록 밖 파일은 SW 캐시에 안 들어가지만 HTML meta·HTTP 캐시(`og-image.png?v=`)를 함께 고려한다. 새 정적 자산을 추가하면 `ASSETS`에도 넣는다. `sw.js`는 같은 오리진만 다루고 Firestore·gstatic 외부 요청은 가로채지 않는다.
 - [ ] **극단적 UI·390×844·화이트 기본/다크·`--app-font` 상속·`PrjBtnStyle`·`🧹 로컬캐시 초기화` 사용자 데이터 보존**: `.agents/rules/00-design-ui.md` 체크리스트 통과.
 - [ ] **모션/터치**: 더블 탭 확대 방지(`user-scalable=no`, `touch-action: manipulation`), `prefers-reduced-motion` 장식 모션 축소, iOS `AudioContext.resume()` 재시도.
-- [ ] **UI i18n 후속 절차(2026-12-19~)**: UI 문구를 바꿨다면 `data/three-lines-diary_i18n.json` 갱신(ko) → HTML `data-i18n*` 연결 → `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` → 한 번 더 `--embed --verify` → `python3 scripts/validate_i18n.py --all` PASS를 확인한다(규칙 `00-design-ui.md` §11·`AGENTS.md` §3.6).
+- [ ] **UI i18n 후속 절차(2026-12-19~)**: UI 문구를 바꿨다면 `data/three-lines-diary_i18n.json` 갱신(ko) → HTML `data-i18n*` 연결 → `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify`(내장 사본은 3페이지 공용 `js/tld-i18n-boot.js`) → 한 번 더 `--embed --verify` → `python3 scripts/validate_i18n.py --all` PASS를 확인한다(규칙 `00-design-ui.md` §11·`AGENTS.md` §3.6).
 - [ ] **세 페이지 동기**: `index.html`·`blog.html`·`write.html`이 같은 `tld_theme`·`tld_font`·`tld_font_size_step`·`tld_face_v1`·(예전)`tld_private_essays_v1`을 쓰는지 확인. 긴 글 인증은 Firebase Auth(`TldFirebaseAuth`) 하나이며 PIN 비밀번호·해시·기기 프로필을 다시 넣지 않는다. 글의 주인은 `authorUid`, 🔒 비공개는 규칙상 본인만 조회되는지 확인한다.
 - [ ] **글 원문 보존**: `data/posts.json`의 `body`는 토씨·줄바꿈을 한 글자도 바꾸지 않는다(→ `manage-diary-and-essay` 스킬).
 
@@ -60,7 +60,7 @@
 
 - [ ] **로컬**: 390×844 Playwright로 `index.html`·`blog.html`·`write.html` 라이트/다크, 일기 저장·새로고침 유지, 공유 시트, 연간 회고, 로컬캐시 초기화, ✍️ 글쓰기(미로그인 강제 로그인 모달 · 로그인 후 🔒/🌐 저장 · 원탭 전환 · 수정 · 삭제 · 타인 차단 · 인앱 브라우저 가드) 콘솔 에러 0, 가로 넘침 0px (→ `../skills/verify-mobile-390/SKILL.md`). Firebase Auth 는 API 키 referer 제한으로 `localhost` 에서 이메일 로그인이 403 이므로, 실제 로그인 흐름 검증은 `https://githubjoshuapark.github.io:8443/ThreeLinesDiary` 처럼 허용된 오리진(자체 서명 HTTPS + `--host-resolver-rules`)이나 배포 후 라이브에서 한다. 로컬에서는 SW가 캐시를 물 수 있으니 새 컨텍스트로 연다.
 - [ ] **Firestore**: 🌐 모두보기 실동작은 보안 규칙 게시 여부에 달려 있다. 검증에서 `permission-denied`가 나오면 그대로 보고한다. 테스트로 쓴 공개 문서는 반드시 지우고, 삭제하지 못한 테스트 문서는 남기지 않도록 처음부터 앱의 실제 저장·삭제 경로로만 시험한다.
-- [ ] **원격 파일**: `raw.githubusercontent.com/GithubJoshuaPark/ThreeLinesDiary/main/<path>` HTTP 200 + 로컬 MD5 일치. 최소 대상: `index.html`, `blog.html`, `write.html`, `sw.js`, `data/posts.json`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `.agents/rules/*.md`, `.agents/skills/**/SKILL.md`, 변경한 `assets/*.js`·아이콘·OG.
+- [ ] **원격 파일**: `raw.githubusercontent.com/GithubJoshuaPark/ThreeLinesDiary/main/<path>` HTTP 200 + 로컬 MD5 일치. 최소 대상: `index.html`, `blog.html`, `write.html`, `css/*.css`, `js/*.js`, `sw.js`, `data/posts.json`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `.agents/rules/*.md`, `.agents/skills/**/SKILL.md`, 변경한 `assets/*.js`·아이콘·OG.
 - [ ] **라이브**: `https://githubjoshuapark.github.io/ThreeLinesDiary/` 및 `…/blog.html`·`…/write.html` HTTP 200 + 응답 HTML MD5 = 로컬 파일(반영 후), 390×844 Playwright로 핵심 동작 + 콘솔 에러 0. `sw.js` 첫 줄의 새 `CACHE_NAME`도 확인.
 - [ ] 결과(HTTP 코드·바이트 수·MD5·스크린샷 경로·실패 원인)를 최종 보고에 남긴다. 확인 못 한 것은 숨기지 않는다.
 
@@ -72,7 +72,8 @@
 [배포 전]
 - [ ] 변경 파일이 저장소 루트 기준 올바른 경로 (하위 폴더 사본 없음)
 - [ ] data/posts.json을 고쳤다면 python3 -m json.tool data/posts.json 통과, body 원문 한 글자도 안 바뀜
-- [ ] sw.js CACHE_NAME 상향 (현재 tld-v40 → tld-v41+), 새 정적 자산은 ASSETS에 추가
+- [ ] sw.js CACHE_NAME 상향 (현재 tld-v41 → tld-v42+), 새 정적 자산은 ASSETS에 추가
+- [ ] 구조: index/blog/write 순수 마크업(인라인 style 0·헤드 FOUC 인라인만) + css/*.css + js/*.js + js/tld-i18n-boot.js 공용 i18n
 - [ ] git status에 tmp/·검증 스크립트·스크린샷·비밀 정보 없음
 - [ ] AGENTS.md·README.md·.agents/* 가 이번 변경과 일치
 - [ ] 0단계: OG(1200×630)/아이콘 4종/manifest/theme-color/두 페이지 설정 공유 확인
