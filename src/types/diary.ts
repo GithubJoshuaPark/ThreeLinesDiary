@@ -244,6 +244,29 @@ export interface EssayPost {
   storage?: EssayStorage;
 }
 
+/**
+ * 공개글 댓글 — Firestore `essays/{essayId}/comments/{commentId}` (유튜브 형식 · 2026-12-21 PR #6)
+ *  · Firestore 문서 필드는 정확히 5개만 저장한다: authorUid · author · body · createdAt · updatedAt
+ *    (보안 규칙 `keys().hasOnly([...])` — `id` · `essayId` 같은 여분 필드를 넣지 않는다).
+ *  · `id` 는 문서 ID 로 클라이언트 상태에만 보관한다.
+ *  · createdAt · updatedAt 은 serverTimestamp() 를 epoch millis 로 변환한 값(로컬 대기 중이면 null).
+ */
+export interface EssayComment {
+  /** 문서 ID — 클라이언트 상태 전용 (Firestore 문서 필드 아님) */
+  id: string;
+  authorUid: string;
+  author: string;
+  body: string;
+  /** epoch millis — serverTimestamp() 반영 전 낙관 상태면 null */
+  createdAt: number | null;
+  /** epoch millis — 수정한 적 없으면 createdAt 과 같다 */
+  updatedAt: number | null;
+}
+
+/** 댓글 길이 제한 — body 1~1,000자 · author 1~30자 (Firestore 보안 규칙과 동일) */
+export const COMMENT_BODY_MAX = 1000;
+export const COMMENT_AUTHOR_MAX = 30;
+
 /** 글쓰기 폼 초안 — `write.html` 입력이 만들어 내는 모양. */
 export interface EssayDraft {
   id?: string;

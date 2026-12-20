@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import EssayComments from '../components/blog/EssayComments';
 import { buildRelated, type RelatedPost } from '../components/blog/related';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -341,6 +342,12 @@ export default function BlogView() {
   const badge = currentPost ? visBadge(currentPost) : null;
   const editable = !!currentPost && (srcOf(currentPost) === 'public' || srcOf(currentPost) === 'private') && isOwner(currentPost);
   const currentIsPrivate = currentPost ? srcOf(currentPost) === 'private' : false;
+  /* 공개글(Firestore `essays` · visibility !== 'private')에만 댓글 섹션 — private · 로컬 전용 · 기본 글은 미노출 */
+  const commentable =
+    !!currentPost &&
+    currentPost.visibility !== 'private' &&
+    srcOf(currentPost) === 'public' &&
+    storageOf(currentPost) === 'cloud';
   const lightboxUrl =
     lightbox !== null && currentPost && currentPost.images[lightbox]
       ? gallerySrcs[lightbox]?.url || currentPost.images[lightbox].url || undefined
@@ -506,6 +513,7 @@ export default function BlogView() {
                 </div>
               ) : null}
             </div>
+            {commentable ? <EssayComments essay={currentPost} /> : null}
             {related.length ? (
               <section className="post-related" id="postRelated" aria-labelledby="postRelatedTitle" data-testid="post-related">
                 <h2 className="related-title" id="postRelatedTitle">
