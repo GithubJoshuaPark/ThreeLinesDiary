@@ -1,72 +1,651 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { buildRelated, type RelatedPost } from '../components/blog/related';
 import { useApp } from '../context/AppContext';
-import { useEssayContext } from '../context/EssayContext';
 import { useAuthContext } from '../context/AuthContext';
+import { useEssayContext } from '../context/EssayContext';
+import BlogShareCard from '../lib/blogShareCard';
+import { shortDate, storageOf } from '../lib/essayStore';
+import { PickleImageCache } from '../lib/imageCache';
+import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../types/diary';
 
 /**
- * 📖 여백의 기록 뷰 — Step 2 스모크
- *  - useEssayStore(EssayStore 이관)가 정적 글 + Firestore `essays` 공개 글/본인 🔒 글을 병합한 목록을 보여 준다.
- *  - 실제 목록·읽기·사진 갤러리·공유 카드 UI 는 Step 3에서 이관한다.
+ * 📖 여백의 기록 — 긴 글 목록 · 글 읽기 (Step 3 · 라이브 blog.html + js/blog-app.js 이관)
+ *
+ *  · 목록 — 공개 🌐 글 + 로그인한 본인의 🔒 글 + 기본 글 (EssayContext: Firestore `essays` · 정적 posts.json)
+ *  · 읽기 — `?post={id}` · `#/post/{id}` 호환 라우팅 · 본문 문단 · WebP 갤러리(IndexedDB 캐시 히트 우선 · 라이트박스)
+ *  · 이어서 읽기 · 비슷한 여백 — relatedIds 우선, 없으면 PickleTextSimilarity 코사인 유사도 상위 최대 2편
+ *  · 작성자 전용 — 공개↔비공개 원탭 전환 · ✏️ 수정(→ ?edit=) · 🗑 삭제(두 번 눌러 확인)
+ *  · 공유 카드 — 1080×1350 PNG + 글 직링크 QR (src/lib/blogShareCard.js ← assets/blog-share-card.js 이관)
+ *  · 인증 — 더보기 시트의 계정 줄 → 공통 AuthModal (글쓰기·수정·삭제·전환은 로그인한 작성자만)
  */
-export default function BlogView() {
-  const { t, showToast } = useApp();
-  const essay = useEssayContext();
-  const auth = useAuthContext();
-  const { posts, summary, total, loading, reloadCloud } = essay;
 
-  const badged = (src?: string) => (src === 'public' ? '🌐 모두보기' : src === 'private' ? '🔒 나만보기' : '📄 기본 글');
+type VisBadge = { cls: string; text: string };
+type GallerySrcs = Record<number, { url: string; fromCache: boolean }>;
+
+function srcOf(post: EssayPost | null | undefined): EssaySource {
+  return (post && post.source) || 'static';
+}
+
+function visBadge(post: EssayPost): VisBadge {
+  const s = srcOf(post);
+  if (s === 'private') return { cls: 'vis-private', text: '🔒 나만보기' };
+  if (s === 'public') return { cls: 'vis-public', text: '🌐 모두보기' };
+  return { cls: 'vis-default', text: '기본 글' };
+}
+
+function authorLine(post: EssayPost): string {
+  if (srcOf(post) === 'static') return post.locationLine || '';
+  const parts: string[] = [];
+  if (post.author) parts.push(post.author);
+  if (post.date) parts.push(shortDate(post.date));
+  return parts.join(' · ');
+}
+
+function revokeDisplayUrl(url: string): void {
+  try {
+    const api = PickleImageCache as unknown as { revoke?: (u: string) => void };
+    if (typeof api.revoke === 'function') api.revoke(url);
+    else URL.revokeObjectURL(url);
+  } catch {
+    /* ignore */
+  }
+}
+
+/* ── 글 사진 갤러리 — 가로 스크롤은 컨테이너 안에서만 · 사진 탭 → 라이트박스 ── */
+function PostGallery({
+  images,
+  srcs,
+  onOpen,
+}: {
+  images: EssayImage[];
+  srcs: GallerySrcs;
+  onOpen: (index: number) => void;
+}) {
+  const { t } = useApp();
+  if (!images.length) return null;
 
   return (
-    <section className="view" data-view-panel="blog" aria-label="여백의 기록 미리보기">
-      <header className="view-head">
-        <h2 className="view-title">{t('blogTitle')}</h2>
-        <p className="view-hint">
-          긴 글 목록 — <code>useEssayStore</code> 가 Firestore <code>essays</code> · Storage 사진 · IndexedDB 이미지 캐시
-          (tld_image_cache_v1) · WebP 압축을 연결합니다. 로그인:{' '}
-          <b>{auth.user ? auth.user.email || auth.user.uid : '로그아웃'}</b>
-        </p>
-      </header>
+    <div
+      className="post-gallery"
+      id="postGallery"
+      role="group"
+      aria-label={t('galleryAria') || '글 사진'}
+      data-testid="post-gallery"
+    >
+      {images.map((image, index) => {
+        const hit = srcs[index];
+        return (
+          <button
+            key={image.path || index}
+            type="button"
+            className={`post-shot${hit ? ' is-loaded' : ''}`}
+            data-index={String(index)}
+            data-path={String(image.path || '')}
+            data-cache={hit ? (hit.fromCache ? 'hit' : 'miss') : undefined}
+            aria-label={`${t('galleryOpenAria') || '사진 크게 보기'} ${index + 1}`}
+            onClick={() => onOpen(index)}
+          >
+            <span
+              className="post-shot-aura"
+              aria-hidden="true"
+              style={hit ? ({ '--shot': `url("${hit.url.replace(/"/g, '\\"')}")` } as CSSProperties) : undefined}
+            />
+            <img
+              className="post-shot-img"
+              src={hit ? hit.url : undefined}
+              alt={`${t('photoAlt') || '글 사진'} ${index + 1}`}
+              loading="lazy"
+              decoding="async"
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
-      <div className="glass-card stat-card">
-        <p className="stat-line" data-testid="smoke-essay-count">
-          글 <b>{total}</b>편 · 공개 {summary.counts.public} · 비공개 {summary.counts.cloudPrivate + summary.counts.localPrivate} · 정적{' '}
-          {summary.counts.static} · 예전 기기글 {summary.counts.localLegacy}
-        </p>
-        <p className="stat-line" data-testid="smoke-essay-status">
-          cloud: <b>{summary.firestore.status}</b> · static: {summary.staticOk ? 'ok' : summary.staticError || 'loading'} ·{' '}
-          {loading ? '불러오는 중' : 'idle'}
-        </p>
-      </div>
+export default function BlogView() {
+  const {
+    postId,
+    openPost,
+    goBlogList,
+    goDiary,
+    openWrite,
+    openMore,
+    isMoreOpen,
+    setMoreShare,
+    showToast,
+    t,
+  } = useApp();
+  const essay = useEssayContext();
+  const auth = useAuthContext();
+  const { posts, summary, loading } = essay;
+  const user = auth.user;
+  const uid = user?.uid || null;
 
-      <ul className="glass-card post-mocks" aria-label="글 목록 미리보기">
-        {posts.length ? (
-          posts.slice(0, 5).map((post) => (
-            <li className="post-mock" key={post.id} data-post-id={post.id}>
-              <span className="vis-badge">{badged(post.source)}</span>
-              <span className="post-mock-title">{post.title || '(제목 없음)'}</span>
-              <span className="post-mock-meta">
-                {post.date} · {post.author} · 사진 {post.images.length}
-              </span>
-            </li>
-          ))
-        ) : (
-          <li className="post-mock">
-            <span className="post-mock-meta">아직 불러온 글이 없어요.</span>
-          </li>
-        )}
-      </ul>
+  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [gallerySrcs, setGallerySrcs] = useState<GallerySrcs>({});
+  const shareRootRef = useRef<HTMLDivElement | null>(null);
+  const missingToastRef = useRef<string | null>(null);
+  const authCheckedRef = useRef(false);
+  const authWaitUntilRef = useRef(Date.now() + 6000);
+  const prevUidRef = useRef<string | null>(null);
+  const firstAuthRunRef = useRef(true);
 
-      <div className="view-actions">
+  /* ── Auth 변화: 내 🔒 글 불러오기 · 예전 기기 글 이관 ─────────────────── */
+  useEffect(() => {
+    authCheckedRef.current = auth.state.ready;
+    const prev = prevUidRef.current;
+    const isFirst = firstAuthRunRef.current;
+    firstAuthRunRef.current = false;
+    prevUidRef.current = uid;
+    if (uid && essay.claimLegacyPrivateEssays) {
+      try {
+        essay.claimLegacyPrivateEssays(uid);
+      } catch {
+        /* ignore */
+      }
+    }
+    // 첫 마운트는 EssayProvider 의 loadAll 이 이미 돌고 있다.
+    if (isFirst && prev === null && uid === null) return;
+    // 로그인·로그아웃 — 🌐 공개 글 + (로그인한 본인의) 🔒 비공개 글을 다시 불러온다
+    if (uid !== prev) void essay.reloadCloud();
+  }, [uid, auth.state.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ── 공유 카드 모듈 초기화 (React 가 그린 모달 root 안에서만 조회) ─────── */
+  useEffect(() => {
+    if (shareRootRef.current) BlogShareCard.init(shareRootRef.current);
+    return () => {
+      try {
+        BlogShareCard.close();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
+
+  /* ── 현재 글 · 로딩 판단 ────────────────────────────────────────────── */
+  const currentPost = postId ? posts.find((p) => p.id === postId) || null : null;
+  const storeIsLoading = () => {
+    if (!summary.staticLoaded) return true;
+    if (!authCheckedRef.current && Date.now() < authWaitUntilRef.current) return true;
+    return summary.firestore.status === 'loading';
+  };
+  const waiting = !!postId && !currentPost && storeIsLoading();
+  const showDetail = !!postId && !!currentPost;
+  const showList = !showDetail && !waiting;
+
+  /* ── 갤러리 소스 해석 — IndexedDB 캐시 히트 우선(getImageDisplayUrl) ─────── */
+  const images = currentPost && Array.isArray(currentPost.images) ? currentPost.images : null;
+  useEffect(() => {
+    setGallerySrcs({});
+    if (!currentPost || !images || !images.length) return undefined;
+    let alive = true;
+    const created: string[] = [];
+    images.forEach((image, index) => {
+      essay
+        .getImageDisplayUrl(currentPost, image)
+        .then((res: ImageCacheResolved | null) => {
+          if (!res || !res.url) return;
+          if (!alive) {
+            if (res.fromCache) revokeDisplayUrl(res.url);
+            return;
+          }
+          if (res.fromCache) created.push(res.url);
+          setGallerySrcs((prev) => ({ ...prev, [index]: { url: res.url, fromCache: res.fromCache } }));
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      alive = false;
+      created.forEach(revokeDisplayUrl);
+    };
+  }, [essay, currentPost, images]);
+
+  // 글을 찾지 못했을 때(로딩이 끝난 뒤) 한 번만 안내
+  useEffect(() => {
+    if (!postId || currentPost || waiting) {
+      if (!postId) missingToastRef.current = null;
+      return;
+    }
+    if (missingToastRef.current !== postId) {
+      missingToastRef.current = postId;
+      showToast('글을 찾을 수 없어요', { type: 'warning' });
+    }
+  }, [postId, currentPost, waiting, showToast]);
+
+  // 라이트박스 — 열려 있으면 배경 스크롤 잠금 + Esc 닫기
+  useEffect(() => {
+    if (lightbox === null) return undefined;
+    const prev = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLightbox(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.documentElement.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [lightbox]);
+
+  // 글을 바꾸면 삭제 확인 상태 해제
+  useEffect(() => {
+    setDeleteArmed(false);
+    setLightbox(null);
+  }, [postId]);
+
+  // 삭제 두 번 확인 — 3초 안에 한 번 더 누르면 삭제
+  useEffect(() => {
+    if (!deleteArmed) return undefined;
+    const timer = window.setTimeout(() => setDeleteArmed(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [deleteArmed]);
+
+  /* ── 공유하기 (더보기 시트 📤 · 상세 ✨ 공유 카드) ─────────────────────── */
+  const openShareCard = useCallback((post: EssayPost) => {
+    if (!post) return;
+    if (srcOf(post) === 'private') BlogShareCard.open({ ...post, noLink: true });
+    else BlogShareCard.open(post);
+  }, []);
+
+  // 더보기 시트 `📤 공유하기` — 🌐 모두보기 글(기본 글 포함) 상세에서만 보인다
+  useEffect(() => {
+    if (showDetail && currentPost && srcOf(currentPost) !== 'private') {
+      setMoreShare(() => openShareCard(currentPost));
+    } else {
+      setMoreShare(null);
+    }
+    return () => setMoreShare(null);
+  }, [showDetail, currentPost, setMoreShare, openShareCard]);
+
+  /* ── 작성자 액션 ────────────────────────────────────────────────────── */
+  const isOwner = (post: EssayPost | null): boolean => !!(post && uid && post.authorUid && post.authorUid === uid);
+
+  const onToggleVisibility = () => {
+    const post = currentPost;
+    if (!post) return;
+    const src = srcOf(post);
+    if (!(src === 'public' || src === 'private')) return;
+    if (!isOwner(post)) {
+      showToast('로그인한 작성자만 공개 범위를 바꿀 수 있어요', { type: 'warning' });
+      return;
+    }
+    setToggling(true);
+    essay
+      .toggleVisibility(post.id)
+      .then((res) => {
+        showToast(res.to === 'public' ? '🌐 모두보기로 바꿨어요' : '🔒 나만보기로 바꿨어요', { type: 'success' });
+      })
+      .catch((err: unknown) => {
+        showToast((err as Error)?.message || '공개 범위를 바꾸지 못했어요.', { type: 'error' });
+      })
+      .finally(() => setToggling(false));
+  };
+
+  const onEdit = () => {
+    if (!currentPost || !isOwner(currentPost)) return;
+    openWrite(currentPost.id);
+  };
+
+  const onDelete = () => {
+    const post = currentPost;
+    if (!post || !isOwner(post)) return;
+    if (!deleteArmed) {
+      setDeleteArmed(true);
+      showToast('한 번 더 누르면 삭제돼요', { type: 'warning' });
+      return;
+    }
+    setDeleteArmed(false);
+    const src = srcOf(post);
+    const storage = storageOf(post);
+    essay
+      .removeEssay(post.id, src, storage, post.images)
+      .then(() => {
+        showToast(src === 'private' ? '🔒 나만보기 글을 삭제했어요' : '🌐 모두보기 글을 삭제했어요', { type: 'success' });
+        goBlogList();
+      })
+      .catch((err: unknown) => {
+        showToast((err as Error)?.message || '삭제하지 못했어요.', { type: 'error' });
+      });
+  };
+
+  /* ── 관련 글 (이어서 읽기 · 비슷한 여백) ───────────────────────────────── */
+  const related: RelatedPost[] = useMemo(() => buildRelated(posts, currentPost), [posts, currentPost]);
+
+  const idx = currentPost ? posts.findIndex((p) => p.id === currentPost.id) : -1;
+  const newer = idx > 0 ? posts[idx - 1] : null;
+  const older = idx >= 0 && idx < posts.length - 1 ? posts[idx + 1] : null;
+  const showNav = posts.length >= 2;
+
+  const linkClick = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    // 새 탭·수정 키 클릭은 브라우저 기본(href)에 맡긴다
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    openPost(id);
+  };
+
+  const listStatus = posts.length
+    ? null
+    : !summary.staticLoaded
+      ? '글을 불러오는 중…'
+      : summary.staticError
+        ? '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'
+        : loading || summary.firestore.status === 'loading'
+          ? '글을 불러오는 중…'
+          : '아직 남긴 긴 글은 없어요.';
+
+  const bodyParagraphs = currentPost ? String(currentPost.body || '').split(/\n{2,}/) : [];
+  const badge = currentPost ? visBadge(currentPost) : null;
+  const editable = !!currentPost && (srcOf(currentPost) === 'public' || srcOf(currentPost) === 'private') && isOwner(currentPost);
+  const currentIsPrivate = currentPost ? srcOf(currentPost) === 'private' : false;
+  const lightboxUrl =
+    lightbox !== null && currentPost && currentPost.images[lightbox]
+      ? gallerySrcs[lightbox]?.url || currentPost.images[lightbox].url || undefined
+      : undefined;
+
+  return (
+    <>
+      {/* ── 목록 뷰: ←(《세 줄 일기》로 복귀) · 여백의 기록 · ✍️ 글쓰기 · ··· ── */}
+      {showList ? (
+        <section id="listView" aria-label="글 목록" data-testid="blog-list">
+          <header className="head">
+            <div className="head-left">
+              <a
+                className="icon-btn prj-btn"
+                id="homeBtn"
+                href="?"
+                aria-label="세 줄 일기로 돌아가기"
+                title="세 줄 일기로 돌아가기"
+                onClick={(event) => {
+                  event.preventDefault();
+                  goDiary();
+                }}
+              >
+                ←
+              </a>
+              <h1 className="blog-title">{t('blogTitle') || '여백의 기록'}</h1>
+            </div>
+            <div className="head-right">
+              <a
+                className="write-btn prj-btn"
+                id="writeBtn"
+                href="?view=write"
+                aria-label="긴 글 쓰기"
+                onClick={(event) => {
+                  event.preventDefault();
+                  openWrite(null);
+                }}
+              >
+                ✍️ 글쓰기
+              </a>
+              <button
+                className="icon-btn more-menu-btn prj-btn"
+                id="moreBtn"
+                type="button"
+                aria-label={t('more') || '더보기'}
+                aria-haspopup="dialog"
+                aria-expanded={isMoreOpen}
+                data-testid="more-btn"
+                onClick={openMore}
+              >
+                <span aria-hidden="true">···</span>
+              </button>
+            </div>
+          </header>
+          {listStatus ? (
+            <p className="list-status" id="listStatus" role="status" data-testid="blog-status">
+              {listStatus}
+            </p>
+          ) : null}
+          <ol className="post-list" id="postList" data-testid="post-list">
+            {posts.map((post, i) => {
+              const bi = visBadge(post);
+              return (
+                <li className="post-li" key={post.id} style={{ ['--d' as string]: i * 70 + 'ms' }}>
+                  <a
+                    className="post-card"
+                    href={'?post=' + encodeURIComponent(post.id)}
+                    data-source={srcOf(post)}
+                    data-post-id={post.id}
+                    onClick={linkClick(post.id)}
+                  >
+                    <h2 className="card-title">{post.title || ''}</h2>
+                    <p className="card-loc">
+                      <span className={`vis-badge ${bi.cls}`}>{bi.text}</span>
+                      <span className="card-byline">{authorLine(post)}</span>
+                    </p>
+                    <p className="card-excerpt">{post.excerpt || ''}</p>
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
+
+      {/* ── 읽기 뷰 ── */}
+      {showDetail && currentPost && badge ? (
+        <article id="postView" aria-label="글 읽기" data-testid="post-view" data-post-id={currentPost.id}>
+          <header className="head">
+            <button className="icon-btn prj-btn" id="backBtn" type="button" aria-label="목록으로 돌아가기" onClick={() => goBlogList()}>
+              ←
+            </button>
+            <button
+              className="icon-btn more-menu-btn prj-btn"
+              id="moreBtnPost"
+              type="button"
+              aria-label={t('more') || '더보기'}
+              aria-haspopup="dialog"
+              aria-expanded={isMoreOpen}
+              data-testid="more-btn"
+              onClick={openMore}
+            >
+              <span aria-hidden="true">···</span>
+            </button>
+          </header>
+          <div className="post-inner">
+            <div className="post-meta">
+              <h1 className="post-title" id="postTitle">
+                {currentPost.title || ''}
+              </h1>
+              <p className="post-sub">
+                <span className={`vis-badge ${badge.cls}`} id="postVisBadge">
+                  {badge.text}
+                </span>
+                <span className="post-location" id="postLocation">
+                  {authorLine(currentPost)}
+                </span>
+              </p>
+            </div>
+            <div className="post-body" id="postBody">
+              {bodyParagraphs.map((chunk, i) => (
+                <p className="para" key={i}>
+                  {chunk}
+                </p>
+              ))}
+            </div>
+            <PostGallery images={currentPost.images || []} srcs={gallerySrcs} onOpen={(index) => setLightbox(index)} />
+            <div className="post-actions">
+              <button
+                className="share-btn prj-btn prj-btn-primary"
+                id="shareBtn"
+                type="button"
+                data-testid="share-card-btn"
+                onClick={() => openShareCard(currentPost)}
+              >
+                ✨ 공유 카드
+              </button>
+              {editable ? (
+                <div className="owner-actions" id="ownerActions" data-testid="owner-actions">
+                  <button
+                    className="nav-btn prj-btn"
+                    id="toggleVisBtn"
+                    type="button"
+                    data-testid="toggle-vis"
+                    disabled={toggling}
+                    aria-label={currentIsPrivate ? '이 글을 🌐 모두보기로 공개 전환' : '이 글을 🔒 나만보기로 비공개 전환'}
+                    onClick={onToggleVisibility}
+                  >
+                    {currentIsPrivate ? '🌐 공개로' : '🔒 비공개로'}
+                  </button>
+                  <button className="nav-btn prj-btn" id="editBtn" type="button" data-testid="edit-btn" onClick={onEdit}>
+                    ✏️ 수정
+                  </button>
+                  <button
+                    className={`nav-btn prj-btn${deleteArmed ? ' is-armed' : ''}`}
+                    id="deleteBtn"
+                    type="button"
+                    data-testid="delete-btn"
+                    onClick={onDelete}
+                  >
+                    {deleteArmed ? '🗑 정말 삭제?' : '🗑 삭제'}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            {related.length ? (
+              <section className="post-related" id="postRelated" aria-labelledby="postRelatedTitle" data-testid="post-related">
+                <h2 className="related-title" id="postRelatedTitle">
+                  {t('blogRelatedTitle') || '이어서 읽기 · 비슷한 여백'}
+                </h2>
+                <ol className="related-list" id="postRelatedList">
+                  {related.map((p, i) => (
+                    <li className="related-li" key={p.id} style={{ ['--d' as string]: i * 70 + 'ms' }}>
+                      <a
+                        className="related-card"
+                        href={'?post=' + encodeURIComponent(p.id)}
+                        data-post-id={p.id}
+                        onClick={linkClick(p.id)}
+                      >
+                        <span className="related-card-title">{p.title || ''}</span>
+                        <span className="related-card-sub">
+                          {visBadge(p).text} · {authorLine(p) || ''}
+                        </span>
+                        <span className="related-card-excerpt">{p.excerpt || ''}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+            {showNav ? (
+              <nav className="post-nav" id="postNav" aria-label="이전·다음 글">
+                {newer ? (
+                  <button
+                    className="nav-btn prj-btn"
+                    id="prevBtn"
+                    type="button"
+                    aria-label={'이전 글: ' + newer.title}
+                    data-target={newer.id}
+                    onClick={() => openPost(newer.id)}
+                  >
+                    ← 이전 글
+                  </button>
+                ) : null}
+                {older ? (
+                  <button
+                    className="nav-btn prj-btn"
+                    id="nextBtn"
+                    type="button"
+                    aria-label={'다음 글: ' + older.title}
+                    data-target={older.id}
+                    onClick={() => openPost(older.id)}
+                  >
+                    다음 글 →
+                  </button>
+                ) : null}
+              </nav>
+            ) : null}
+          </div>
+        </article>
+      ) : null}
+
+      {/* ── 직링크 진입 — Firestore 응답 전 로딩 뷰 ── */}
+      {waiting ? (
+        <section id="postLoading" aria-label="글 불러오는 중" data-testid="post-loading">
+          <header className="head">
+            <button className="icon-btn prj-btn" id="loadingBackBtn" type="button" aria-label="목록으로 돌아가기" onClick={() => goBlogList()}>
+              ←
+            </button>
+          </header>
+          <p className="list-status post-loading-text" id="postLoadingText" role="status" aria-live="polite">
+            글을 불러오는 중…
+          </p>
+        </section>
+      ) : null}
+
+      {/* 🖼 사진 라이트박스 — 갤러리 사진 탭 시 풀스크린 확대 */}
+      <div
+        className={`lb-backdrop${lightbox !== null ? ' open' : ''}`}
+        id="lightbox"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('lightboxAria') || '사진 크게 보기'}
+        hidden={lightbox === null}
+        aria-hidden={lightbox === null}
+        data-testid="lightbox"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setLightbox(null);
+        }}
+      >
         <button
           type="button"
-          className="glass-btn"
-          data-testid="essay-reload"
-          onClick={() => {
-            void reloadCloud().then((s) => showToast(`여백의 기록 다시 불러옴 · cloud ${s.firestore.status}`));
-          }}
+          className="lb-close prj-btn"
+          id="lightboxClose"
+          aria-label={t('lightboxClose') || '사진 닫기'}
+          onClick={() => setLightbox(null)}
         >
-          Firestore 다시 불러오기
+          ✕
         </button>
+        <figure className="lb-figure" onClick={(event) => event.stopPropagation()}>
+          {lightbox !== null && lightboxUrl ? (
+            <img
+              className="lb-img"
+              id="lightboxImg"
+              alt={`${t('photoAlt') || '글 사진'} ${lightbox + 1}`}
+              decoding="async"
+              src={lightboxUrl}
+            />
+          ) : null}
+          <figcaption className="lb-count" id="lightboxCount">
+            {lightbox !== null && currentPost ? `${lightbox + 1} / ${currentPost.images.length}` : ''}
+          </figcaption>
+        </figure>
       </div>
-    </section>
+
+      {/* ✨ 공유 카드 모달 — src/lib/blogShareCard.js 가 이 root 안의 요소를 조작한다 */}
+      <div ref={shareRootRef} data-testid="blog-share-root">
+        <div className="sc-backdrop" id="shareBackdrop" role="dialog" aria-modal="true" aria-label="공유 카드">
+          <div className="sc-sheet" id="scSheet">
+            <div className="sc-head">
+              <h2 className="sc-title">공유 카드</h2>
+              <button type="button" className="sc-close prj-btn" id="scCloseBtn" aria-label={t('close') || '닫기'}>
+                ✕
+              </button>
+            </div>
+            <div className="sc-preview-wrap">
+              <div className="sc-preview-frame">
+                <img className="sc-preview" id="scPreviewImg" alt="여백의 기록 공유 카드 미리보기" hidden />
+                <div className="sc-loading" id="scLoading">
+                  카드 만드는 중…
+                </div>
+              </div>
+            </div>
+            <div className="sc-actions">
+              <button type="button" className="sc-btn sc-btn-primary prj-btn" id="scShareBtn">
+                공유하기
+              </button>
+              <button type="button" className="sc-btn prj-btn" id="scSaveBtn">
+                카드 저장 (PNG)
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="sc-toast" id="scToast" role="status" aria-live="polite" />
+      </div>
+    </>
   );
 }

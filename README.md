@@ -144,14 +144,14 @@ python3 -m http.server 8000
 브라우저에서 `http://localhost:8000`으로 열면 바로 사용할 수 있습니다.  
 원격 `main` 브랜치에 푸시하면 GitHub Pages(`https://githubjoshuapark.github.io/ThreeLinesDiary/`)로 정적 배포됩니다.
 
-### React + Vite + TypeScript 전환 (`dev` 브랜치 · Step 1~2)
+### React + Vite + TypeScript 전환 (`dev` 브랜치 · Step 1~3)
 
 `dev` 브랜치에서 React 19 + Vite 6 + TypeScript 5.7 단일 SPA 전환을 진행 중입니다. Step 5까지 라이브 GitHub Pages 앱(`index.html`·`blog.html`·`write.html`)은 기존 바닐라 파일을 그대로 유지하며, Vite 엔트리는 `index.vite.html` 입니다.
 
 ```bash
 npm install
 npm run typecheck    # tsc --noEmit (tsconfig.json + tsconfig.node.json)
-npm run build        # typecheck + vite build → dist/index.vite.html
+npm run build        # typecheck + vite build + scripts/copy-vite-assets.mjs → dist/index.vite.html
 npm run preview      # → http://localhost:4173/ThreeLinesDiary/index.vite.html
 ```
 
@@ -161,6 +161,11 @@ npm run preview      # → http://localhost:4173/ThreeLinesDiary/index.vite.html
 - `src/lib/` — 라이브 에셋 TS 이관(`textSimilarity` · `rtdbI18n` · `firebaseAuth` · `essayStore` · `imageCompress` · `imageCache` · `emojiDecorator` + `diaryStorage`)
 - `src/types/diary.ts` — 일기·에세이·인증·i18n·유사도·이모지 타입
 - `src/styles/` — `base.css`(공통 토큰·리셋) + `diary.css`·`blog.css`·`write.css`(`[data-view]` 스코프 이관) + `app.css`
-- `src/layouts/AppLayout.tsx` — 공통 셸(상단 내비게이션 + 뷰 전환 + 더보기/인증/토스트 슬롯 + Step 2 스모크 패널)
-- `src/views/` — `DiaryView`(세 줄 입력·검색·유사도·점진 로딩) · `BlogView`(에세이 건수) · `WriteView`(로그인·이모지·압축)
+- `src/layouts/AppLayout.tsx` — 공통 셸 1벌(`data-view` 스코프 + `.bg` + `<main class="app-main">` + 공통 MoreSheet · AuthModal · Toast · PrjBtnStyle 초기화) — Step 3에서 Step 2 스모크 패널 제거
+- `src/components/common/` — `MoreSheet`(테마 · UI 언어 한/En/日 · 로컬캐시 초기화 · 계정 · 현재 화면 `공유하기` · Step 4 글씨체/글자크기 슬롯 prop) · `AuthModal`(`forced: true` 필수 로그인 가드 · Google · 이메일/비밀번호 · 회원가입 · 비밀번호 재설정 · 인증메일 재전송) · `InAppGuard` · `Toast` · `EmojiPopup`
+- `src/components/diary/` — `CalendarSheet` · `ExportSheet`(.txt/.json/내일 캘린더 .ics·Google) · `FaceSheet` · `MissionSheet`
+- `src/components/blog/related.ts` — 이어서 읽기 · 비슷한 여백(relatedIds 우선 → 코사인 유사도 최대 2편)
+- `src/views/` — `DiaryView`(세 줄 입력·등급/상태 순환·어제 우선순위 칩·달력/연속·지난 일기 1,000건+ 점진 로딩/검색/닮은 칩·일기 공유 카드 1080×1350) · `BlogView`(목록·상세 `?post=`/`#/post/`·WebP 갤러리+라이트박스+IndexedDB 캐시·블로그 공유 카드+QR·작성자 전용 전환/수정/삭제) · `WriteView`(필수 로그인 가드·WebP 사진 5장·✨ 이모지·🔒/🌐 순환토글·`?edit=` 수정)
+- `src/lib/` (Step 3 추가) — `shareCard.js` · `blogShareCard.js` · `prjBtnStyle.js`(라이브 `assets/*.js` ESM 이관 사본 + `.d.ts`) · `routing.ts`(`?post=` · `#/post/` · `?edit=` · `?view=` · `/blog.html` · `/write.html` 호환) · `clearCache.ts` · `inAppBrowserGuard.ts`
+- `scripts/copy-vite-assets.mjs` — 빌드 뒤 dist/ 로 아이콘·`data/posts.json` 복사(preview 에서 라이브 상대 경로 유지)
 - `.github/workflows/ci-vite.yml` — `dev` push · `main` 대상 PR에서 `tsc --noEmit` + `vite build` + `dist/index.vite.html` 확인

@@ -8,7 +8,7 @@ import BlogView from './views/BlogView';
 import DiaryView from './views/DiaryView';
 import WriteView from './views/WriteView';
 
-/** 현재 뷰('diary' | 'blog' | 'write')를 고른다 — Step 3에서 URL 호환 라우터로 확장한다. */
+/** 현재 라우트(일기 · 여백의 기록 · 글쓰기)에 맞는 뷰를 고른다. */
 function AppViewSwitch() {
   const { view } = useApp();
   if (view === 'blog') return <BlogView />;
@@ -17,14 +17,14 @@ function AppViewSwitch() {
 }
 
 /**
- * 세 줄 일기 단일 SPA — Layout + Context 중심 트리 (Step 2)
+ * 세 줄 일기 단일 SPA — Layout + Context 중심 트리 (Step 3)
  *
- *  AppProvider(뷰 · 테마 · i18n · 시트 · 토스트)
+ *  AppProvider(라우트 · 테마 · i18n · 더보기 시트 · 로그인 모달 · 토스트)
  *   └ AuthProvider(Firebase Auth)
  *      └ DiaryProvider(localStorage 일기 · PickleTextSimilarity 검색/유사도)
  *         └ EssayProvider(Firestore essays · Storage · IndexedDB 이미지 캐시 · WebP 압축)
  *            └ EmojiProvider(PickleEmojiDecorator 1,579 키워드)
- *               └ AppLayout(공통 셸 + 스모크 상태) → 현재 뷰
+ *               └ AppLayout(공통 셸 1벌: MoreSheet · AuthModal · Toast) → 현재 뷰
  */
 export default function App() {
   return (

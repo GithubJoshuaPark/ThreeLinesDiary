@@ -1,0 +1,191 @@
+import { useEffect, type ReactNode } from 'react';
+import { LANG_LABEL, UI_LANGS, useApp } from '../../context/AppContext';
+import { useAuthContext } from '../../context/AuthContext';
+import { useDiaryContext } from '../../context/DiaryContext';
+import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
+
+/**
+ * MoreSheet — 공통 더보기 시트 1벌 (Step 3)
+ *
+ * 기존 index.html · blog.html · write.html 에 똑같이 복제돼 있던 `···` 더보기 시트를
+ * AppLayout 1곳에서 하나로 통합했다. 세 뷰가 같은 시트를 쓰고, 항목별로:
+ *   1) `📤 공유하기`     — 현재 화면이 제공할 때만(moreShare) — 일기 공유 카드 · 공개 글 공유 카드
+ *   2) (Step 4 슬롯)     — 글씨체 · 글자 크기 자리는 `step4Slot` prop 으로 준비만 해 둔다 (지금은 비어 있음)
+ *   3) `☀️ / 🌙 테마 전환` — 라이트 ↔ 다크 (tld_theme 공유)
+ *   4) `🌐 UI 언어`       — 한국어 → English → 日本語 순환 (ko → en → ja)
+ *   5) `🧹 로컬캐시 초기화` — flush → CacheStorage · SW 만 비움 (일기 · 설정 · 글 · IndexedDB 보존)
+ *   6) `👤 계정`          — 로그아웃이면 '로그인'(AuthModal 열기), 로그인이면 이메일 + '로그아웃'
+ *
+ *  마크업은 뷰별 스코프 CSS 와 부딪히지 않도록 자체 `app-more-*` 클래스로 그리고 스타일은 src/styles/app.css 가 맡는다.
+ */
+
+export interface MoreSheetProps {
+  /** Step 4 에서 글씨체 고르기 · 글자 크기 UI 가 들어올 자리 */
+  step4Slot?: ReactNode;
+}
+
+export default function MoreSheet({ step4Slot }: MoreSheetProps) {
+  const {
+    isMoreOpen,
+    closeMore,
+    theme,
+    toggleTheme,
+    lang,
+    cycleLang,
+    t,
+    moreShare,
+    openAuth,
+    showToast,
+  } = useApp();
+  const auth = useAuthContext();
+  const diary = useDiaryContext();
+  const isDark = theme === 'dark';
+  const user = auth.user;
+  const signedIn = !!user;
+
+  // ESC 로 닫기 (로그인 모달이 위에 떠 있으면 그쪽이 먼저 처리한다)
+  useEffect(() => {
+    if (!isMoreOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeMore();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMoreOpen, closeMore]);
+
+  const langIndex = UI_LANGS.indexOf(lang) + 1;
+
+  const onShare = () => {
+    if (!moreShare) return;
+    closeMore();
+    moreShare();
+  };
+
+  const onClearCache = () => {
+    closeMore();
+    showToast(CLEAR_CACHE_TOAST, { type: 'info' });
+    void clearScreenCache(() => diary.flush());
+  };
+
+  const onLogin = () => {
+    closeMore();
+    openAuth();
+  };
+
+  const onLogout = () => {
+    void auth.signOut().then((res) => {
+      if (res && res.ok) showToast('로그아웃했어요', { type: 'info' });
+      else showToast('로그아웃하지 못했어요', { type: 'error' });
+    });
+  };
+
+  return (
+    <div
+      className={`fs-backdrop app-more-backdrop${isMoreOpen ? ' open' : ''}`}
+      id="moreBackdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('more')}
+      aria-hidden={!isMoreOpen}
+      data-testid="more-sheet"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeMore();
+      }}
+    >
+      <section className="fs-sheet app-more-sheet">
+        <div className="app-more-head">
+          <h2 className="app-more-title">{t('more')}</h2>
+          <button type="button" className="app-more-close prj-btn" aria-label={t('close')} onClick={closeMore}>
+            닫기
+          </button>
+        </div>
+
+        <div className="app-more-list" data-step4-slot-anchor="after-share">
+          {moreShare ? (
+            <button type="button" className="app-more-item prj-btn" data-testid="more-share" onClick={onShare}>
+              <span className="app-more-main">
+                <span className="app-more-label">{t('moreShare') || '📤 공유하기'}</span>
+                <span className="app-more-desc">{t('moreShareDesc') || '카드 이미지와 링크를 친구에게 보내요'}</span>
+              </span>
+              <span className="app-more-chev" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          ) : null}
+
+          {/* Step 4 슬롯 — 글씨체 고르기 · 글자 크기 (FontSelect · PickleFontSize) */}
+          {step4Slot ? (
+            <div className="app-more-step4" data-testid="more-step4-slot">
+              {step4Slot}
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className="app-more-item prj-btn"
+            data-testid="more-theme"
+            aria-pressed={isDark}
+            aria-label="화이트/다크 테마 전환"
+            onClick={() => toggleTheme()}
+          >
+            <span className="app-more-main">
+              <span className="app-more-label">{t('moreTheme') || '☀️ / 🌙 테마 전환'}</span>
+              <span className="app-more-desc">{t('moreThemeDesc') || '화이트 ↔ 다크 모드'}</span>
+            </span>
+            <span className="app-more-state" data-testid="more-theme-state">
+              {isDark ? '🌙 다크' : '☀️ 라이트'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="app-more-item prj-btn"
+            data-testid="more-lang"
+            aria-label="UI 언어 순환 (한국어 · English · 日本語)"
+            onClick={() => cycleLang()}
+          >
+            <span className="app-more-main">
+              <span className="app-more-label">🌐 UI 언어</span>
+              <span className="app-more-desc">한국어 → English → 日本語</span>
+            </span>
+            <span className="app-more-state" data-testid="more-lang-state" data-lang={lang}>
+              {LANG_LABEL[lang]} · {langIndex}/3
+            </span>
+          </button>
+
+          <button type="button" className="app-more-item prj-btn" data-testid="more-clear-cache" onClick={onClearCache}>
+            <span className="app-more-main">
+              <span className="app-more-label">{t('moreClearCache') || '🧹 로컬캐시 초기화'}</span>
+              <span className="app-more-desc">{t('moreClearCacheDesc') || '일기·설정은 남기고 화면 캐시만 새로고침'}</span>
+            </span>
+            <span className="app-more-chev" aria-hidden="true">
+              ›
+            </span>
+          </button>
+
+          {/* 👤 계정 — 실수로 로그아웃이 눌리지 않도록 시트 맨 아래 */}
+          {signedIn ? (
+            <div className="app-more-item app-more-account" data-testid="more-account">
+              <span className="app-more-label app-more-email" title={user?.email || user?.uid || ''}>
+                👤 {user?.email || user?.displayName || user?.uid}
+              </span>
+              <button type="button" className="app-more-logout" data-testid="more-logout" onClick={onLogout}>
+                로그아웃
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="app-more-item prj-btn" data-testid="more-login" onClick={onLogin}>
+              <span className="app-more-main">
+                <span className="app-more-label">👤 로그인</span>
+                <span className="app-more-desc">Google · 이메일</span>
+              </span>
+              <span className="app-more-chev" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

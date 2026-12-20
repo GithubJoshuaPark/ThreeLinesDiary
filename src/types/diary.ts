@@ -23,10 +23,27 @@ export type Theme = 'light' | 'dark';
 /** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
 export type UiLang = 'ko' | 'en' | 'ja';
 
+/** PickleToast 결 토스트 종류 */
+export type ToastType = 'info' | 'success' | 'warning' | 'error';
+
 export interface ToastMessage {
   id: number;
   text: string;
+  type?: ToastType;
+  duration?: number;
 }
+
+/** SPA 라우트 — URL 호환 라우팅(Step 3) */
+export interface AppRoute {
+  view: AppView;
+  /** blog 상세 글 id (`?post=` · `#/post/{id}`) */
+  postId: string | null;
+  /** write 수정 글 id (`?edit=`) */
+  editId: string | null;
+}
+
+/** 로그인 모달 상태 (`forced: true` — 글쓰기 필수 로그인 가드) */
+export type AuthModalMode = 'login' | 'signup' | 'reset';
 
 /* ── 세 줄 일기 (로컬) ─────────────────────────────────── */
 
