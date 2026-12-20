@@ -1,9 +1,17 @@
-const CACHE_NAME = 'tld-v40';
+const CACHE_NAME = 'tld-v41';
 const ASSETS = [
   './',
   './index.html',
   './blog.html',
   './write.html',
+  './css/diary.css',
+  './css/blog.css',
+  './css/write.css',
+  './js/diary-app.js',
+  './js/diary-ui-init.js',
+  './js/blog-app.js',
+  './js/write-app.js',
+  './js/tld-i18n-boot.js',
   './data/posts.json',
   './data/three-lines-diary_i18n.json',
   './manifest.webmanifest',

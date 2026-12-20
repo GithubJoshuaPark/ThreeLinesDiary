@@ -8,6 +8,7 @@
 
 ## 목적과 핵심 기능
 
+- **🏗️ HTML/CSS/JS 계층화 (2026-12-20 · tld-v41)**: `index.html`(397줄)·`blog.html`(270줄)·`write.html`(230줄)은 순수 마크업만 남기고, `<style>`은 `css/diary.css`(1,730줄)·`css/blog.css`(943줄)·`css/write.css`(631줄)로, 인라인 `<script>`는 `js/diary-app.js`(2,959줄)·`js/diary-ui-init.js`(130줄)·`js/blog-app.js`(852줄)·`js/write-app.js`(600줄)로 분리했습니다. 세 페이지가 똑같이 갖고 있던 UI i18n 부트스트랩(`I18N_BUILTIN` + `initTldI18n`)은 `js/tld-i18n-boot.js`(44줄) 한 파일로 통합했습니다. `<head>`에는 테마 FOUC 방지 인라인 스크립트만 남기고 `css/...`는 `<link rel="stylesheet">`, `js/...`는 외부 `<script src>`로 조립합니다. `sw.js`는 `tld-v41`로 올려 `css/`·`js/` 8개 파일을 프리캐시합니다.
 - **세 줄 입력**: 오늘 날짜 아래 반투명 유리판(`backdrop-filter: blur`) 카드 하나에 세 개의 밑줄 입력 칸을 둡니다.
   1. 오늘 마음에 남은 것
   2. 감사한 것 하나
@@ -27,17 +28,27 @@
 - **계정 · 프로필 (`user_profile/{uid}`)**: 로그인 계정은 Firebase Auth(`joshua-24f46`)가 관리하고, `user_profile/{uid}` 는 그 계정의 동기화 문서(`isEmailVerified`, `joinedDt`, `roles`, `email`, `updatedAt`, `latestLoginDt`)로 본인만 읽습니다. 예전 기기 작성자 프로필(IndexedDB `tld_author_db`)과 닉네임+비밀번호 `user_profile` 문서는 더 이상 쓰지 않습니다. `blog.html` 의 `···` 더보기 시트 맨 아래에서 현재 로그인 이메일을 보고 `로그아웃` 하거나, 로그아웃 상태면 `👤 로그인` 으로 로그인 모달을 열 수 있습니다(실수로 로그아웃이 눌리지 않도록 계정 줄은 시트 맨 아래에 둡니다).
 - **인앱 브라우저 가드 (`assets/inapp-browser-guard.js`)**: 카카오톡·NAVER·Instagram·Facebook·LINE·Android WebView 처럼 Google 로그인이 막히는(403 `disallowed_useragent`) 인앱 브라우저가 감지되면 로그인 모달 상단에 안내 배너를 띄웁니다(액션 버튼 행 `.inapp-guard-actions` 가운데 정렬) — Android 는 `🌐 외부 브라우저로 열기`(`kakaotalk://web/openExternal?url=…` 또는 `intent://…` Chrome) · `🔗 링크 복사`, iOS 는 `🔗 링크 복사` 와 `우측 하단 ··· → Safari로 열기` 안내. 이메일/비밀번호 로그인은 인앱에서도 바로 가능하며 Google 버튼은 403 대신 안내 토스트로 막힙니다. 공통 복사용 모듈(범용 API: `detect` · `buildExternalUrl` · `openExternal` · `copyUrl` · `renderBanner`)입니다.
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
-- **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `<style>` 끝 오버라이드로 통일합니다.
+- **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `css/*.css` 끝 오버라이드로 통일합니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
-- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 4 · `langs: ["ko"]` · 57키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 각 HTML 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
+- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 4 · `langs: ["ko"]` · 57키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 3페이지 공용 `js/tld-i18n-boot.js` 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
 
 ## 디렉터리 구조
 
 ```text
 ThreeLinesDiary/
-├── index.html                  # 본체 — 유리판 세 줄 일기 (HTML + CSS + Vanilla JS)
-├── blog.html                   # 차일드 페이지 《여백의 기록》 — 긴 글 목록 · 읽기 · ✨ 공유 카드 · 로그인 모달 · 본인 글 원탭 🌐↔🔒/수정/삭제
-├── write.html                  # ✍️ 긴 글 쓰기 / 고치기 — Firebase Auth 로그인 강제 · authorUid 소유권 · 🔒 나만보기 ↔ 🌐 모두보기 (PIN 없음)
+├── index.html                  # 본체 마크업 — 유리판 세 줄 일기 (순수 마크업 397줄 · 헤드 FOUC 인라인 스크립트 1개)
+├── blog.html                   # 차일드 《여백의 기록》 마크업 — 긴 글 목록 · 읽기 · ✨ 공유 카드 · 로그인 모달 · 본인 글 원탭 🌐↔🔒/수정/삭제 (270줄)
+├── write.html                  # ✍️ 긴 글 쓰기 / 고치기 마크업 — Firebase Auth 로그인 강제 · authorUid 소유권 · 🔒 나만보기 ↔ 🌐 모두보기 (PIN 없음 · 230줄)
+├── css/
+│   ├── diary.css               # index.html <style> 분리 (1,730줄 — 유리판·시트·롱 바텀시트 오버라이드)
+│   ├── blog.css                # blog.html <style> 분리 (943줄)
+│   └── write.css               # write.html <style> 분리 (631줄)
+├── js/
+│   ├── diary-app.js            # index.html 메인 스크립트 분리 (2,959줄)
+│   ├── diary-ui-init.js        # index.html 초기화 — 스플래시·FontSelect·PickleFontSize·PrjBtnStyle·더보기 시트·SW 등록 (130줄)
+│   ├── blog-app.js             # blog.html 인라인 스크립트 분리 (852줄)
+│   ├── write-app.js            # write.html 인라인 스크립트 분리 (600줄)
+│   └── tld-i18n-boot.js        # 3페이지 공용 UI i18n 부트스트랩 — I18N_BUILTIN 내장 사본 + tldApplyI18n/tldT + RtdbI18n.init (44줄)
 ├── data/
 │   └── posts.json              # 정적 기본 글 데이터 (최신 글이 앞, 원문 보존 · 수정/삭제 불가) — 2026-12-19 현재 posts: [] (오늘 글은 Firestore 🌐 모두보기로 이관)
 │   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 4 · ko 57키)
@@ -61,7 +72,7 @@ ThreeLinesDiary/
 ├── scripts/
 │   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·data-i18n 참조·내장 사본) — 정본은 pickle-prjs-dash-board/scripts/
 │   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify·--embed)
-├── sw.js                       # 서비스 워커 (tld-v40 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
+├── sw.js                       # 서비스 워커 (tld-v41 · css/js 8개 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
 ├── og-image.png                # 공유 미리보기 이미지 (1200×630)
 ├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
 ├── icon-192.png                # PWA 아이콘 (192×192)
