@@ -10,7 +10,8 @@ UI i18n 검증 (`scripts/validate_i18n.py`)
   2. 언어(langs) 간 키 누락·추가, 빈 값, `{placeholder}` 불일치
   3. HTML/JS 미등록 키 참조 — `t('key')` 호출(Daily Express · Dashboard), TLD 는
      `data-i18n*` 속성과 `tldT('key')` 호출
-  4. (선택) index.html 내장 i18n 사전이 `data/` JSON 의 version 과 같은지 — Daily Express
+  4. (선택) HTML/JS 내장 i18n 사전(`const I18N_BUILTIN`)이 `data/` JSON 의 내용과 같은지
+     — Daily Express · Dashboard(`js/dashboard-app.js`) · 세 줄 일기
 
 사용 예 (저장소 루트에서):
     python3 scripts/validate_i18n.py --all
@@ -50,25 +51,36 @@ PROJECTS: dict[str, dict] = {
         "repo": "DailyEnglishExpress",
         "dirs": ["english-expressions-practice", "DailyEnglishExpress"],
         "file": "data/daily-english-express_i18n.json",
-        "scan": ["index.html", "build.py"],
+        "scan": ["js/daily-express-app.js"],
         "ref_mode": "t",
-        "embed_html": [],  # index.html 은 build.py 산출물 — python3 build.py 가 정본 JSON 을 내장 사본으로 심는다
+        # js/daily-express-fallback.js 는 build.py 산출물 — python3 build.py 가 정본 JSON 을 내장 사본으로 심는다
+        "embed_html": ["js/daily-express-fallback.js"],
     },
     "pickle-prjs-dash-board": {
         "repo": "pickle-prjs-dash-board",
         "dirs": ["pickle-prjs-dash-board"],
         "file": "data/pickle-prjs-dash-board_i18n.json",
-        "scan": ["index.html"],
+        # 2026-12-20 HTML/CSS/JS 분리: 앱 스크립트(t('key') 참조 · I18N_BUILTIN 내장 사본)는 js/dashboard-app.js 에 있다
+        "scan": ["index.html", "js/dashboard-app.js"],
         "ref_mode": "t",
-        "embed_html": ["index.html"],
+        "embed_html": ["js/dashboard-app.js"],
     },
     "three-lines-diary": {
         "repo": "ThreeLinesDiary",
         "dirs": ["three-lines-diary-repo", "ThreeLinesDiary"],
         "file": "data/three-lines-diary_i18n.json",
-        "scan": ["index.html", "blog.html", "write.html"],
+        # 2026-12-20 HTML/CSS/JS 분리: 마크업(data-i18n*)은 3개 HTML, tldT 참조는 js/*.js, I18N_BUILTIN 내장 사본은 js/tld-i18n-boot.js
+        "scan": [
+            "index.html",
+            "blog.html",
+            "write.html",
+            "js/diary-app.js",
+            "js/blog-app.js",
+            "js/write-app.js",
+            "js/diary-ui-init.js",
+        ],
         "ref_mode": "tld",
-        "embed_html": ["index.html", "blog.html", "write.html"],
+        "embed_html": ["js/tld-i18n-boot.js"],
     },
 }
 PROJECT_ORDER = ["daily-english-express", "pickle-prjs-dash-board", "three-lines-diary"]
@@ -307,7 +319,7 @@ BUILTIN_JSON_RE = re.compile(r"const\s+I18N_BUILTIN\s*=\s*(\{.*?\});\s*$", re.MU
 
 
 def _extract_builtin_json(text: str):
-    """HTML 안의 `const I18N_BUILTIN = {...};` 내장 사전을 JSON 으로 읽는다."""
+    """HTML/JS 안의 `const I18N_BUILTIN = {...};` 내장 사전을 JSON 으로 읽는다."""
     m = BUILTIN_JSON_RE.search(text)
     if not m:
         return None
@@ -318,21 +330,27 @@ def _extract_builtin_json(text: str):
 
 
 def validate_builtin_sync(project_id: str, payload: dict, project_dir: Path) -> tuple[list[str], str]:
-    """HTML 안의 내장 i18n 사전(`const I18N_BUILTIN = {...};`)이 data 정본과 같은 내용인지 확인한다.
+    """HTML/JS 안의 내장 i18n 사전(`const I18N_BUILTIN = {...};`)이 data 정본과 같은 내용인지 확인한다.
 
+    대상은 `scan` + `embed_html` 파일(예: Dashboard `js/dashboard-app.js`, Daily Express
+    `js/daily-express-fallback.js`) 중 `const I18N_BUILTIN = {...};` 선언을 가진 파일이다.
     내장 사전이 없는 파일은 건너뛴다(skip). 있으면 version/updatedAt 을 뺀 내용 지문이 정본과
     같아야 한다(문자열이 바뀌었는데 내장 사본을 갱신하지 않은 경우 FAIL).
     """
     info = PROJECTS[project_id]
     errors: list[str] = []
     state = "skip"
-    for rel in info.get("scan", []):
+    rels: list[str] = []
+    for rel in list(info.get("scan", [])) + list(info.get("embed_html", [])):
+        if rel not in rels:
+            rels.append(rel)
+    for rel in rels:
         path = project_dir / rel
-        if not path.exists() or path.suffix != ".html":
+        if not path.exists():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if "I18N_BUILTIN" not in text:
-            continue
+        if not BUILTIN_JSON_RE.search(text):
+            continue  # 이 파일에는 내장 i18n 사전 선언이 없다
         embedded = _extract_builtin_json(text)
         if embedded is None:
             errors.append(f"{rel}: 내장 i18n 사전(const I18N_BUILTIN = {{...}};)을 JSON 으로 파싱하지 못했습니다.")

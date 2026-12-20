@@ -21,8 +21,8 @@ Admin SDK 서비스 계정(REST PUT)으로 올리고, 공개 REST GET 으로 읽
     python3 scripts/sync_rtdb_i18n.py --all --dry-run                 # 쓰기 없이 계획만
 
 플래그:
-    --embed      data 정본 JSON 을 HTML 안의 내장 사본(`const I18N_BUILTIN = {...};`)에 다시 심는다
-                 (Daily Express 는 build.py 산출물이라 해당 없음 — python3 build.py 실행)
+    --embed      data 정본 JSON 을 HTML/JS 안의 내장 사본(`const I18N_BUILTIN = {...};`)에 다시 심는다
+                 (Dashboard js/dashboard-app.js · Daily Express js/daily-express-fallback.js = build.py 산출물 — python3 build.py 실행 권장 · 세 줄 일기 js/tld-i18n-boot.js)
     --validate   validate_i18n.py 의 전체 검증(스키마·언어 정합성·placeholder·HTML/JS 참조)을 먼저 통과한 경우에만 진행
     --bump       내용이 RTDB 와 달라졌으면 version +1 · updatedAt(현재 KST) 자동 갱신 후 로컬 JSON 저장
     --diff       로컬 JSON vs RTDB `/i18n/{projectId}` 차이 출력 (같으면 exit 0, 다르면 exit 1)
@@ -193,7 +193,7 @@ EMBED_RE = __import__("re").compile(r"^(\s*const\s+I18N_BUILTIN\s*=\s*)\{.*\}(;\
 
 
 def embed_builtin(project_id: str, payload: dict, source: str) -> list[str]:
-    """로컬 HTML 의 `const I18N_BUILTIN = {...};` 내장 사본을 data 정본 JSON 으로 다시 심는다."""
+    """로컬 HTML/JS 의 `const I18N_BUILTIN = {...};` 내장 사본을 data 정본 JSON 으로 다시 심는다."""
     from validate_i18n import local_project_dir
 
     project_dir = local_project_dir(source)
