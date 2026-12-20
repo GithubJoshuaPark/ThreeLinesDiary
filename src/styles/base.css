@@ -1,0 +1,184 @@
+/* 세 줄 일기 — src/styles/base.css
+ * 라이브 css/diary.css · css/blog.css · css/write.css 세 파일에 복제돼 있던
+ * 공통 토큰(:root · 다크) · 리셋 · 배경/빛망울(.bg/.orb) · keyframes(drift-*)를
+ * SPA 단일 사본으로 통합 정리했다 (2026-12-20 · Step 2 이관).
+ * 뷰별 규칙은 src/styles/diary.css · blog.css · write.css 에서 [data-view="…"] 로 스코프된다.
+ */
+
+
+:root {
+  --bg1: #f5fbf8;
+  --bg2: #f4f2fe;
+  --orb1: #b9f6df;
+  --orb2: #dcd2ff;
+  --orb3: #fff2cc;
+  --orb-a: .82;
+  --orb-b: .72;
+  --orb-c: .85;
+  --ink: #161a22;
+  --soft: #5c6575;
+  --hint: #6a7280;
+  --glass: rgba(255, 255, 255, .82);
+  --glass-border: rgba(255, 255, 255, .98);
+  --glass-shadow: 0 18px 42px rgba(22, 26, 34, .08), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --line: rgba(22, 26, 34, .12);
+  --accent: #0b8f7a;
+  --press: rgba(11, 143, 122, .10);
+  --past-bg: rgba(255, 255, 255, .74);
+  --past-border: rgba(227, 230, 235, .95);
+  --btn-bg: rgba(255, 255, 255, .88);
+  --btn-border: #e3e6eb;
+  color-scheme: light;
+  --err: #b3261e;
+}
+
+
+html[data-theme="dark"] {
+  --bg1: #0f1218;
+  --bg2: #191633;
+  --orb1: #1f4f4b;
+  --orb2: #3d2c7a;
+  --orb3: #1b2d56;
+  --orb-a: .52;
+  --orb-b: .48;
+  --orb-c: .45;
+  --ink: #eef1f6;
+  --soft: #9aa3b2;
+  --hint: #9aa3b2;
+  --glass: rgba(23, 28, 36, .78);
+  --glass-border: rgba(255, 255, 255, .10);
+  --glass-shadow: 0 18px 48px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .16);
+  --accent: #3ec9ae;
+  --press: rgba(62, 201, 174, .14);
+  --past-bg: rgba(23, 28, 36, .72);
+  --past-border: rgba(255, 255, 255, .10);
+  --btn-bg: rgba(30, 36, 47, .88);
+  --btn-border: #2a313d;
+  color-scheme: dark;
+  --err: #ff9b8f;
+}
+
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg1: #0f1218;
+    --bg2: #191633;
+    --orb1: #1f4f4b;
+    --orb2: #3d2c7a;
+    --orb3: #1b2d56;
+    --orb-a: .52;
+    --orb-b: .48;
+    --orb-c: .45;
+    --ink: #eef1f6;
+    --soft: #9aa3b2;
+    --hint: #9aa3b2;
+    --glass: rgba(23, 28, 36, .78);
+    --glass-border: rgba(255, 255, 255, .10);
+    --glass-shadow: 0 18px 48px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .16);
+    --accent: #3ec9ae;
+    --press: rgba(62, 201, 174, .14);
+    --past-bg: rgba(23, 28, 36, .72);
+    --past-border: rgba(255, 255, 255, .10);
+    --btn-bg: rgba(30, 36, 47, .88);
+    --btn-border: #2a313d;
+      --err: #ff9b8f;
+  }
+}
+
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0; padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--bg1);
+  font-family: var(--app-font, 'OngleipRyuryu', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+}
+
+.fs-sheet, .fs-sheet button, .fs-sheet span, .fs-sheet p, .fs-sheet div, .fs-sheet a, .sc-sheet, .sc-sheet button, .sc-sheet span, .sc-sheet p, .sc-sheet div, .sc-sheet a {
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+}
+
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--bg1) 0%, var(--bg2) 100%);
+}
+
+.orb {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.orb-1 {
+  width: 300px; height: 300px; left: -70px; top: -50px;
+  background: radial-gradient(circle at 40% 40%, var(--orb1), transparent 70%);
+  opacity: var(--orb-a);
+  animation: drift-1 28s ease-in-out infinite;
+}
+
+.orb-2 {
+  width: 320px; height: 320px; right: -100px; top: 24%;
+  background: radial-gradient(circle at 45% 45%, var(--orb2), transparent 70%);
+  opacity: var(--orb-b);
+  animation: drift-2 34s ease-in-out infinite;
+}
+
+.orb-3 {
+  width: 280px; height: 280px; left: 14%; bottom: -70px;
+  background: radial-gradient(circle at 50% 50%, var(--orb3), transparent 70%);
+  opacity: var(--orb-c);
+  animation: drift-3 42s ease-in-out infinite;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+input, textarea {
+  -webkit-user-select: text; user-select: text;
+}
+
+@keyframes drift-1 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(28px, 36px, 0) scale(1.07); }
+}
+
+@keyframes drift-2 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-34px, -28px, 0) scale(1.05); }
+}
+
+@keyframes drift-3 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -34px, 0) scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb { animation: none; }
+}

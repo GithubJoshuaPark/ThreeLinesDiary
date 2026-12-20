@@ -8,31 +8,40 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useRtdbI18n } from '../hooks/useRtdbI18n';
+import { useTheme } from '../hooks/useTheme';
+import type { AppView, I18nMeta, I18nSource, Theme, ToastMessage, UiLang } from '../types/diary';
 
 /**
- * 단일 SPA 전역 상태·액션 컨텍스트 — 세 줄 일기 (ThreeLinesDiary)
+ * 단일 SPA 전역 상태·액션 컨텍스트 — 세 줄 일기 (ThreeLinesDiary) · Step 2
  *
- * 기존 3개 HTML(index.html · blog.html · write.html)에 각각 복붙돼 있던 공통 상태를
- * AppProvider 하나로 모은다. Step 1에서는 골격만 세우고, Step 2~3에서 실제 훅·기능을 연결한다.
- *  - view          현재 뷰 'diary' | 'blog' | 'write' (기존 3페이지 이동을 대체)
- *  - theme         라이트(기본) ↔ 다크, localStorage `tld_theme` 공유
- *  - lang          UI 언어 (정본 i18n 은 현재 ko 단일 — 언어를 늘릴 때 langs 에 추가)
+ * Layout + Context 중심 설계: AppProvider 하나가 공통 UI 상태를 들고,
+ * 테마(`useTheme` → localStorage `tld_theme`)와 UI 다국어(`useRtdbI18n` → data JSON + RTDB `/i18n` + 캐시)를
+ * 실제 훅으로 연결한다. 로그인·일기·에세이·이모지 상태는 각각의 Context 가 맡는다.
+ *  - view          현재 뷰 'diary' | 'blog' | 'write'
+ *  - theme         라이트(기본) ↔ 다크 — 기존 `tld_theme` 키 공유 · <html data-theme> 동기화
+ *  - lang / t      UI 언어 ko | en | ja · `t(key, vars)`
  *  - isMoreOpen    공통 더보기 시트(···) 열림
  *  - isAuthOpen    공통 로그인 모달(Firebase Auth) 열림
  *  - toast         공통 토스트 슬롯 메시지
  */
 
-export type AppView = 'diary' | 'blog' | 'write';
+export type { AppView, Theme, UiLang, ToastMessage };
+export { THEME_STORAGE_KEY } from '../lib/diaryStorage';
 
-/** 라이트가 기본값 — 기존 세 페이지와 같은 `tld_theme` 키를 쓴다. */
-export type Theme = 'light' | 'dark';
+/** 토스트 자동 닫힘(ms). */
+export const TOAST_DURATION_MS = 2400;
 
-/** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
-export type UiLang = 'ko' | 'en' | 'ja';
-
-export interface ToastMessage {
-  id: number;
-  text: string;
+export interface I18nState {
+  lang: UiLang;
+  t: (key: string, vars?: Record<string, unknown>) => string;
+  strings: Record<string, string>;
+  status: string;
+  source: I18nSource;
+  version: number;
+  langs: string[];
+  meta: I18nMeta;
+  refresh: () => Promise<I18nMeta>;
 }
 
 export interface AppContextValue {
@@ -42,12 +51,16 @@ export interface AppContextValue {
 
   // 테마
   theme: Theme;
+  isDark: boolean;
   setTheme: (theme: Theme) => void;
-  toggleTheme: () => void;
+  toggleTheme: () => Theme;
 
-  // UI 언어
+  // UI 언어 (i18n)
   lang: UiLang;
   setLang: (lang: UiLang) => void;
+  cycleLang: () => UiLang;
+  t: (key: string, vars?: Record<string, unknown>) => string;
+  i18n: I18nState;
 
   // 공통 더보기 시트
   isMoreOpen: boolean;
@@ -65,23 +78,9 @@ export interface AppContextValue {
   dismissToast: () => void;
 }
 
-/** 기존 index.html·blog.html·write.html 과 공유하는 테마 저장 키. */
-export const THEME_STORAGE_KEY = 'tld_theme';
-
-/** 토스트 자동 닫힘(ms). */
-export const TOAST_DURATION_MS = 2400;
-
 const AppContext = createContext<AppContextValue | null>(null);
 
-function readStoredTheme(): Theme {
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === 'dark' || stored === 'light') return stored;
-  } catch {
-    /* localStorage 사용 불가 — 라이트 기본값 유지 */
-  }
-  return 'light';
-}
+export const UI_LANGS: readonly UiLang[] = ['ko', 'en', 'ja'];
 
 export interface AppProviderProps {
   children: ReactNode;
@@ -91,30 +90,15 @@ export interface AppProviderProps {
 
 export function AppProvider({ children, initialView = 'diary' }: AppProviderProps) {
   const [view, setView] = useState<AppView>(initialView);
-  const [theme, setThemeState] = useState<Theme>(readStoredTheme);
+  const { theme, isDark, setTheme, toggleTheme } = useTheme();
   const [lang, setLang] = useState<UiLang>('ko');
+  const i18nHook = useRtdbI18n(lang);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const toastSeq = useRef(0);
   const toastTimer = useRef<number | null>(null);
-
-  // <html data-theme> 와 `tld_theme` 를 함께 맞춘다 — 첫 페인트 FOUC 스크립트와 같은 규칙.
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      /* 저장이 막혀도 이번 화면의 테마는 유지한다 */
-    }
-  }, [theme]);
-
-  const setTheme = useCallback((next: Theme) => setThemeState(next), []);
-  const toggleTheme = useCallback(
-    () => setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark')),
-    [],
-  );
 
   const openMore = useCallback(() => setIsMoreOpen(true), []);
   const closeMore = useCallback(() => setIsMoreOpen(false), []);
@@ -129,6 +113,15 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const showToast = useCallback((text: string) => {
     toastSeq.current += 1;
     setToast({ id: toastSeq.current, text });
+  }, []);
+
+  const cycleLang = useCallback((): UiLang => {
+    let next: UiLang = 'en';
+    setLang((prev) => {
+      next = UI_LANGS[(UI_LANGS.indexOf(prev) + 1) % UI_LANGS.length];
+      return next;
+    });
+    return next;
   }, []);
 
   // 토스트 자동 닫힘 — 새 토스트가 오면 이전 타이머를 교체한다.
@@ -147,15 +140,34 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     };
   }, [toast]);
 
+  const i18n = useMemo<I18nState>(
+    () => ({
+      lang,
+      t: i18nHook.t,
+      strings: i18nHook.strings,
+      status: i18nHook.status,
+      source: i18nHook.source,
+      version: i18nHook.version,
+      langs: i18nHook.langs,
+      meta: i18nHook.meta,
+      refresh: i18nHook.refresh,
+    }),
+    [lang, i18nHook.t, i18nHook.strings, i18nHook.status, i18nHook.source, i18nHook.version, i18nHook.langs, i18nHook.meta, i18nHook.refresh],
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       view,
       setView,
       theme,
+      isDark,
       setTheme,
       toggleTheme,
       lang,
       setLang,
+      cycleLang,
+      t: i18nHook.t,
+      i18n,
       isMoreOpen,
       openMore,
       closeMore,
@@ -169,9 +181,13 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     [
       view,
       theme,
+      isDark,
       setTheme,
       toggleTheme,
       lang,
+      cycleLang,
+      i18nHook.t,
+      i18n,
       isMoreOpen,
       openMore,
       closeMore,
