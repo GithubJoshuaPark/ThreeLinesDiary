@@ -1,0 +1,24 @@
+{
+  "name": "three-lines-diary",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "세 줄 일기 (ThreeLinesDiary) — Step 1 Vite 6 + React 19 + TypeScript 5.7 골격 (라이브 GitHub Pages 앱은 Step 5까지 기존 index.html · blog.html · write.html 유지)",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}

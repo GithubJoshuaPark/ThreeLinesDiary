@@ -1,0 +1,8 @@
+# Node / Vite 빌드 산출물 — 재생성 가능하므로 커밋하지 않는다.
+node_modules/
+dist/
+.vite/
+
+# OS·편집기 찌꺼기
+.DS_Store
+*.log
