@@ -9,9 +9,9 @@ UI i18n 검증 (`scripts/validate_i18n.py`)
   1. 공통 스키마 — projectId · version(정수 ≥1) · updatedAt(ISO-8601) · defaultLang · langs · strings
   2. 언어(langs) 간 키 누락·추가, 빈 값, `{placeholder}` 불일치
   3. HTML/JS 미등록 키 참조 — `t('key')` 호출(Daily Express · Dashboard · 세 줄 일기 Vite `src/**/*.{ts,tsx}`),
-     TLD 는 `data-i18n*` 속성과 `tldT('key')` 호출
+     TLD 는 `index.html` 의 `data-i18n*` 속성과 소스의 `tldT('key')` 호출도 함께 검사
   4. (선택) HTML/JS 내장 i18n 사전(`const I18N_BUILTIN`)이 `data/` JSON 의 내용과 같은지
-     — Daily Express · Dashboard(`js/dashboard-app.js`) · 세 줄 일기
+     — Daily Express · Dashboard(`js/dashboard-app.js`) (세 줄 일기 Vite 는 정본 JSON 을 빌드에 직접 import)
 
 사용 예 (저장소 루트에서):
     python3 scripts/validate_i18n.py --all
@@ -69,21 +69,12 @@ PROJECTS: dict[str, dict] = {
         "repo": "ThreeLinesDiary",
         "dirs": ["three-lines-diary-repo", "ThreeLinesDiary"],
         "file": "data/three-lines-diary_i18n.json",
-        # 2026-12-20 HTML/CSS/JS 분리: 마크업(data-i18n*)은 3개 HTML, tldT 참조는 js/*.js, I18N_BUILTIN 내장 사본은 js/tld-i18n-boot.js
-        # 2026-12-20 Step 4: React + Vite 전환 소스(src/**/*.ts · src/**/*.tsx)의 `t('key')` 참조도 함께 검사한다.
-        "scan": [
-            "index.html",
-            "blog.html",
-            "write.html",
-            "js/diary-app.js",
-            "js/blog-app.js",
-            "js/write-app.js",
-            "js/diary-ui-init.js",
-            "src/**/*.ts",
-            "src/**/*.tsx",
-        ],
+        # 2026-12-20 Step 5: React + Vite 단일 SPA 라이브 전환 — 스캔 대상은 Vite 엔트리 index.html 과
+        # src/**/*.{ts,tsx} 의 `t('key')` 참조다. 정본 JSON 은 src/hooks/useRtdbI18n.ts 가 빌드에 직접 import 하므로
+        # 별도 `const I18N_BUILTIN` 내장 사본(embed_html)은 없다. (구 바닐라 blog/write/html·css·js·assets 삭제)
+        "scan": ["index.html", "src/**/*.ts", "src/**/*.tsx"],
         "ref_mode": "tld",
-        "embed_html": ["js/tld-i18n-boot.js"],
+        "embed_html": [],
     },
 }
 PROJECT_ORDER = ["daily-english-express", "pickle-prjs-dash-board", "three-lines-diary"]

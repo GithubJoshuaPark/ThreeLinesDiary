@@ -6,9 +6,11 @@
 - **라이브 URL**: https://githubjoshuapark.github.io/ThreeLinesDiary/
 - **저장소**: https://github.com/GithubJoshuaPark/ThreeLinesDiary
 
+> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`tld-v42`), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
+
 ## 목적과 핵심 기능
 
-- **🏗️ HTML/CSS/JS 계층화 (2026-12-20 · tld-v41)**: `index.html`(397줄)·`blog.html`(270줄)·`write.html`(230줄)은 순수 마크업만 남기고, `<style>`은 `css/diary.css`(1,730줄)·`css/blog.css`(943줄)·`css/write.css`(631줄)로, 인라인 `<script>`는 `js/diary-app.js`(2,959줄)·`js/diary-ui-init.js`(130줄)·`js/blog-app.js`(852줄)·`js/write-app.js`(600줄)로 분리했습니다. 세 페이지가 똑같이 갖고 있던 UI i18n 부트스트랩(`I18N_BUILTIN` + `initTldI18n`)은 `js/tld-i18n-boot.js`(44줄) 한 파일로 통합했습니다. `<head>`에는 테마 FOUC 방지 인라인 스크립트만 남기고 `css/...`는 `<link rel="stylesheet">`, `js/...`는 외부 `<script src>`로 조립합니다. `sw.js`는 `tld-v41`로 올려 `css/`·`js/` 8개 파일을 프리캐시합니다.
+- **🚀 React 19 + Vite 6 + TypeScript 5.7 단일 SPA (2026-12-20 · Step 5 · tld-v42)**: 라이브 엔트리는 루트 `index.html` 하나이며 `src/main.tsx` → `src/App.tsx`(Provider 트리: App → Auth → Diary → Essay → Emoji → Font → AppLayout)로 뜹니다. 화면은 `src/views/DiaryView.tsx`(일기) · `BlogView.tsx`(《여백의 기록》) · `WriteView.tsx`(✍️ 글쓰기)이고, URL 라우팅(`src/lib/routing.ts`)이 `?view=diary|blog|write` · `?post={id}` · `#/post/{id}` · `?edit={id}` 를 처리합니다. `public/` 의 정적 자산(아이콘 · manifest · `sw.js` · `data/` · iOS 스플래시 12종 · URL 호환 `blog.html`/`write.html`)이 `dist/` 로 복사되고, `src/` 는 해시 번들 `assets/index-<hash>.js|css` 로 묶입니다. 바닐라 시절의 루트 `blog.html`·`write.html`·`sw.js`·`css/`·`js/`·`assets/` 는 Step 5 에서 정리했습니다. `public/sw.js`(`tld-v42`)는 설치 시 해시 번들을 프리캐시하고, 네비게이션은 Network-First + SPA 셸 폴백 · 해시 자산은 Cache-First · `data/` 는 Network-First 로 동작하며 activate 에서 이전 `tld-v41` 캐시를 삭제합니다.
 - **세 줄 입력**: 오늘 날짜 아래 반투명 유리판(`backdrop-filter: blur`) 카드 하나에 세 개의 밑줄 입력 칸을 둡니다.
   1. 오늘 마음에 남은 것
   2. 감사한 것 하나
@@ -30,58 +32,50 @@
 - **설정 공유**: `tld_theme` · `tld_font` · `tld_font_size_step`(`localStorage`)을 본체 `index.html`과 차일드 `blog.html`·`write.html`이 그대로 공유합니다 — 어느 쪽에서 글씨체·글자 크기·테마를 바꿔도 양쪽이 같이 바뀝니다.
 - **모든 바텀시트·모달 롱 슬라이드**: 더보기 · 달력 · 얼굴 갈아 끼우기 · 글씨체 · 내보내기 · 가치관 · 월간/연간 회고 · 공유 카드 · 비밀번호 모달이 모두 화면 맨 아래에 밀착한 한 장의 시트(`.fs-backdrop`/`.fs-sheet`, `.sc-backdrop`/`.sc-sheet`)로 열립니다 — 상단만 둥근 모서리(28px), 높이 76dvh~92dvh(390×844에서 641~776px), 기본 `translateY(100%)` → `.open` `translateY(0)`로 `0.38s cubic-bezier(0.22, 1, 0.36, 1)` 슬라이드, 배경은 `opacity 0.28s ease` 페이드(`prefers-reduced-motion` 존중). `assets/font-select.js`·`assets/share-card.js`는 그대로 두고 세 페이지의 `css/*.css` 끝 오버라이드로 통일합니다.
 - **라이트 / 다크 모드**: 화이트가 기본이고 `tld_theme === 'dark'`일 때만 밤 화면으로 바뀝니다.
-- **UI i18n (2026-12-19)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 4 · `langs: ["ko"]` · 57키)이고 `assets/rtdb-i18n.js`가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ `./data/three-lines-diary_i18n.json` 정적 폴백 → ④ 3페이지 공용 `js/tld-i18n-boot.js` 내장 `I18N_BUILTIN` 순으로 적용합니다. 문구 요소는 `data-i18n`·`data-i18n-placeholder`·`data-i18n-aria-label`·`data-i18n-title`으로 연결하고 `scripts/validate_i18n.py`(검증) · `scripts/sync_rtdb_i18n.py`(`--bump --embed --deploy --verify`)로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
+- **UI i18n (2026-12-19 · Step 5 현행)**: UI 문구 정본은 `data/three-lines-diary_i18n.json`(`projectId` `three-lines-diary` · `version` 4 · `langs: ["ko"]` · 57키, 런타임 사본 `public/data/`)이고 `src/hooks/useRtdbI18n.ts` → `src/lib/rtdbI18n.ts` 가 ① 기기 `localStorage` 캐시(`three-lines-diary_i18n_v1`) 동기 로드 → ② Firebase RTDB `/i18n/three-lines-diary` 버전 비교 후 최신 strings → ③ 정적 JSON 폴백 → ④ Vite 빌드에 직접 import 한 내장 JSON 순으로 적용합니다. React 컴포넌트는 `t('key')` 로 문구를 읽고, `scripts/validate_i18n.py`(검증, scan = `index.html` + `src/**/*.{ts,tsx}`) · `scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` 로 갱신합니다. RTDB `/i18n`은 공개 읽기 전용입니다.
 
 ## 디렉터리 구조
 
 ```text
 ThreeLinesDiary/
-├── index.html                  # 본체 마크업 — 유리판 세 줄 일기 (순수 마크업 397줄 · 헤드 FOUC 인라인 스크립트 1개)
-├── blog.html                   # 차일드 《여백의 기록》 마크업 — 긴 글 목록 · 읽기 · ✨ 공유 카드 · 로그인 모달 · 본인 글 원탭 🌐↔🔒/수정/삭제 (270줄)
-├── write.html                  # ✍️ 긴 글 쓰기 / 고치기 마크업 — Firebase Auth 로그인 강제 · authorUid 소유권 · 🔒 나만보기 ↔ 🌐 모두보기 (PIN 없음 · 230줄)
-├── css/
-│   ├── diary.css               # index.html <style> 분리 (1,730줄 — 유리판·시트·롱 바텀시트 오버라이드)
-│   ├── blog.css                # blog.html <style> 분리 (943줄)
-│   └── write.css               # write.html <style> 분리 (631줄)
-├── js/
-│   ├── diary-app.js            # index.html 메인 스크립트 분리 (2,959줄)
-│   ├── diary-ui-init.js        # index.html 초기화 — 스플래시·FontSelect·PickleFontSize·PrjBtnStyle·더보기 시트·SW 등록 (130줄)
-│   ├── blog-app.js             # blog.html 인라인 스크립트 분리 (852줄)
-│   ├── write-app.js            # write.html 인라인 스크립트 분리 (600줄)
-│   └── tld-i18n-boot.js        # 3페이지 공용 UI i18n 부트스트랩 — I18N_BUILTIN 내장 사본 + tldApplyI18n/tldT + RtdbI18n.init (44줄)
-├── data/
-│   └── posts.json              # 정적 기본 글 데이터 (최신 글이 앞, 원문 보존 · 수정/삭제 불가) — 2026-12-19 현재 posts: [] (오늘 글은 Firestore 🌐 모두보기로 이관)
-│   └── three-lines-diary_i18n.json # ★ UI i18n 정본 (projectId three-lines-diary · version 4 · ko 57키)
-├── assets/
-│   ├── font-select.js          # FontSelect 공통 글씨체 선택 시트 (tld_font)
-│   ├── font-size-toggle.js     # PickleFontSize 4단계 글자 크기 순환토글 (tld_font_size_step)
-│   ├── prj-btn-style.js        # PrjBtnStyle 공통 유리 버튼
-│   ├── image-compress.js       # PickleImageCompress — 공통 WebP 이미지 압축(공통 복사용 · Dashboard 사본과 동일)
-│   ├── image-cache.js          # PickleImageCache — 기기 IndexedDB 이미지 캐시 db tld_image_cache_v1(공통 복사용 · Dashboard 사본과 동일)
-│   ├── text-similarity.js      # PickleTextSimilarity — 사전 토큰화 · 역인덱스 검색 · TF-IDF 코사인 유사도(공통 복사용 · Dashboard 사본과 동일)
-│   ├── emoji-decorator.js      # PickleEmojiDecorator — 이모지 데코레이터 + 극단적 단순 팝업(공통 복사용 · Dashboard 사본과 동일)
-│   ├── share-card.js           # 《세 줄 일기》 전용 1080×1350 유리 공유 카드
-│   ├── blog-share-card.js      # 《여백의 기록》 전용 1080×1350 유리 공유 카드 + 글 직링크 QR (BlogShareCard)
-│   ├── essay-store.js          # EssayStore — Firestore essays(🌐 public · 🔒 private 본인만) · authorUid 소유권 · 예전 localStorage 🔒 하위 호환 · 원탭 toggleVisibility
-│   ├── rtdb-i18n.js            # localStorage 캐시 + Firebase RTDB /i18n/{projectId} + 정적 JSON 폴백
-│   ├── firebase-auth.js        # TldFirebaseAuth — Firebase Auth 11.10.0 (Google 즉시 로그인 · 이메일/비밀번호 · 인증 메일) + user_profile/{uid} [공통 복사용 모듈]
-│   ├── auth-ui.js              # TldAuthUI — #authOverlay 로그인 모달 컨트롤러(강제 모드 · PickleToast · 인앱 가드 배너)
-│   ├── pickle-toast.js         # PickleToast — 공통 유리 토스트 [공통 복사용 모듈]
-│   ├── inapp-browser-guard.js  # InAppBrowserGuard — 인앱 브라우저 감지 · 외부 브라우저 URL · 링크 복사 · 안내 배너 [공통 복사용 모듈]
-├── manifest.webmanifest        # PWA 홈 화면 추가 매니페스트
+├── index.html                  # ★ Vite 엔트리 — OG/Twitter · manifest · 아이콘 · iOS 스플래시 12종 링크 · FOUC 방지 테마 스크립트 · <div id="root"> · /src/main.tsx
+├── package.json · package-lock.json  # React 19 · Vite 6 · TypeScript 5.7 (dev · build · typecheck · preview)
+├── vite.config.ts              # base '/ThreeLinesDiary/' · outDir 'dist' · @vitejs/plugin-react
+├── tsconfig.json · tsconfig.node.json
+├── src/
+│   ├── main.tsx                # createRoot · 스타일 import · 프로덕션 SW 등록(BASE_URL + sw.js)
+│   ├── App.tsx                 # Provider 트리 + 현재 라우트 뷰 전환
+│   ├── views/                  # DiaryView · BlogView · WriteView
+│   ├── components/
+│   │   ├── common/             # MoreSheet · AuthModal · InAppGuard · Toast · EmojiPopup · FontSelectModal · FontSizeToggle · PwaSplash
+│   │   ├── diary/              # CalendarSheet · ExportSheet · FaceSheet · MissionSheet · MonthlyReviewSheet · AnnualReviewSheet
+│   │   └── blog/related.ts     # 이어서 읽기 · 비슷한 여백
+│   ├── context/                # AppContext · AuthContext · DiaryContext · EssayContext · EmojiContext · FontContext
+│   ├── hooks/                  # useTheme · useRtdbI18n · useAuth · useDiaryStore · useEssayStore · useEmojiDecorator · useFontSelect · useFontSize
+│   ├── lib/                    # routing · diaryStorage · essayStore · firebaseAuth · firebaseConfig · rtdbI18n · textSimilarity · imageCompress · imageCache · emojiDecorator · shareCard.js · blogShareCard.js · prjBtnStyle.js · reviewStats · reviewCard · clearCache · inAppBrowserGuard
+│   ├── styles/                 # base.css · diary.css · blog.css · write.css([data-view] 스코프) · app.css · font-size.css · font-select.css
+│   └── types/diary.ts
+├── public/                     # Vite 가 dist/ 로 그대로 복사
+│   ├── blog.html               # URL 호환 리다이렉트 → ./?view=blog(&post=…)
+│   ├── write.html              # URL 호환 리다이렉트 → ./?view=write(&edit=…)
+│   ├── sw.js                   # Service Worker (CACHE_NAME = 'tld-v42')
+│   ├── manifest.webmanifest    # PWA 매니페스트
+│   ├── apple-touch-icon.png · icon-192.png · icon-512.png · favicon-32.png · og-image.png
+│   ├── assets/splash/          # iOS 네이티브 런치 이미지 12종
+│   └── data/                   # 런타임 fetch 용 사본 (posts.json · three-lines-diary_i18n.json) — 루트 data/ 와 동일 유지
+├── data/                       # ★ 정본 — Vite 가 빌드에 직접 import
+│   ├── posts.json              # 통합 글 자료 (version 1 · tracks · posts[]) — 2026-12-19 현재 posts: []
+│   └── three-lines-diary_i18n.json  # ★ UI i18n 정본 (projectId three-lines-diary · version 4 · ko 57키)
 ├── scripts/
-│   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·data-i18n 참조·내장 사본) — 정본은 pickle-prjs-dash-board/scripts/
-│   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify·--embed)
-├── sw.js                       # 서비스 워커 (tld-v41 · css/js 8개 · UI i18n · Auth 모듈 프리캐시 포함, 같은 오리진만 Cache-First, 쿼리 무시 매칭)
-├── og-image.png                # 공유 미리보기 이미지 (1200×630)
-├── apple-touch-icon.png        # iOS 홈 화면 아이콘 (180×180)
-├── icon-192.png                # PWA 아이콘 (192×192)
-├── icon-512.png                # PWA 아이콘 (512×512)
-├── favicon-32.png              # 파비콘 (32×32)
+│   ├── validate_i18n.py        # i18n 검증 (스키마·언어 정합성·placeholder·src의 t('key') 참조) — 정본은 pickle-prjs-dash-board/scripts/
+│   └── sync_rtdb_i18n.py       # data/*_i18n.json → RTDB /i18n/{projectId} (--bump·--diff·--deploy·--verify)
+├── .github/workflows/
+│   ├── deploy-pages.yml        # main 푸시/workflow_dispatch → build(dist/) → actions/deploy-pages (공식 2-job)
+│   └── ci-vite.yml             # dev push · main 대상 PR → npm ci · typecheck · build · dist 확인
 ├── AGENTS.md                   # 로컬 에이전트 정본 지침서
 ├── CLAUDE.md                   # AGENTS.md 연결 문서
 ├── .agents/                    # rules/ · skills/ (디자인·배포 규칙, 실행 레시피)
-└── README.md                   # 프로젝트 소개 및 배포 안내
+└── README.md
 ```
 
 ## 긴 글(여백의 기록) 추가
@@ -116,7 +110,7 @@ ThreeLinesDiary/
 
 ## 글의 세 곳 (병합 조회)
 
-`blog.html`의 목록은 `assets/essay-store.js`가 세 곳을 병합해 최신순(`date` 내림차순, 같으면 `createdAt` 내림차순)으로 그립니다.
+blog 뷰(`?view=blog` · `src/views/BlogView.tsx`)의 목록은 `src/lib/essayStore.ts`가 세 곳을 병합해 최신순(`date` 내림차순, 같으면 `createdAt` 내림차순)으로 그립니다.
 
 | 출처 | 저장 위치 | 배지 | 보이기 · 수정 · 삭제 |
 |---|---|---|---|
@@ -129,50 +123,24 @@ ThreeLinesDiary/
 - Firestore 보안 규칙 정본은 `pickle-prjs-dash-board/firebase/firestore.rules` 이고 `scripts/firebase_firestore_rules.py --deploy --yes` 로 배포합니다(2026-12-19 `essays` · `user_profile/{uid}` 일원화). 오늘 글 `essays/2026-12-19-unfinished-floor-house` 에는 `authorUid: "GxYJK9QReLYWOZitfF7i5iLonmH2"` · `visibility: "public"` 이 들어 있습니다.
 - `user_profile/{uid}` 는 Firebase Auth 계정 문서(본인만 읽기)입니다. 예전 PIN 프로필(`nickname`·`pinHash`·`salt`) 규칙과 코드는 제거됐습니다.
 - Firestore 실패·권한 오류가 나도 `data/posts.json` 은 그대로 보이고 화면은 깨지지 않습니다.
-- Firestore JS SDK(11.10.0)·Firebase Auth SDK(11.10.0)는 필요할 때만 gstatic CDN ESM을 `import()` 합니다. `sw.js`는 같은 오리진 정적 자산만 캐싱하고 `firestore.googleapis.com`·`identitytoolkit.googleapis.com`·`gstatic.com` 같은 외부 요청은 가로채지 않습니다.
+- Firestore JS SDK(11.10.0)·Firebase Auth SDK(11.10.0)는 필요할 때만 gstatic CDN ESM을 `import()` 합니다. `public/sw.js`는 같은 오리진 정적 자산만 다루고 `firestore.googleapis.com`·`identitytoolkit.googleapis.com`·`gstatic.com` 같은 외부 요청은 가로채지 않습니다.
 
 ## 로컬 실행 및 배포 방법
 
-외부 빌드 도구나 백엔드가 없는 순수 정적 사이트입니다.
+Node 22 기준입니다.
 
 ```bash
 git clone https://github.com/GithubJoshuaPark/ThreeLinesDiary.git
 cd ThreeLinesDiary
-python3 -m http.server 8000
+npm ci                           # package-lock.json 기준 클린 설치
+npm run typecheck                # tsc --noEmit (tsconfig.json + tsconfig.node.json) — 0 errors
+npm run build                    # typecheck + vite build → dist/
+npm run preview                  # → http://localhost:4173/ThreeLinesDiary/
+npm run dev                      # 개발 서버(HMR · SW 미등록)
 ```
 
-브라우저에서 `http://localhost:8000`으로 열면 바로 사용할 수 있습니다.  
-원격 `main` 브랜치에 푸시하면 GitHub Pages(`https://githubjoshuapark.github.io/ThreeLinesDiary/`)로 정적 배포됩니다.
-
-### React + Vite + TypeScript 전환 (`dev` 브랜치 · Step 1~4)
-
-`dev` 브랜치에서 React 19 + Vite 6 + TypeScript 5.7 단일 SPA 전환을 진행 중입니다. Step 5까지 라이브 GitHub Pages 앱(`index.html`·`blog.html`·`write.html`)은 기존 바닐라 파일을 그대로 유지하며, Vite 엔트리는 `index.vite.html` 입니다.
-
-```bash
-npm install
-npm run typecheck    # tsc --noEmit (tsconfig.json + tsconfig.node.json)
-npm run build        # typecheck + vite build (public/ 정적 자산이 dist/ 로 함께 복사됨) → dist/index.vite.html
-npm run preview      # → http://localhost:4173/ThreeLinesDiary/index.vite.html
-```
-
-- `src/context/AppContext.tsx` — 전역 상태(뷰 · 테마 · UI 언어 · 더보기 시트 · 로그인 모달 · 토스트) + Step 2: `useTheme`·`useRtdbI18n` 연결
-- `src/context/` — `AuthContext` · `DiaryContext` · `EssayContext` · `EmojiContext` (Layout + Context 중심)
-- `src/hooks/` — `useTheme` · `useRtdbI18n` · `useAuth` · `useDiaryStore` · `useEssayStore` · `useEmojiDecorator`
-- `src/lib/` — 라이브 에셋 TS 이관(`textSimilarity` · `rtdbI18n` · `firebaseAuth` · `essayStore` · `imageCompress` · `imageCache` · `emojiDecorator` + `diaryStorage`)
-- `src/types/diary.ts` — 일기·에세이·인증·i18n·유사도·이모지 타입
-- `src/styles/` — `base.css`(공통 토큰·리셋) + `diary.css`·`blog.css`·`write.css`(`[data-view]` 스코프 이관) + `app.css`
-- `src/layouts/AppLayout.tsx` — 공통 셸 1벌(`data-view` 스코프 + `.bg` + `<main class="app-main">` + 공통 MoreSheet · AuthModal · Toast · PrjBtnStyle 초기화) — Step 3에서 Step 2 스모크 패널 제거
-- `src/components/common/` — `MoreSheet`(테마 · UI 언어 한/En/日 · 로컬캐시 초기화 · 계정 · 현재 화면 `공유하기` · Step 4 글씨체/글자크기 슬롯 prop) · `AuthModal`(`forced: true` 필수 로그인 가드 · Google · 이메일/비밀번호 · 회원가입 · 비밀번호 재설정 · 인증메일 재전송) · `InAppGuard` · `Toast` · `EmojiPopup`
-- `src/components/diary/` — `CalendarSheet` · `ExportSheet`(.txt/.json/내일 캘린더 .ics·Google) · `FaceSheet` · `MissionSheet`
-- `src/components/blog/related.ts` — 이어서 읽기 · 비슷한 여백(relatedIds 우선 → 코사인 유사도 최대 2편)
-- `src/views/` — `DiaryView`(세 줄 입력·등급/상태 순환·어제 우선순위 칩·달력/연속·지난 일기 1,000건+ 점진 로딩/검색/닮은 칩·일기 공유 카드 1080×1350) · `BlogView`(목록·상세 `?post=`/`#/post/`·WebP 갤러리+라이트박스+IndexedDB 캐시·블로그 공유 카드+QR·작성자 전용 전환/수정/삭제) · `WriteView`(필수 로그인 가드·WebP 사진 5장·✨ 이모지·🔒/🌐 순환토글·`?edit=` 수정)
-- `src/lib/` (Step 3 추가) — `shareCard.js` · `blogShareCard.js` · `prjBtnStyle.js`(라이브 `assets/*.js` ESM 이관 사본 + `.d.ts`) · `routing.ts`(`?post=` · `#/post/` · `?edit=` · `?view=` · `/blog.html` · `/write.html` 호환) · `clearCache.ts` · `inAppBrowserGuard.ts`
-- `src/hooks/` (Step 4) — `useFontSelect`(글씨체 7종 · `tld_font` · `--app-font`/`--font-scale`) · `useFontSize`(4단계 `tld_font_size_step` · 0/+2/+4/+6px · `--fs-delta` · `rebase`) · `src/context/FontContext.tsx`(`FontProvider` — 3개 뷰 공용 1벌)
-- `src/components/common/` (Step 4) — `FontSelectModal`(글씨체 고르기 시트 1벌) · `FontSizeToggle` + `FontSizeBadge`(4단계 순환토글) · `PwaSplash`(앱 내 2단 스플래시 `#pwaSplash` · 680ms 페이드아웃 · 380ms 제거 · 2500ms 폴백)
-- `src/components/diary/` (Step 4) — `MonthlyReviewSheet`(달력 `✨ 이 달 회고 카드` → 1080×1350 PNG) · `AnnualReviewSheet`(월간 비교 4지표 · 12개월 막대 그래프 · 연도 이동 · 연간 회고 카드 1080×1350 PNG)
-- `src/lib/` (Step 4) — `reviewStats.ts`(`collectDayRecords`·`buildAnnualReport`·`deltaInfo`) · `reviewCard.ts`(월간 `drawMonthlyCard` · 연간 `drawAnnualCard` · 유리 프레임 · PNG 변환 · 공유/저장)
-- `src/styles/` (Step 4) — `font-select.css`(@font-face · `.fs-item.active`) · `font-size.css`(`.pkl-fs-*`) · `app.css` 전역 `.pwa-splash` 이관
-- `public/` (Step 4) — `manifest.webmanifest` · `icon-192/512.png` · `favicon-32.png` · `apple-touch-icon.png` · `og-image.png` · `data/three-lines-diary_i18n.json` · `data/posts.json` · `assets/splash/*` 12종 (Vite 가 `dist/` 로 복사 — `scripts/copy-vite-assets.mjs` 는 삭제)
-- `index.vite.html` (Step 4) — OG/Twitter · manifest · 아이콘 · iOS 스플래시 12종 `apple-touch-startup-image` 링크
-- `scripts/validate_i18n.py` — `three-lines-diary` scan 에 `src/**/*.ts` · `src/**/*.tsx`(`t('key')` 참조) 포함
-- `.github/workflows/ci-vite.yml` — `dev` push · `main` 대상 PR에서 `tsc --noEmit` + `vite build` + `dist/index.vite.html` 확인
+- `dist/` 구성: Vite 번들 `index.html` + `assets/index-<hash>.js|css`, `public/` 정적 자산(아이콘 · manifest · `sw.js` · `data/` · `assets/splash/` · URL 호환 `blog.html`/`write.html`).
+- **GitHub Pages 배포**: `main` 에 푸시하면 `.github/workflows/deploy-pages.yml` 이 공식 2-job(`build` → `deploy`, `needs: build`)으로 `npm ci` · `npm run typecheck` · `npm run build` 후 `dist/` 를 `actions/deploy-pages` 로 배포합니다. 수동 실행은 Actions 탭 `Deploy to GitHub Pages` → `Run workflow`(`workflow_dispatch`). **저장소 소유자가 `Settings → Pages → Source` 를 `GitHub Actions` 로 한 번 바꿔야** 라이브에 반영됩니다.
+- 작업 흐름: `dev` 브랜치에서 작업 → `dev → main` PR(`CI · Vite + React + TS` 초록불) → 소유자가 머지 → Actions 배포. PR 검증은 `.github/workflows/ci-vite.yml` 이 `dev` 푸시와 `main` 대상 PR마다 `npm ci` · `tsc --noEmit` · `vite build` · `dist/index.html`·`dist/sw.js`(`tld-v42`)·`dist/blog.html`·`dist/write.html` 존재 확인을 실행합니다.
+- `python3 scripts/validate_i18n.py --all` 로 i18n 정합성·미등록 키 참조를 검증합니다. 정적 자산·프리캐시를 바꾸면 `public/sw.js` 의 `CACHE_NAME` 을 올립니다(`tld-v42` → 다음 번호). `data/*.json` 을 고치면 `public/data/*.json` 사본도 함께 맞춥니다.
+- 배포 후 옛 화면이 보이면 `··· → 🧹 로컬캐시 초기화`(CacheStorage·SW만 초기화 · 일기·설정 보존) 또는 홈 화면 앱을 완전히 닫았다 다시 여세요.

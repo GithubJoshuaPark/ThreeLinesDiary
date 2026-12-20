@@ -2,7 +2,9 @@
 
 > **이 문서의 성격**: 반드시 지켜야 할 **규칙(MUST / MUST NOT)** 체크리스트다.
 > 화면 구조·DOM ID·저장소 키·스키마 같은 **사실**은 [`../../AGENTS.md`](../../AGENTS.md), 실행 순서는 `.agents/skills/`를 본다.
-> 적용 시점: `index.html`·`blog.html`·`write.html`·`css/*.css`·`js/*.js`·`assets/*.js`·아이콘·OG·공유 카드·문구를 만들거나 고칠 때 **항상**.
+> 적용 시점: `index.html`·`src/**`(views · components · hooks · lib · styles)·`public/**`(호환 페이지 · `sw.js` · 아이콘 · OG)·공유 카드·문구를 만들거나 고칠 때 **항상**.
+>
+> **2026-12-20 Step 5 현행 구조**: React 19 + Vite 6 + TypeScript 5.7 단일 SPA. 아래의 `blog.html`·`write.html`·`index.html` 은 같은 SPA 의 blog 뷰(`?view=blog`)·write 뷰(`?view=write`)·diary 뷰(`?view` 없음)를 뜻하고(옛 주소는 `public/blog.html`·`public/write.html` 호환 리다이렉트), `assets/*.js`·`js/*.js`·`css/*.css` 는 각각 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 모듈을 뜻한다. Service Worker 는 `public/sw.js`(현재 `tld-v42`).
 
 ---
 
@@ -19,10 +21,10 @@
 ## 2. 화면 구조 불변식
 
 - [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
-- [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체` · `Aa 글자 크기` · `☀️ 테마` · `🧹 캐시 초기화`(2026-12-19 `tld-v31` 극단적 단순화 — 시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 없음 · 행 `min-height: 48px` · 오른쪽 값/화살표). 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="write.html"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
-- [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="blog.html"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
-- [ ] **본인 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 로그인한 본인 글 — `post.authorUid === authUser.uid` 일 때만 보인다(기본 글 `posts.json`·타인 글·로그아웃은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` **원탭** · PIN 모달 없음) · `#editBtn` `✏️ 수정`(`write.html?edit={id}`) · `#deleteBtn` `🗑 삭제`(두 번 눌러 확인). 글쓰기·수정·삭제·전환은 Firebase Auth 로그인(`emailVerified`)이 필수이고 `write.html` 은 미로그인 시 `#authOverlay` 강제 모달을 닫을 수 없다. 인앱 브라우저면 모달 상단에 `InAppBrowserGuard` 배너. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
-- [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="blog.html"`인 `<a class="tap past-toggle prj-btn">`.
+- [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체` · `Aa 글자 크기` · `☀️ 테마` · `🧹 캐시 초기화`(2026-12-19 `tld-v31` 극단적 단순화 — 시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 없음 · 행 `min-height: 48px` · 오른쪽 값/화살표). 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="?view=write"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
+- [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="?view=blog"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
+- [ ] **본인 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 로그인한 본인 글 — `post.authorUid === authUser.uid` 일 때만 보인다(기본 글 `posts.json`·타인 글·로그아웃은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` **원탭** · PIN 모달 없음) · `#editBtn` `✏️ 수정`(`?view=write&edit={id}`) · `#deleteBtn` `🗑 삭제`(두 번 눌러 확인). 글쓰기·수정·삭제·전환은 Firebase Auth 로그인(`emailVerified`)이 필수이고 `write.html` 은 미로그인 시 `#authOverlay` 강제 모달을 닫을 수 없다. 인앱 브라우저면 모달 상단에 `InAppBrowserGuard` 배너. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
+- [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="?view=blog"`인 `<a class="tap past-toggle prj-btn">`.
 - [ ] **선택지는 순환토글 우선**: ① 프랭클린 실행 기호(`#priorityStatusBtn`) ○ → ✓ done → ● doing → → carry → × cancel → ○ ② 테마 ☀️↔🌙 ③ 글자 크기 `Aa` 4단계(`기본/+2/+4/+6`) ④ A/B/C 등급(`#rankBtn`) ⑤ 기간 필터(달력 ‹ ›) ⑥ 글씨체는 시트에서 1개 선택. 버튼을 나열하지 않는다.
 - [ ] **선택지를 한 번에 나열해 고르게 하지 않는다** — 버튼 하나를 먼저 두고, 누른 뒤에 갈래를 보여 준다.
 - [ ] `#dateLabel`은 항상 한 줄(`white-space: nowrap`). 날짜가 두 줄로 내려가면 결함이다.
@@ -43,14 +45,14 @@
 
 - [ ] **화이트가 기본**이다. `html[data-theme="dark"]` 또는 `tld_theme === 'dark'`일 때만 다크. 첫 페인트 전에 `tld_theme`을 읽어 테마를 적용한다(깜빡임 방지). `theme-color` meta는 라이트 `#e3f6ee` / 다크 `#0a0f2c`.
 - [ ] 유리판 룩: 반투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울 모션, 최소 대비 4.5:1 이상. 새 컴포넌트는 라이트·다크 양쪽 색을 정의한다.
-- [ ] 세 페이지(`index.html`·`blog.html`·`write.html`)가 같은 테마를 쓴다.
+- [ ] 세 뷰(일기 · blog · write)가 같은 테마를 쓴다.
 
 ---
 
 ## 5. 타이포그래피 · `--app-font` 전면 상속
 
-- [ ] 글씨체는 `FontSelect`(`assets/font-select.js`, `storageKey: 'tld_font'`, `defaultFontId: 'gaegu'`, `cssVar: '--app-font'`, `scaleVar: '--font-scale'`)가 관리한다. 두 페이지 모두 같은 키를 읽고 쓴다. 글씨체 변경 시 `PickleFontSize.rebase()`와 `.line` input 이벤트로 높이를 다시 맞춘다.
-- [ ] 글자 크기는 `PickleFontSize`(`assets/font-size-toggle.js`, `storageKey: 'tld_font_size_step'`, 0/+2/+4/+6px)가 본체 `.fs-head-actions`와 차일드 `#fontSizeMount`에 마운트되고, 본체 더보기 시트의 `#moreFontSizeRow` 세그먼트와 양방향 동기화된다. 본체 `exclude` 목록(상단·달력·더보기 시트 등)과 차일드 `exclude` 목록(`.head`·`.fs-backdrop` 등)을 유지한다.
+- [ ] 글씨체는 `src/hooks/useFontSelect.ts`(이관 원본 `assets/font-select.js`, `storageKey: 'tld_font'`, `defaultFontId: 'gaegu'`, `cssVar: '--app-font'`, `scaleVar: '--font-scale'`)와 `FontSelectModal.tsx` 가 관리한다. 세 뷰 모두 `FontProvider` 의 같은 키를 읽고 쓴다. 글씨체 변경 시 `useFontSize` 의 `rebase()` 와 `.line` input 이벤트로 높이를 다시 맞춘다.
+- [ ] 글자 크기는 `src/hooks/useFontSize.ts`(이관 원본 `assets/font-size-toggle.js`, `storageKey: 'tld_font_size_step'`, 0/+2/+4/+6px)와 `FontSizeToggle.tsx` 가 본체 `.fs-head-actions`와 차일드 `#fontSizeMount`에 마운트되고, 본체 더보기 시트의 `#moreFontSizeRow` 세그먼트와 양방향 동기화된다. 본체 `exclude` 목록(상단·달력·더보기 시트 등)과 차일드 `exclude` 목록(`.head`·`.fs-backdrop` 등)을 유지한다.
 - [ ] **`button`, `input`, `textarea`, `select`, `a`를 포함한 모든 텍스트 요소가 `font-family: inherit` 또는 `var(--app-font, …)`를 상속해야 한다.** iOS Safari에서 시트 안쪽·버튼이 시스템 서체로 남지 않게 새 요소마다 확인한다(과거 시트 8곳 누락 사례).
 - [ ] 막대 그래프 숫자·월 라벨 등 스케일에서 제외할 요소는 `data-fs-lock`을 붙인다.
 
@@ -66,7 +68,7 @@
 
 ## 7. `🧹 로컬캐시 초기화` 규칙 (사용자 데이터 보존)
 
-- [ ] 두 페이지의 `#clearCacheBtn`은 **일기·설정을 남기고 화면 캐시만** 비운다: (본체) `flush()` → `caches.keys()` 전부 삭제 → SW 등록 전부 해제 → `?_cb=<timestamp>` 쿼리로 `location.replace()`. 차일드도 같은 과정(더보기 시트 닫기 포함).
+- [ ] `#clearCacheBtn`(`src/lib/clearCache.ts` · MoreSheet)은 **일기·설정을 남기고 화면 캐시만** 비운다: `flush()` → `PickleImageCache.clear()` → `caches.keys()` 전부 삭제 → SW 등록 전부 해제 → `?_cb=<timestamp>` 쿼리로 `location.replace()`.
 - [ ] **절대 지우지 않는다**: `localStorage`의 모든 일기 키 `j|YYYY-MM-DD|*`(1·2·3·rank·status·done), 설정 `tld_theme`·`tld_font`·`tld_font_size_step`·`tld_face_v1`·`tld_mission_v1`·`tld_share_bg_id`·`tld_share_bg_ls`, 🔒 나만보기 글 `tld_private_essays_v1`·`tld_essay_author_v1`, IndexedDB `tld_share_bg_db`(배경 사진)·`tld_author_db`(기기 작성자 프로필). `localStorage.clear()`나 `indexedDB.deleteDatabase()`를 넣지 않는다.
 - [ ] 라벨·설명은 본체·`write.html`에서 `🧹 로컬캐시 초기화` / `일기·설정은 남기고 화면 캐시만 새로고침`을 유지한다. 차일드 `blog.html` 더보기 시트는 `tld-v31` 극단적 단순화로 `🧹 캐시 초기화` 라벨만 두고 부연설명을 두지 않는다.
 
@@ -74,7 +76,7 @@
 
 ## 8. 공유 카드 불변식
 
-- [ ] 《세 줄 일기》 카드 = `assets/share-card.js`(`ShareCard`), 《여백의 기록》 카드 = `assets/blog-share-card.js`(`BlogShareCard`). **서로 덮어쓰지 않는다.** 둘 다 1080×1350 · 4계층 유리 카드(배경 → 프로스티드 → 유리 카드 → 내용).
+- [ ] 《세 줄 일기》 카드 = `src/lib/shareCard.js`(`ShareCard`), 《여백의 기록》 카드 = `src/lib/blogShareCard.js`(`BlogShareCard`). **서로 덮어쓰지 않는다.** 둘 다 1080×1350 · 4계층 유리 카드(배경 → 프로스티드 → 유리 카드 → 내용).
 - [ ] 본체 카드: 유리 카드 투명도 `0.58 → 0.54 → 0.52`, 모든 글씨 Bold(700), 워터마크 `세 줄 · githubjoshuapark.github.io/ThreeLinesDiary`, 파일명 `세줄일기_YYYY-MM-DD.png`. 연간 카드 파일명 `세줄일기_연간회고_YYYY.png`. 차일드 파일명 `여백의기록_{date}.png`.
 - [ ] 공유는 `navigator.share`(files) → 미지원 시 클립보드/텍스트 복사 → PNG 저장 폴백 순. `document.fonts.load`(최대 1.8초) 후 현재 손글씨 스택으로 그린다.
 - [ ] 공유 카드 모달·썸네일의 모든 버튼도 `.prj-btn`.
@@ -101,27 +103,27 @@
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상 파일이 바뀌었으면 sw.js CACHE_NAME을 tld-v41+로 올렸는가?
-- [ ] 11. verify-mobile-390 스킬(본체 + blog.html + write.html, 콘솔 에러 0 · 넘침 0)을 통과했는가?
+- [ ] 10. cache 대상(프리캐시 목록 · index.html · public/*)이 바뀌었으면 public/sw.js CACHE_NAME을 tld-v42+로 올렸는가?
+- [ ] 11. verify-mobile-390 스킬(vite preview 390×844 — diary + ?view=blog + ?view=write, 404 0 · 콘솔 에러 0 · 넘침 0)을 통과했는가?
 - [ ] 12. 🔒 나만보기 글(`visibility:'private'` · `authorUid`)이 보안 규칙상 로그인한 작성자 본인에게만 보이고(목록·직링크), 공유 카드에서 QR·직링크를 뺐는가? `pinHash`·`salt`·비밀번호 입력 같은 예전 PIN 흔적이 새 코드·문서에 없고, `user_profile/{uid}` 는 본인만 읽는가?
 - [ ] 13. 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 같은 문서의 `visibility` 만 바꾸고 중복 0건이며, `🧹 로컬캐시 초기화`가 IndexedDB(`tld_share_bg_db`)와 localStorage(예전 `tld_private_essays_v1`·i18n 캐시 포함)를 보존하는가?
-- [ ] 14. 새 UI 문구는 `data/three-lines-diary_i18n.json`(ko)에 반영하고 HTML에 `data-i18n*` 속성으로 연결했는가? `validate_i18n.py --all` PASS · RTDB 반영(§11)을 마쳤는가?
-- [ ] 15. 📷 긴 글 사진(tld-v38) — `write.html` `📷 사진 추가` 칩·`0 / 5`·썸네일(WebP · KB · ×)은 본문 카드 안에만 두고, `blog.html` 은 본문 바로 아래 가로 갤러리(가장자리 블러 앰비언트 글로우 + mask-image 페더 · 페이지 가로 넘침 0 · 가로 스크롤은 `#postGallery` 안에서만) · 탭 시 풀스크린 라이트박스 · 두 번째 방문 IndexedDB 캐시 히트(네트워크 0)를 지켰는가?
-- [ ] 17. ✨ 이모지 꾸미기(tld-v40) — `assets/emoji-decorator.js` 공통 모듈(Dashboard 사본과 동일 MD5 · 의존성 0 · `window.PickleEmojiDecorator` + `window.getStringAndReturnStringWithImoziesAsManyAsPossible`) · 본체 유리판 카드 안 `✨` 버튼 1개(`#emojiDecoBtn` · 44×44 · 마지막 포커스 줄/1번 줄) · `write.html` `📷 사진 추가` 옆 `✨ 이모지` 버튼 1개(`#emojiDecoBtn`) · 팝업은 390px 바텀시트(입력·실시간 미리보기·`풍성하게/적당히` 토글 1개·`적용`/`취소`, 라이트/다크 자동, `overflow-x: hidden`, `touch-action: pan-y`) · `적용` 시 `input`·`change` 이벤트로 자동 저장·인덱스 증분 갱신 · 넘침 0px · `sw.js` `tld-v41` 프리캐시 + i18n 키(`emojiDecoBtn`·`emojiDecoAria`·`emojiDecoTitle`)인가?
-- [ ] 18. HTML/CSS/JS 계층화(tld-v41) — `index.html`·`blog.html`·`write.html`은 순수 마크업(인라인 `<style>` 0, 헤드 FOUC 인라인 스크립트만 유지) · 스타일은 `css/diary.css`·`css/blog.css`·`css/write.css`의 `<link rel="stylesheet">` · 스크립트는 `js/diary-app.js`·`js/diary-ui-init.js`·`js/blog-app.js`·`js/write-app.js`·`js/tld-i18n-boot.js`의 외부 `<script src>` · `sw.js` `tld-v41` `ASSETS`에 css 3개·js 5개 포함 · `validate_i18n.py` `scan`(3 HTML + 4 JS)/`embed_html`(`js/tld-i18n-boot.js`) · 세 페이지 콘솔 에러 0·가로 넘침 0px인가?
+- [ ] 14. 새 UI 문구는 `data/three-lines-diary_i18n.json`(ko) + `public/data/` 사본에 반영하고 React 에서 `t('key')` 로 연결했는가? `validate_i18n.py --all` PASS · RTDB 반영(§11)을 마쳤는가?
+- [ ] 15. 📷 긴 글 사진(tld-v38) — write 뷰(`WriteView.tsx`) `📷 사진 추가` 칩·`0 / 5`·썸네일(WebP · KB · ×)은 본문 카드 안에만 두고, blog 뷰(`BlogView.tsx`)는 본문 바로 아래 가로 갤러리(가장자리 블러 앰비언트 글로우 + mask-image 페더 · 페이지 가로 넘침 0 · 가로 스크롤은 `#postGallery` 안에서만) · 탭 시 풀스크린 라이트박스 · 두 번째 방문 IndexedDB 캐시 히트(네트워크 0)를 지켰는가?
+- [ ] 17. ✨ 이모지 꾸미기(tld-v40) — `src/lib/emoji-decorator.js` + `src/lib/emojiDecorator.ts` (원본 Dashboard 사본과 동일 MD5 사전 · 의존성 0) · 일기 유리판 카드 안 `✨` 버튼 1개(`#emojiDecoBtn` · 44×44 · 마지막 포커스 줄/1번 줄) · write 뷰 `📷 사진 추가` 옆 `✨ 이모지` 버튼 1개(`#emojiDecoBtn`) · 팝업은 390px 바텀시트(입력·실시간 미리보기·`풍성하게/적당히` 토글 1개·`적용`/`취소`, 라이트/다크 자동, `overflow-x: hidden`, `touch-action: pan-y`) · `적용` 시 `input`·`change` 이벤트로 자동 저장·인덱스 증분 갱신 · 넘침 0px · `public/sw.js` `tld-v42` + i18n 키(`emojiDecoBtn`·`emojiDecoAria`·`emojiDecoTitle`)인가?
+- [ ] 18. React + Vite 단일 SPA(Step 5 · tld-v42) — 루트 `index.html` 은 Vite 엔트리 하나(`<div id="root">` + `/src/main.tsx`, 테마 FOUC 인라인 1개), 화면·스타일은 `src/views`·`src/components`·`src/styles`, 정적 자산·호환 페이지(`public/blog.html`·`public/write.html`)·`public/sw.js`(tld-v42)는 `public/` · `vite build` 로 `dist/index.html` + 해시 번들 생성 · `validate_i18n.py` `scan` = `index.html` + `src/**/*.{ts,tsx}` · `vite preview` 390×844 콘솔 에러 0·404 0·가로 넘침 0px인가?
 - [ ] 16. ⚡ 1,000건+ 지난 일기(tld-v39) — `지난 일기`가 열렸을 때만 검색 1줄(`#pastSearchWrap`)이 보이고 닫히면 화면 변화 0인가 · 초기 `li.past-item` 20건 + 센티넬(`div.past-sentinel`, `<li>` 아님) + `더 보기`로 20건씩 이어 붙이는가 · 검색은 `PickleTextSimilarity.search()` 즉시 필터(0건 빈 상태) · 저장 시 그 날짜 1건만 `upsert()` · 닮은 기록 칩은 유사도 ≥0.15 최대 2건(없으면 숨김 · 탭 시 해당 날짜 일기로 이동) · 《여백의 기록》 `이어서 읽기 · 비슷한 여백`은 `relatedIds` 우선 → 온디맨드 코사인 유사도 최대 2편(없으면 섹션 숨김)인가?
 ```
 
 ---
 
-## 11. UI i18n 후속 규칙 (필수 · 2026-12-19)
+## 11. UI i18n 후속 규칙 (필수 · 2026-12-19 · Step 5 현행화)
 
-UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 작업에서 i18n 정본·내장 사본·RTDB까지 반드시 후속 반영**한다.
+UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 작업에서 i18n 정본·사본·RTDB까지 반드시 후속 반영**한다.
 
-- [ ] **정본은 `data/three-lines-diary_i18n.json`** 한 파일이다(`projectId` `three-lines-diary` · `defaultLang` `ko` · `langs` `["ko"]` · `strings.ko`). 빈 값 금지. 언어를 늘릴 때는 `langs`에 추가하고 모든 언어 키를 맞춘다(Keys·`{placeholder}` 동일).
-- [ ] HTML 문구 요소는 `data-i18n="key"`(textContent) · `data-i18n-placeholder="key"` · `data-i18n-aria-label="key"` · `data-i18n-title="key"` 속성으로 연결하고, 스크립트 생성 문구는 `tldT('key')`를 쓴다. 내장 사본은 3페이지 공용 `js/tld-i18n-boot.js` 한 파일의 `I18N_BUILTIN` 하나뿐이다(각 HTML에 복제하지 않는다).
-- [ ] 키를 추가·수정·삭제했으면 **`version`을 올린다**: `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --embed --deploy --verify` 후 **한 번 더 `--embed --verify`**(embed가 bump보다 먼저 실행되어 내장 사본의 version·updatedAt이 한 단계 늦으므로) (내용이 바뀌었을 때만 `version` +1 · `updatedAt` KST 자동 갱신 → 세 HTML 내장 사본 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인).
-- [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `data-i18n*`/`tldT('key')` 미등록 참조 · 내장 사본(`I18N_BUILTIN`) 일치.
-- [ ] `sw.js` `CACHE_NAME` 상향(현재 `tld-v41`) 후 배포. 기기 캐시 `three-lines-diary_i18n_v1`는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
+- [ ] **정본은 `data/three-lines-diary_i18n.json`** 한 파일이다(`projectId` `three-lines-diary` · `defaultLang` `ko` · `langs` `["ko"]` · `strings.ko`). 빈 값 금지. 언어를 늘릴 때는 `langs`에 추가하고 모든 언어 키를 맞춘다(Keys·`{placeholder}` 동일). 런타임 사본 `public/data/three-lines-diary_i18n.json` 도 같게 유지한다.
+- [ ] React 컴포넌트는 `const { t } = useApp()` 의 `t('key')` 로 문구를 읽는다(엔진 `src/hooks/useRtdbI18n.ts` → `src/lib/rtdbI18n.ts`). 정본 JSON 은 `import` 로 빌드에 직접 내장된다 — 별도 `const I18N_BUILTIN` 내장 사본 파일은 없다(`js/tld-i18n-boot.js` 는 Step 5 삭제). `index.html` 의 `data-i18n*` 속성·`tldT('key')` 도 검증기가 함께 스캔한다.
+- [ ] 키를 추가·수정·삭제했으면 `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` 로 `version` +1 · `updatedAt`(KST) 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인. (`--embed` 는 Step 5 부터 대상 없음.)
+- [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
+- [ ] `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v42`) 후 PR·배포. 기기 캐시 `three-lines-diary_i18n_v1` 는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
 - [ ] 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`). 스크립트는 `Path(__file__)` 기준 상대경로 — 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 - [ ] RTDB `/i18n` 규칙은 `.read: true` · `.write: false` · `.validate: "false"`(공개 읽기 전용) — 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만 바꾼다.

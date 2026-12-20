@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "세 줄 일기 (ThreeLinesDiary) — React 19 + Vite 6 + TypeScript 5.7 단일 SPA 전환 (Step 4 · 라이브 GitHub Pages 앱은 Step 5까지 기존 index.html · blog.html · write.html 유지)",
+  "description": "세 줄 일기 (ThreeLinesDiary) — React 19 + Vite 6 + TypeScript 5.7 단일 SPA (Step 5 라이브 전환 · GitHub Pages Actions 배포)",
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",

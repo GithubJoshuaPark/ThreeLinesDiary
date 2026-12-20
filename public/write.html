@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="긴 글 쓰기">
+<meta name="description" content="《세 줄 일기》의 긴 글 페이지 — 여백의 기록. 누구나 긴 글을 써서 🔒 나만보기 또는 🌐 모두보기로 남길 수 있습니다.">
+<!-- URL 호환 페이지 — 공유된 옛 주소(write.html?edit={id} · write.html)를 단일 SPA 주소로 즉시 보낸다 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="긴 글 쓰기 · 여백의 기록">
+<meta property="og:description" content="여백의 기록에 긴 글을 적어 두는 곳 — 🔒 나만보기 또는 🌐 모두보기.">
+<meta property="og:url" content="https://githubjoshuapark.github.io/ThreeLinesDiary/write.html">
+<meta property="og:site_name" content="여백의 기록">
+<meta property="og:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="긴 글 쓰기 · 여백의 기록">
+<meta name="twitter:description" content="여백의 기록에 긴 글을 적어 두는 곳 — 🔒 나만보기 또는 🌐 모두보기.">
+<meta name="twitter:image" content="https://githubjoshuapark.github.io/ThreeLinesDiary/og-image.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<meta name="theme-color" content="#e3f6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f2c" media="(prefers-color-scheme: dark)">
+<title>긴 글 쓰기 · 여백의 기록</title>
+<script>
+  /* Step 5 URL 호환 리다이렉트 (React + Vite 단일 SPA)
+     - write.html?edit={id}       → ./?view=write&edit={id}
+     - write.html                 → ./?view=write
+     - 그 밖의 쿼리(lang · _cb 등)는 보존한다. */
+  (function () {
+    var target = './?view=write';
+    try {
+      var source = new URLSearchParams(location.search);
+      var keep = new URLSearchParams();
+      source.forEach(function (value, key) {
+        if (key !== 'view' && key !== 'post') keep.append(key, value);
+      });
+      var qs = keep.toString();
+      target = './?view=write' + (qs ? '&' + qs : '');
+    } catch (_e) {}
+    location.replace(target);
+  })();
+</script>
+<meta http-equiv="refresh" content="0; url=./?view=write">
+</head>
+<body>
+<p style="font-family: system-ui, sans-serif; text-align: center; padding: 24px;">
+  <a href="./?view=write">긴 글 쓰기로 이동</a>
+</p>
+</body>
+</html>
