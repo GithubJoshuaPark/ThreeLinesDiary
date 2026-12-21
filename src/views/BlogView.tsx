@@ -73,6 +73,44 @@ function revokeDisplayUrl(url: string): void {
   }
 }
 
+/* ── 목록 카드 상단 헤더 배경 — 글의 첫 번째 이미지 (PR #26) ───────────────────
+ *  ① 본문의 인라인 이미지 토큰 중 첫 `storage://` (또는 `https://` 이미지) 우선
+ *  ② 본문에 없으면 기존 post.images[0] 폴백 — 이미지가 없는 글은 기존 카드 그대로 */
+interface CardHeaderImage {
+  /** 캐시 키 — Storage path (직접 https 주소면 그 주소) */
+  key: string;
+  /** 직접 https 주소 — IndexedDB 캐시 없이 그대로 표시 */
+  directUrl?: string;
+  /** PickleImageCache / getImageDisplayUrl 에 넘길 이미지 메타 */
+  meta: Partial<EssayImage>;
+}
+
+const INLINE_HTTPS_IMAGE_RE = /!\[[^\]]*\]\((https?:\/\/[^)\s#]+)(?:#[^)]*)?\)/;
+
+function firstCardImage(post: EssayPost): CardHeaderImage | null {
+  const body = String(post.body || '');
+  const tokens = parseInlineImageTokens(body);
+  for (const tk of tokens) {
+    if (tk.kind !== 'storage') continue;
+    if (/^https?:\/\//i.test(tk.ref)) {
+      return { key: tk.ref, directUrl: tk.ref, meta: { path: tk.ref, url: tk.ref, width: 0, height: 0, sizeBytes: 0 } };
+    }
+    const known = (post.images || []).find((img) => img && img.path === tk.ref);
+    return {
+      key: tk.ref,
+      meta: known || { path: tk.ref, url: imagePublicUrl(tk.ref), width: 0, height: 0, sizeBytes: 0 },
+    };
+  }
+  const httpsToken = INLINE_HTTPS_IMAGE_RE.exec(body);
+  if (httpsToken) {
+    const url = httpsToken[1];
+    return { key: url, directUrl: url, meta: { path: url, url, width: 0, height: 0, sizeBytes: 0 } };
+  }
+  const first = post.images && post.images[0];
+  if (first && first.path) return { key: first.path, meta: first };
+  return null;
+}
+
 /* ── 글 사진 갤러리 — 본문 토큰으로 포함되지 않은 기존 images[] (하위 호환) ── */
 function PostGallery({
   images,
@@ -152,6 +190,7 @@ export default function BlogView() {
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [shotSrcs, setShotSrcs] = useState<ShotSrcs>({});
+  const [cardBgSrcs, setCardBgSrcs] = useState<ShotSrcs>({});
   const shareRootRef = useRef<HTMLDivElement | null>(null);
   const missingToastRef = useRef<string | null>(null);
   const authCheckedRef = useRef(false);
@@ -290,6 +329,68 @@ export default function BlogView() {
       created.forEach(revokeDisplayUrl);
     };
   }, [essay, currentPost, inlineTokens, galleryImages, imageByPath]);
+
+  /* ── 목록 카드 첫 이미지 헤더 배경 — IndexedDB 캐시 히트 우선 · 언마운트 시 object URL 정리
+   *    (상세 보기 인라인 사진과 같은 essay.getImageDisplayUrl · PickleImageCache 경로 · PR #26) */
+  const cardHeaderImages = useMemo(() => {
+    const map: Record<string, CardHeaderImage> = {};
+    visiblePosts.forEach((post) => {
+      const img = firstCardImage(post);
+      if (img) map[post.id] = img;
+    });
+    return map;
+  }, [visiblePosts]);
+  const cardBgSignature = useMemo(
+    () => Object.keys(cardHeaderImages).map((id) => id + '|' + cardHeaderImages[id].key).join('\n'),
+    [cardHeaderImages],
+  );
+  const cardHeaderImagesRef = useRef<Record<string, CardHeaderImage>>({});
+  cardHeaderImagesRef.current = cardHeaderImages;
+
+  useEffect(() => {
+    setCardBgSrcs({});
+    if (!showList) return undefined;
+    const entries = Object.entries(cardHeaderImagesRef.current);
+    if (!entries.length) return undefined;
+    const postById = new Map(posts.map((p) => [p.id, p] as const));
+    let alive = true;
+    const created: string[] = [];
+    entries.forEach(([postId, header]) => {
+      if (header.directUrl) {
+        const url = header.directUrl;
+        setCardBgSrcs((prev) => ({ ...prev, [postId]: { url, fromCache: false } }));
+        return;
+      }
+      const post = postById.get(postId);
+      if (!post) return;
+      essay
+        .getImageDisplayUrl(post, header.meta)
+        .then((res: ImageCacheResolved | null) => {
+          if (!res || !res.url) return;
+          if (!alive) {
+            revokeDisplayUrl(res.url);
+            return;
+          }
+          created.push(res.url);
+          setCardBgSrcs((prev) => ({ ...prev, [postId]: { url: res.url, fromCache: res.fromCache } }));
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      alive = false;
+      created.forEach(revokeDisplayUrl);
+    };
+  }, [essay, posts, showList, cardBgSignature]);
+
+  /** 헤더 배경 이미지 로드 실패 — 조용히 숨기고 기존 카드 배경으로 자연 폴백 */
+  const dropCardBg = useCallback((postId: string) => {
+    setCardBgSrcs((prev) => {
+      if (!prev[postId]) return prev;
+      const next = { ...prev };
+      delete next[postId];
+      return next;
+    });
+  }, []);
 
   // 글을 찾지 못했을 때(로딩이 끝난 뒤) 한 번만 안내
   useEffect(() => {
@@ -546,15 +647,33 @@ export default function BlogView() {
           <ol className="post-list" id="postList" data-testid="post-list">
             {visiblePosts.map((post, i) => {
               const bi = visBadge(post);
+              const bg = cardBgSrcs[post.id];
+              const header = cardHeaderImages[post.id];
+              const hasHeaderBg = !!(bg && bg.url);
               return (
                 <li className="post-li" key={post.id} style={{ ['--d' as string]: i * 70 + 'ms' }}>
                   <a
-                    className="post-card"
+                    className={`post-card${hasHeaderBg ? ' has-header-img' : ''}`}
                     href={'?post=' + encodeURIComponent(post.id)}
                     data-source={srcOf(post)}
                     data-post-id={post.id}
                     onClick={linkClick(post.id)}
                   >
+                    {hasHeaderBg ? (
+                      <div className="post-card-bg" aria-hidden="true" data-testid="post-card-bg">
+                        <img
+                          className="post-card-bg-img"
+                          src={bg.url}
+                          alt=""
+                          aria-hidden="true"
+                          decoding="async"
+                          draggable={false}
+                          data-path={header?.key || ''}
+                          data-cache={bg.fromCache ? 'hit' : 'miss'}
+                          onError={() => dropCardBg(post.id)}
+                        />
+                      </div>
+                    ) : null}
                     <h2 className="card-title">{post.title || ''}</h2>
                     <p className="card-loc">
                       <span className={`vis-badge ${bi.cls}`}>{bi.text}</span>

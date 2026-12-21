@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v62)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v63)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v62 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v63 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v62) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v63) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v62`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v62`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v63`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v63`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v62`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v63`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -450,6 +450,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 - 2026-12-22 PR #23: 캡션 · `aria-label` · 토스트 접두어가 `오늘의 우선순위` / `오늘 우선순위 ·` 기준으로 바뀌었다(키 이름 `yesterdayPriority` 유지 · i18n v15 171키 · `tld-v60`).
 - 2026-12-22 PR #24: 유리판 카드 3D 플립 스와이프(`→` 하루 전 · `←` 다음 날 · today 상한 바운스+`swipeTodayLimit` 토스트 · `|dx| >= 56 && |dx| > |dy| * 1.35`) + 과거 날짜 `.glass.is-past` 웜 페이퍼 톤(라이트 크림 · 다크 짙은 슬레이트 + 골드 테두리) · i18n v16 172키 · RTDB version 16 · `tld-v61`.
 - 2026-12-22 PR #25: 과거 날짜 `.glass.is-past` 옅은 실버/쿨 그레이 유리 톤(라이트 `rgba(242, 244, 248, .90)`/`rgba(231, 235, 242, .84)` · 테두리 `rgba(148, 163, 184, .38)` · 다크 `rgba(35, 38, 46, .90)`/`rgba(26, 29, 36, .84)` · 테두리 `rgba(148, 163, 184, .24)`) · 날짜 변경 시 `#dateLabel.is-date-pop` 풍선 팝(460ms · scale 1.19 피크 · reduced-motion 생략 · 첫 마운트 제외) · 스와이프 책장 넘김 소리 `playPageFlipSound()` (`typingFxEnabled` ON 일 때만 · OFF 무음 · Audio BufferSource 2 · BiquadFilter 3 · 약 215ms) · 더보기 `✨ 효과음 · 리액션`(ko `입력 반딧불이·아바타·책장 넘김 소리` · en `✨ Sound & Reactions` · ja `✨ 効果音・リアクション`) · i18n v17 172키 · RTDB version 17 · `tld-v62`.
+- 2026-12-22 PR #26: 《여백의 기록》 목록 카드 첫 이미지 헤더 배경(`.post-card.has-header-img` · `.post-card-bg` 상단 124px · `.post-card-bg-img` `opacity: .24`/다크 `.22` · 아래쪽 페이드아웃 `mask-image` · 텍스트 `z-index: 1` · 본문 `storage://`/`https://` 토큰 → `post.images[0]` 폴백 · `PickleImageCache` 우선 · `onError` 폴백 · 이미지 없는 글 헤더 없음) · i18n 변경 없음(v17 172키) · `tld-v63` · 대표 스크린샷 `downloads/tld-pr26-blog-header-bg-390.png` · `downloads/tld-pr26-blog-header-bg-dark-390.png`.
 
 ## 17. 🎨 우선순위 A/B/C 시인성 · #rankBtn 토스트 안내 검증 (2026-12-21 · PR #12 · tld-v49)
 
