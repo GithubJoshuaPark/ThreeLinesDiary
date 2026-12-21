@@ -28,6 +28,7 @@ export interface MoreSheetProps {
 
 export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetProps) {
   const {
+    view,
     isMoreOpen,
     closeMore,
     theme,
@@ -38,6 +39,9 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     moreShare,
     openAuth,
     showToast,
+    goPast,
+    openExport,
+    goBlogList,
   } = useApp();
   const auth = useAuthContext();
   const diary = useDiaryContext();
@@ -61,6 +65,22 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     if (!moreShare) return;
     closeMore();
     moreShare();
+  };
+
+  const onPast = () => {
+    closeMore();
+    goPast();
+  };
+
+  const onExport = () => {
+    closeMore();
+    diary.flush();
+    openExport();
+  };
+
+  const onBlog = () => {
+    closeMore();
+    goBlogList();
   };
 
   const onClearCache = () => {
@@ -114,6 +134,41 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
               <span className="app-more-main">
                 <span className="app-more-label">{t('moreShare') || '📤 공유하기'}</span>
                 <span className="app-more-desc">{t('moreShareDesc') || '카드 이미지와 링크를 친구에게 보내요'}</span>
+              </span>
+              <span className="app-more-chev" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          ) : null}
+
+          {/* PR #16 이동 메뉴 — 일기 화면 하단 링크 3개(지난 일기 · 내보내기 · 긴 글)를 더보기로 통합 */}
+          {view !== 'past' ? (
+            <button type="button" className="app-more-item" data-testid="more-past" onClick={onPast}>
+              <span className="app-more-main">
+                <span className="app-more-label">{t('morePast') || '📖 지난 일기'}</span>
+                <span className="app-more-desc">{t('morePastDesc') || '날짜별로 지난 세 줄을 찾아보고 검색해요'}</span>
+              </span>
+              <span className="app-more-chev" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          ) : null}
+
+          <button type="button" className="app-more-item" data-testid="more-export" onClick={onExport}>
+            <span className="app-more-main">
+              <span className="app-more-label">{t('moreExport') || '📦 내보내기'}</span>
+              <span className="app-more-desc">{t('moreExportDesc') || '텍스트·JSON 백업 · 내일 캘린더에 넣기'}</span>
+            </span>
+            <span className="app-more-chev" aria-hidden="true">
+              ›
+            </span>
+          </button>
+
+          {view !== 'blog' && view !== 'write' ? (
+            <button type="button" className="app-more-item" data-testid="more-blog" onClick={onBlog}>
+              <span className="app-more-main">
+                <span className="app-more-label">{t('moreBlog') || '✍️ 긴 글'}</span>
+                <span className="app-more-desc">{t('moreBlogDesc') || '여백의 기록 — 긴 글을 읽고 써요'}</span>
               </span>
               <span className="app-more-chev" aria-hidden="true">
                 ›

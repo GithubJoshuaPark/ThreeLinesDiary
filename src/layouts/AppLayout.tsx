@@ -6,7 +6,9 @@ import FontSizeToggle, { FontSizeBadge } from '../components/common/FontSizeTogg
 import MoreSheet from '../components/common/MoreSheet';
 import PwaSplash from '../components/common/PwaSplash';
 import Toast from '../components/common/Toast';
+import ExportSheet from '../components/diary/ExportSheet';
 import { useApp } from '../context/AppContext';
+import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import PrjBtnStyle from '../lib/prjBtnStyle';
 
@@ -16,9 +18,11 @@ import PrjBtnStyle from '../lib/prjBtnStyle';
  *  · 루트 `.app-shell[data-view]` — 뷰별 스코프 CSS(`[data-view="diary|blog|write"]`)의 키
  *  · 앱 내 2단 스플래시(`PwaSplash` — #pwaSplash, 680ms 페이드아웃 · 380ms 제거 · 2500ms 폴백)
  *  · 배경 빛망울(`.bg` · `.orb`) + `<main class="app-main">` 본문
- *  · 공통 슬롯 1벌: MoreSheet(··· 더보기 — Step 4 글씨체 · 글자 크기 슬롯 · 테마 · UI 언어 ·
- *                   월간 비교·연간 회고(diary) · 캐시 초기화 · 계정 · 공유) ·
- *                   FontSelectModal(글씨체 7종 — 3개 뷰가 같은 모달 1벌) · FontSizeBadge ·
+ *  · 공통 슬롯 1벌: MoreSheet(··· 더보기 — 📖 지난 일기 · 📦 내보내기 · ✍️ 긴 글(PR #16) ·
+ *                   Step 4 글씨체 · 글자 크기 슬롯 · 테마 · UI 언어 ·
+ *                   월간 비교·연간 회고(diary·past) · 캐시 초기화 · 계정 · 공유) ·
+ *                   ExportSheet(📦 내보내기 — AppContext isExportOpen/closeExport 로 어느 뷰에서든 열림 · PR #16) ·
+ *                   FontSelectModal(글씨체 7종 — 4개 뷰가 같은 모달 1벌) · FontSizeBadge ·
  *                   AnnualReviewSheet(월간 비교·연간 회고) · AuthModal(로그인 — forced 가드 포함) · Toast
  *  · 글씨체·글자 크기는 FontContext 1벌(`tld_font` · `tld_font_size_step` 공유) — MoreSheet 의 step4Slot 으로 연결
  *  · PrjBtnStyle 초기화(`.prj-btn` 물 수제비 · 솔 눌림음) — MutationObserver 로 새 버튼에도 적용
@@ -32,7 +36,8 @@ export interface AppLayoutProps {
 }
 
 export default function AppLayout({ children }: AppLayoutProps) {
-  const { view, theme, closeMore, t } = useApp();
+  const { view, theme, closeMore, t, isExportOpen, closeExport } = useApp();
+  const diary = useDiaryContext();
   const font = useFontContext();
   const [annualOpen, setAnnualOpen] = useState(false);
 
@@ -54,10 +59,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
     });
   }, []);
 
-  // 뷰를 떠나면 열려 있던 회고 시트를 닫는다 (월간 비교·연간 회고는 diary 뷰 전용)
+  // 뷰를 떠나면 열려 있던 회고 시트·내보내기 시트를 닫는다 (diary · past 뷰 전용 슬롯)
   useEffect(() => {
     setAnnualOpen(false);
-  }, [view]);
+    closeExport();
+  }, [view, closeExport]);
 
   const onOpenFontSelect = () => {
     closeMore();
@@ -111,7 +117,18 @@ export default function AppLayout({ children }: AppLayoutProps) {
       </main>
 
       {/* 공통 슬롯 1벌 — 모든 뷰가 같은 시트/모달/토스트를 쓴다 */}
-      <MoreSheet step4Slot={step4Slot} onOpenAnnualReview={view === 'diary' ? () => setAnnualOpen(true) : null} />
+      <MoreSheet
+        step4Slot={step4Slot}
+        onOpenAnnualReview={view === 'diary' || view === 'past' ? () => setAnnualOpen(true) : null}
+      />
+      <ExportSheet
+        open={isExportOpen}
+        onClose={closeExport}
+        activeDateKey={diary.activeDateKey}
+        today={diary.today}
+        lines={diary.lines}
+        flush={diary.flush}
+      />
       <FontSelectModal
         open={font.fontOpen}
         fonts={font.fonts}

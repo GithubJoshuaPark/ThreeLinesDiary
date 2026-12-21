@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>세 줄 일기</title>
+<script>
+  /* GitHub Pages SPA 폴백 — 정적 호스팅은 /past 같은 경로를 index.html 로 돌려 주지 않으므로
+     404.html 이 대신 받아 쿼리 라우트(./?view=past)로 보낸다. (PR #16 · 지난 일기 전용 페이지) */
+  (function () {
+    try {
+      var path = location.pathname;
+      var base = path.replace(/\/(?:past(?:\/|\.html)?|index\.html)$/i, '/');
+      if (/\/past\/?$/i.test(path)) {
+        location.replace(base + '?view=past' + (location.search ? '&' + location.search.slice(1) : ''));
+        return;
+      }
+      location.replace(base + (location.search || ''));
+    } catch (_e) {}
+  })();
+</script>
+<meta http-equiv="refresh" content="0; url=./">
+</head>
+<body>
+<p style="font-family: system-ui, sans-serif; text-align: center; padding: 24px;">
+  <a href="./">세 줄 일기로 이동</a>
+</p>
+</body>
+</html>

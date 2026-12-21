@@ -1,7 +1,7 @@
 name: CI · Vite + React + TS
 
 # dev 푸시와 main 대상 PR마다 타입체크(tsc --noEmit)와 Vite 프로덕션 빌드를 검증하고
-# dist/index.html(Vite 엔트리) · dist/sw.js(tld-v52) · dist/blog.html · dist/write.html 존재를 확인한다.
+# dist/index.html(Vite 엔트리) · dist/sw.js(tld-v53) · dist/blog.html · dist/write.html 존재를 확인한다.
 # 이 워크플로우는 검증만 한다 — 배포는 .github/workflows/deploy-pages.yml 이 맡는다.
 
 on:
@@ -48,6 +48,6 @@ jobs:
           test -f dist/sw.js
           test -f dist/blog.html
           test -f dist/write.html
-          grep -q "tld-v52" dist/sw.js
+          grep -q "tld-v53" dist/sw.js
           ls -la dist
           ls -la dist/assets

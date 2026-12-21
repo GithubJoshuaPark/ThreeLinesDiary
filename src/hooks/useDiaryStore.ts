@@ -62,6 +62,8 @@ export interface UseDiaryStoreResult {
   today: string;
   activeDateKey: string;
   setActiveDate: (dateKey: string) => void;
+  /** 지난 일기 페이지에서 날짜 카드를 골랐을 때 — setActiveDate 와 같은 동작(그 날짜 일기 화면으로 전환) */
+  selectPastDate: (dateKey: string) => void;
   lines: [string, string, string];
   setLine: (n: DiaryLineIndex, value: string) => void;
   flush: () => void;
@@ -378,6 +380,7 @@ export function useDiaryStore(): UseDiaryStoreResult {
     today,
     activeDateKey,
     setActiveDate,
+    selectPastDate: setActiveDate,
     lines,
     setLine,
     flush,

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useRtdbI18n } from '../hooks/useRtdbI18n';
 import { useTheme } from '../hooks/useTheme';
 import { buildRouteUrl, parseRoute, sameRoute } from '../lib/routing';
@@ -24,15 +25,18 @@ import type {
 } from '../types/diary';
 
 /**
- * 단일 SPA 전역 상태·액션 컨텍스트 — 세 줄 일기 (ThreeLinesDiary) · Step 3
+ * 단일 SPA 전역 상태·액션 컨텍스트 — 세 줄 일기 (ThreeLinesDiary) · Step 3 · PR #16 react-router-dom
  *
  * Layout + Context 중심 설계: AppProvider 하나가 공통 UI 상태(라우팅 · 테마 · i18n · 시트 · 로그인 모달 · 토스트)를
  * 들고, AppLayout 1벌이 공통 시트/모달/토스트를 그린다.
- *  - route         현재 라우트 `{ view, postId, editId }` — URL 호환 라우팅(?post · #/post/ · ?edit · ?view · /blog.html · /write.html)
- *  - navigate()    라우트 전환 + history.pushState/replaceState + URL query 동기화 (popstate·hashchange 지원)
+ *  - route         현재 라우트 `{ view, postId, editId }` — react-router-dom `BrowserRouter` 의 `useLocation()` 을
+ *                  `parseRoute()` 로 해석(?post · #/post/ · ?edit · ?view=past|blog|write · /past · /blog.html · /write.html)
+ *  - navigate()    react-router-dom `useNavigate()` 로 라우트 전환 + URL query 동기화(뒤로/앞으로는 라우터가 처리)
  *  - theme         라이트(기본) ↔ 다크 — 기존 `tld_theme` 키 공유 · <html data-theme> 동기화
  *  - lang / t      UI 언어 ko | en | ja · `t(key, vars)` (i18n 사전은 ko 정본 + RTDB `/i18n`)
- *  - isMoreOpen    공통 더보기 시트(···) 열림 — 3개 뷰가 같은 MoreSheet 1벌을 쓴다
+ *  - isMoreOpen    공통 더보기 시트(···) 열림 — 4개 뷰(일기 · 지난 일기 · 여백의 기록 · 글쓰기)가 같은 MoreSheet 1벌을 쓴다
+ *  - isExportOpen / openExport / closeExport
+ *                  공통 내보내기 시트(📦) — AppLayout 1곳에서 열고, 더보기 메뉴에서 어느 뷰에서든 연다
  *  - isAuthOpen / authForced / openAuth({forced})
  *                  공통 로그인 모달(Firebase Auth). forced:true 는 글쓰기 필수 로그인 가드(닫기 불가)
  *  - toast         공통 유리 토스트(PickleToast 결) — text · type · duration
@@ -78,6 +82,7 @@ export interface AppContextValue {
   goBlogList: () => void;
   openWrite: (editId?: string | null) => void;
   goDiary: () => void;
+  goPast: () => void;
 
   // 테마
   theme: Theme;
@@ -99,6 +104,11 @@ export interface AppContextValue {
   /** 현재 보고 있는 화면이 시트의 `📤 공유하기` 항목을 제공하면 그 실행 함수, 없으면 null */
   moreShare: (() => void) | null;
   setMoreShare: (fn: (() => void) | null) => void;
+
+  // 공통 내보내기 시트 (📦 — AppLayout 1곳에서 렌더)
+  isExportOpen: boolean;
+  openExport: () => void;
+  closeExport: () => void;
 
   // 공통 로그인 모달
   isAuthOpen: boolean;
@@ -125,19 +135,35 @@ export interface AppProviderProps {
   initialView?: AppView;
 }
 
-function readRouteFromLocation(initialView: AppView): AppRoute {
-  const parsed = parseRoute(window.location);
+/** BrowserRouter 의 basename(`import.meta.env.BASE_URL`)을 뺀 라우터 상대 경로로 바꾼다. */
+function toRouterPath(url: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  if (base !== '/' && url.startsWith(base)) return '/' + url.slice(base.length);
+  return url;
+}
+
+function routeFromLocation(
+  location: { pathname: string; search: string; hash: string },
+  initialView: AppView,
+): AppRoute {
+  const parsed = parseRoute({ pathname: location.pathname, search: location.search, hash: location.hash });
   // URL 에 뷰 힌트가 전혀 없으면 initialView 를 쓴다.
   const hasHint =
-    window.location.search !== '' || window.location.hash !== '' || /(blog|write)\.html$/i.test(window.location.pathname);
+    location.search !== '' ||
+    location.hash !== '' ||
+    /(blog|write)\.html$/i.test(location.pathname) ||
+    /(^|\/)past\/?$/i.test(location.pathname);
   if (!hasHint && parsed.view === 'diary') return { view: initialView, postId: null, editId: null };
   return parsed;
 }
 
 export function AppProvider({ children, initialView = 'diary' }: AppProviderProps) {
-  const [route, setRoute] = useState<AppRoute>(() => readRouteFromLocation(initialView));
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  const route = useMemo(() => routeFromLocation(location, initialView), [location, initialView]);
   const routeRef = useRef(route);
   routeRef.current = route;
+  const prevRouteRef = useRef(route);
 
   const { theme, isDark, setTheme, toggleTheme } = useTheme();
   const [lang, setLang] = useState<UiLang>('ko');
@@ -147,6 +173,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const setMoreShare = useCallback((fn: (() => void) | null) => {
     setMoreShareState(() => fn);
   }, []);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authForced, setAuthForced] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<AuthModalMode>('login');
@@ -157,6 +184,11 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
 
   const openMore = useCallback(() => setIsMoreOpen(true), []);
   const closeMore = useCallback(() => setIsMoreOpen(false), []);
+  const openExport = useCallback(() => {
+    setIsMoreOpen(false);
+    setIsExportOpen(true);
+  }, []);
+  const closeExport = useCallback(() => setIsExportOpen(false), []);
 
   const openAuth = useCallback((opts?: OpenAuthOptions) => {
     setIsMoreOpen(false);
@@ -190,11 +222,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     return next;
   }, []);
 
-  /* ── 라우팅: navigate + 브라우저 뒤로/앞으로(popstate · hashchange) ───────── */
-  const applyLocation = useCallback((next: AppRoute) => {
-    setRoute((prev) => (sameRoute(prev, next) ? prev : next));
-  }, []);
-
+  /* ── 라우팅: react-router-dom `useNavigate` 로 전환, 뒤로/앞으로(popstate)는 라우터가 useLocation 을 갱신 ── */
   const navigate = useCallback(
     (partial: Partial<AppRoute>, opts?: NavigateOptions) => {
       const cur = routeRef.current;
@@ -207,32 +235,20 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       if (view === 'write') {
         next.editId = partial.editId !== undefined ? partial.editId : cur.view === 'write' ? cur.editId : null;
       }
-      const url = buildRouteUrl(window.location, next);
-      const curUrl = window.location.pathname + window.location.search + window.location.hash;
-      if (url !== curUrl) {
-        try {
-          if (opts?.replace) window.history.replaceState(null, '', url);
-          else window.history.pushState(null, '', url);
-        } catch {
-          /* history 접근 불가 — 상태만 바꾼다 */
-        }
-      }
-      applyLocation(next);
+      // 현재 pathname·무관한 쿼리를 보존하고, 화면을 떠나면 쿼리를 깔끔하게 다시 쓴다.
+      const url = buildRouteUrl(location, next);
+      routerNavigate(toRouterPath(url), { replace: !!opts?.replace });
       setIsMoreOpen(false);
+      setIsExportOpen(false);
       // 뷰를 떠나면 로그인 모달(강제 포함)을 닫는다.
       if (next.view !== cur.view) {
         setIsAuthOpen(false);
         setAuthForced(false);
       }
-      if (!sameRoute(cur, next)) {
-        try {
-          window.scrollTo(0, 0);
-        } catch {
-          /* ignore */
-        }
-      }
+      // 다음 navigate 가 같은 틱에 이어져도 최신 라우트를 보도록 즉시 반영
+      routeRef.current = next;
     },
-    [applyLocation],
+    [location, routerNavigate],
   );
 
   const setView = useCallback(
@@ -245,37 +261,32 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const goBlogList = useCallback(() => navigate({ view: 'blog', postId: null, editId: null }), [navigate]);
   const openWrite = useCallback((editId?: string | null) => navigate({ view: 'write', postId: null, editId: editId || null }), [navigate]);
   const goDiary = useCallback(() => navigate({ view: 'diary', postId: null, editId: null }), [navigate]);
+  const goPast = useCallback(() => navigate({ view: 'past', postId: null, editId: null }), [navigate]);
 
+  // 라우트가 바뀌면(뒤로/앞으로 포함) 시트·모달을 닫고 새 화면 맨 위로 올린다.
   useEffect(() => {
-    const sync = () => {
-      const next = parseRoute(window.location);
-      const cur = routeRef.current;
-      // 사파리 등에서 history.back 으로 hash 만 바뀐 경우도 여기로 들어온다.
-      if (!sameRoute(cur, next)) {
-        setRoute(next);
-        setIsMoreOpen(false);
-        setIsAuthOpen(false);
-        setAuthForced(false);
-      }
-    };
-    window.addEventListener('popstate', sync);
-    window.addEventListener('hashchange', sync);
-    return () => {
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener('hashchange', sync);
-    };
-  }, []);
-
-  // 첫 진입 URL 이 `#/post/{id}` 처럼 해시면 깔끔한 query 형식으로 정규화한다.
-  useEffect(() => {
-    if (window.location.hash) {
-      const url = buildRouteUrl(window.location, routeRef.current);
+    const prev = prevRouteRef.current;
+    prevRouteRef.current = route;
+    if (!sameRoute(prev, route)) {
+      setIsMoreOpen(false);
+      setIsAuthOpen(false);
+      setAuthForced(false);
       try {
-        window.history.replaceState(null, '', url);
+        window.scrollTo(0, 0);
       } catch {
         /* ignore */
       }
     }
+  }, [route]);
+
+  // 첫 진입 URL 이 `#/post/{id}` 처럼 해시면 깔끔한 query 형식으로 정규화한다.
+  useEffect(() => {
+    if (location.hash) {
+      const url = buildRouteUrl(window.location, routeRef.current);
+      routerNavigate(toRouterPath(url), { replace: true });
+    }
+    // 첫 마운트 1회만 — 이후 해시 변화는 라우터/parseRoute 가 처리한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 토스트 자동 닫힘 — 새 토스트가 오면 이전 타이머를 교체한다.
@@ -331,6 +342,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goBlogList,
       openWrite,
       goDiary,
+      goPast,
       theme,
       isDark,
       setTheme,
@@ -345,6 +357,9 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       closeMore,
       moreShare,
       setMoreShare,
+      isExportOpen,
+      openExport,
+      closeExport,
       isAuthOpen,
       authForced,
       authInitialMode,
@@ -362,11 +377,13 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goBlogList,
       openWrite,
       goDiary,
+      goPast,
       theme,
       isDark,
       setTheme,
       toggleTheme,
       lang,
+      setLang,
       cycleLang,
       i18nHook.t,
       i18n,
@@ -375,6 +392,9 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       closeMore,
       moreShare,
       setMoreShare,
+      isExportOpen,
+      openExport,
+      closeExport,
       isAuthOpen,
       authForced,
       authInitialMode,
