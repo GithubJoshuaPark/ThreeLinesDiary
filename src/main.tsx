@@ -4,6 +4,7 @@ import App from './App';
 // 이관한 라이브 스타일(공통 토큰 → 뷰별 [data-view] 스코프) → 셸/컴포넌트 스타일 순으로 로드한다.
 import './styles/base.css';
 import './styles/firefly-cursor.css';
+import './styles/confirm-dialog.css';
 import './styles/diary.css';
 import './styles/past.css';
 import './styles/blog.css';

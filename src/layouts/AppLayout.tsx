@@ -68,8 +68,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // 더보기 시트의 카드 행(.app-more-item · .app-more-close · .app-more-logout)은
       // iOS풍 둥근 카드로 직접 그리므로 prj-btn 유리 사각형을 입히지 않는다 (PR #7).
       // 📲 앱 설치 안내 시트의 세그먼트 탭·버튼(.pwa-*)도 iOS풍 둥근 카드로 직접 그리므로 prj-btn 에서 제외한다 (PR #19).
+      // 공용 ConfirmDialog 버튼(.cf-btn)과 반딧불이 컨텍스트 메뉴 항목(.firefly-context-item)도 자체 스타일을 쓰므로 제외한다 (PR #20).
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,
