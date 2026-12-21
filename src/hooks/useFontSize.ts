@@ -26,7 +26,6 @@ export const FONT_SIZE_DIARY_EXCLUDE = [
   '.head-actions',
   '#dateLabel',
   '#rankBtn',
-  '#priorityStatusBtn',
   '#backTodayChip',
   '.bottom-links',
   '.privacy-footer',

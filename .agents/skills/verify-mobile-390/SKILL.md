@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v47)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v48)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v47 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v48 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v47) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v48) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -99,9 +99,9 @@ with sync_playwright() as p:
         pg.locator("textarea.line").nth(0).input_value() == "오늘 마음에 남은 것 테스트")
 
     # 우선순위 상태 순환(○→✓→●→→→×→○)
-    if pg.locator("#priorityStatusBtn").is_visible():
-        pg.locator("#priorityStatusBtn").click(); pg.wait_for_timeout(200)
-        put("priority_status_cycle", pg.evaluate("""() => Object.keys(localStorage).some(k => /\\|status$/.test(k))"""))
+    if pg.locator("#priorityChip").is_visible():
+        pg.locator("#priorityChip").click(); pg.wait_for_timeout(200)
+        put("priority_banner_cycle", pg.evaluate("""() => Object.keys(localStorage).some(k => /\\|status$/.test(k))"""))
 
     # 더보기 시트: 6항목 + 테마 전환
     pg.locator("#moreMenuBtn").click(); pg.wait_for_timeout(300)
@@ -218,7 +218,7 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | 3 | 기본 테마 | 첫 방문은 라이트(`tld_theme !== 'dark'`), 더보기 `#themeToggleBtn`으로 다크 전환·저장 |
 | 4 | 날짜 | `#dateLabel` 한 줄(`white-space: nowrap`, 높이 < 40px) |
 | 5 | 세 줄 입력 | `textarea.line` 3개, 입력 → 600ms 뒤 `j\|YYYY-MM-DD\|1~3` 저장, 새로고침 후 유지 (로드 시 덮어쓰기 없음) |
-| 6 | 프랭클린 기호 | `#priorityStatusBtn` 클릭 시 `j\|YYYY-MM-DD\|status`가 `done`→`doing`→`carry`→`cancel`→`""` 순환, `done`은 `j\|…\|done="1"` 호환 기록 |
+| 6 | 어제 우선순위 단일 배너 | `#priorityStatusBtn` 0개 · `#priorityChip` 1개 — 클릭 시 `j\|YYYY-MM-DD\|status`가 `""`→`done`→`doing`→`carry`→`cancel`→`""` 순환, `done`은 `j\|…\|done="1"` 호환 기록 · 매 상태마다 `#pickleToast` 문구(ko/en/ja) · `→ 이월` 시 오늘 3번째 줄 복사 |
 | 7 | 더보기 시트 | `#moreBackdrop.open`, 6항목 ID 모두 존재, 버튼 computed `font-family`가 `--app-font` 포함 (`Gaegu` 기본) |
 | 8 | 공유 카드 | `#shareCardBackdrop.open`, `#scPreviewImg` `src`가 `blob:`(또는 `data:image/png`) · `naturalWidth=1080` · `naturalHeight=1350`, 닫기 동작 |
 | 9 | 연간 회고 | `#annualReviewBackdrop.open` 열 때 `#moreBackdrop`이 먼저 닫힘, `#annualChart .ar-bar` 12개, 닫기 동작 |
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v47`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v47`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v48`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v48`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v47`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v48`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -433,3 +433,17 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 - **로컬(익명 · `vite preview` 390×844)**: 공개 글 상세(`?view=blog&post=2026-12-19-unfinished-floor-house`)에서 `#postComments`가 `post-actions` 다음·`post-related` 앞에 있는지 · 헤더 `댓글 {N}개` · 비로그인 안내 행 + `로그인하고 댓글 남기기`(`[data-testid=comment-login-btn]`, 44px) → 클릭 시 `#authOverlay.open`(title `로그인`) · 빈 상태 `첫 댓글을 남겨 보세요` · ko/en/ja 전환(`0 comments` / `コメント 0件`) · 라이트/다크 · 넘침 0px · 콘솔/404 0.
 - **실제 로그인·Firestore E2E(HTTPS 하네스 `https://githubjoshuapark.github.io:8443/ThreeLinesDiary/` + Admin SDK 임시 계정)**: 원글 작성자 로그인 → `🔒 나만보기` 글에 `#postComments` 없음 · 댓글 작성자 로그인 → 컴포저(이니셜 아바타 `댓`) 포커스 시 `취소`/`등록`·카운터 `0 / 1,000`·공백만 등록 불가·`maxlength=1000`·Enter 줄바꿈·자동 높이 → 등록 → 아바타·작성자·`방금 전`·`수정`/`삭제`(두 번 확인 `정말 삭제?`) → 인라인 수정 → `(수정됨)` → 삭제. Admin REST 로 문서 확인 — 필드는 정확히 `authorUid`·`author`·`body`·`createdAt`·`updatedAt`(timestamp) 5개, `authorUid`·`createdAt` 불변. 원글 작성자는 남의 댓글에 `수정` 없이 `삭제`만 보이고 삭제 가능. 임시 계정·글·댓글은 테스트 끝에 모두 삭제(`real_essay_comments_after: 0`).
 - **대표 스크린샷**: `downloads/tld-comments-390.png`(390×844 @3x).
+
+
+## 16. 🎯 어제의 우선순위 단일 배너 · 5단 순환 · 전 상태 토스트 검증 (2026-12-21 · PR #11 · tld-v48)
+
+`vite preview` 390×844 새 컨텍스트에서 `localStorage` 에 어제(`j|<어제>|3` 텍스트 · `j|<어제>|rank`)를 심고 새로고침한 뒤 확인한다(콘솔/pageerror 0 · 4xx 0 · 가로 넘침 0px 공통).
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 109 | 단일 배너 | `#priorityStatusBtn`·`[data-testid="priority-status"]` 0개 · `#priorityChip`·`[data-testid="priority-chip"]` 1개만 보임 · `.priority-chip.priority-banner` 폭 346px(390−44) · 높이 ≥44px · 라이트/다크 |
+| 110 | 5단 순환 · 토스트 | `#priorityChip` 5회 연속 탭 → `○ ""` → `✓ done`(`is-done`) → `● doing`(`is-doing`) → `→ carry`(`is-carry`) → `× cancel`(`is-cancel`) → `○ ""` · 매 탭마다 `#pickleToast .pk-toast-msg` 문구(`priorityToastDone`·`priorityToastDoing`·`priorityToastCarry`·`priorityToastCancel`·`priorityToastReset`) · `data-status`·`aria-label`(`현재 {{glyph}} · 탭해서 바꾸기`) 갱신 · `j\|<어제>\|status`·`done` 저장 |
+| 111 | 이월 로직 유지 | `→ carry` 시 오늘 3번째 줄이 비어 있으면 어제 텍스트·등급 복사(`j\|<오늘>\|rank`), 이미 있으면 줄바꿈으로 덧붙이고 오늘 등급은 유지 |
+| 112 | i18n · SW | ko/en/ja 각 토스트 문구 · 새로고침 후 배너 상태 유지 · `caches.keys()` `['tld-v48']` · i18n `version 7`(ko/en/ja 각 99키) |
+
+- 대표 스크린샷: `downloads/tld-yesterday-banner-390.png`(390×844 @3x · 완료 상태 배너 + 하단 토스트).
