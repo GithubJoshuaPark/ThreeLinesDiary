@@ -69,6 +69,7 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-ripple
   100% { transform: scale(2.25); opacity: 0; }}
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="diary"],[data-view="past"]) .face-ripple {animation: none; opacity: 0;}
+  :is([data-view="diary"],[data-view="past"]) .face-stage.is-nodding .face-btn {animation: none;}
 }
 :is([data-view="diary"],[data-view="past"]) .face-btn {position: relative;
   z-index: 2;
@@ -92,6 +93,16 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-ripple
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-stage.is-glowing .face-btn {border-color: rgba(255, 224, 118, .85);
   box-shadow: 0 0 20px rgba(255, 210, 68, .58), 0 4px 12px rgba(0, 0, 0, .28);}
 :is([data-view="diary"],[data-view="past"]) .face-btn:active {transform: scale(.94);}
+/* PR #17: 입력 시마다 아바타 머리 까딱/살짝 흔들기 (is-nodding · 420ms · reduced-motion 존중) */
+:is([data-view="diary"],[data-view="past"]) .face-stage.is-nodding .face-btn {animation: faceNod 420ms cubic-bezier(.34, 1.56, .64, 1);}
+@keyframes faceNod {0% {transform: translateY(0) rotate(0deg) scale(1);}
+  26% {transform: translateY(-2px) rotate(-5deg) scale(1.035);}
+  54% {transform: translateY(0) rotate(4deg) scale(1.01);}
+  78% {transform: translateY(-1px) rotate(-2deg);}
+  100% {transform: translateY(0) rotate(0deg) scale(1);}}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .face-stage.is-nodding .face-btn {animation: none;}
+}
 :is([data-view="diary"],[data-view="past"]) .face-btn img {width: 100%;
   height: 100%;
   border-radius: 999px;
@@ -168,8 +179,9 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-stage.
   line-height: 1.3;
   letter-spacing: .02em;
   color: var(--ink);}
-:is([data-view="diary"],[data-view="past"]) .today {margin-top: clamp(28px, 6vh, 56px);}
-:is([data-view="diary"],[data-view="past"]) .glass {padding: 20px 22px 18px;
+:is([data-view="diary"],[data-view="past"]) .today {margin-top: 10px;}
+:is([data-view="diary"],[data-view="past"]) .glass {position: relative;
+  padding: 20px 22px 18px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   backdrop-filter: blur(20px) saturate(140%);
@@ -1153,4 +1165,77 @@ html body :is([data-view="diary"],[data-view="past"]) .fs-backdrop.open .fs-shee
 @media (prefers-reduced-motion: reduce) {
   html body :is([data-view="diary"],[data-view="past"]) .fs-backdrop, html body :is([data-view="diary"],[data-view="past"]) .sc-backdrop {transition: opacity .18s linear;}
   html body :is([data-view="diary"],[data-view="past"]) .fs-backdrop .fs-sheet, html body :is([data-view="diary"],[data-view="past"]) .sc-backdrop .sc-sheet {transition: transform .18s ease-out;}
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * PR #17 · 커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이 (Caret Firefly)
+ *   - .caret-mirror: textarea 스타일을 복사해 커서(selectionEnd) 좌표를 재는 hidden mirror
+ *   - .caret-firefly: 8px 금빛 코어 + ::before 28px 방사형 후광 + ::after 입력 펄스(is-pulsing)
+ *     · .is-visible → opacity 1 (1600ms 유휴 · blur 시 opacity 0 으로 페이드아웃)
+ *     · 다크 모드: 밤하늘 반딧불이처럼 #ffe27a / rgba(255,214,72, …) 로 더 또렷하게 발광
+ * ───────────────────────────────────────────────────────────────────── */
+:is([data-view="diary"],[data-view="past"]) .caret-mirror {position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+  margin: 0;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;}
+:is([data-view="diary"],[data-view="past"]) .caret-firefly {position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transform: translate3d(8px, 8px, 0);
+  background: radial-gradient(circle at 35% 35%, #fffbe0 0%, #ffd84a 44%, #f0a400 82%, rgba(240, 164, 0, 0) 100%);
+  box-shadow: 0 0 10px 2px rgba(255, 206, 64, .72), 0 0 22px 6px rgba(255, 184, 24, .34);
+  will-change: transform, opacity;
+  transition: transform .14s cubic-bezier(.22, 1, .36, 1), opacity .32s ease;}
+:is([data-view="diary"],[data-view="past"]) .caret-firefly::before {content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(255, 224, 112, .74) 0%, rgba(255, 196, 40, .38) 42%, rgba(255, 190, 30, 0) 72%);
+  filter: blur(1.5px);}
+:is([data-view="diary"],[data-view="past"]) .caret-firefly::after {content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.4px solid rgba(255, 204, 60, .86);
+  box-shadow: 0 0 8px rgba(255, 198, 48, .55);
+  opacity: 0;
+  transform: scale(1);
+  pointer-events: none;}
+:is([data-view="diary"],[data-view="past"]) .caret-firefly.is-visible {opacity: 1;}
+:is([data-view="diary"],[data-view="past"]) .caret-firefly.is-visible::before {animation: caretFireflyBreathe 2.2s ease-in-out infinite;}
+:is([data-view="diary"],[data-view="past"]) .caret-firefly.is-pulsing::after {animation: caretFireflyPulse .46s cubic-bezier(.22, .61, .36, 1) forwards;}
+@keyframes caretFireflyPulse {0% {opacity: .9; transform: scale(1);}
+  100% {opacity: 0; transform: scale(3.6);}}
+@keyframes caretFireflyBreathe {0%, 100% {opacity: .86; transform: scale(1);}
+  50% {opacity: 1; transform: scale(1.12);}}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .caret-firefly {background: radial-gradient(circle at 35% 35%, #fffbe6 0%, #ffe27a 46%, #ffd648 82%, rgba(255, 214, 72, 0) 100%);
+  box-shadow: 0 0 12px 3px rgba(255, 226, 122, .82), 0 0 26px 8px rgba(255, 214, 72, .40);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .caret-firefly::before {background: radial-gradient(circle, rgba(255, 232, 148, .74) 0%, rgba(255, 214, 72, .36) 44%, rgba(255, 214, 72, 0) 74%);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .caret-firefly::after {border-color: rgba(255, 226, 122, .9);
+  box-shadow: 0 0 10px rgba(255, 214, 72, .65);}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .caret-firefly {transition: opacity .2s ease;}
+  :is([data-view="diary"],[data-view="past"]) .caret-firefly.is-visible::before {animation: none;}
+  :is([data-view="diary"],[data-view="past"]) .caret-firefly.is-pulsing::after {animation: none; opacity: 0;}
 }
