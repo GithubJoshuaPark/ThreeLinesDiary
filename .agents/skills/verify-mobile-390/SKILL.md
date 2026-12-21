@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v59)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v60)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v59 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v60 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v59) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v60) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -218,7 +218,7 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 | 3 | 기본 테마 | 첫 방문은 라이트(`tld_theme !== 'dark'`), 더보기 `#themeToggleBtn`으로 다크 전환·저장 |
 | 4 | 날짜 | `#dateLabel` 한 줄(`white-space: nowrap`, 높이 < 40px) |
 | 5 | 세 줄 입력 | `textarea.line` 3개, 입력 → 600ms 뒤 `j\|YYYY-MM-DD\|1~3` 저장, 새로고침 후 유지 (로드 시 덮어쓰기 없음) |
-| 6 | 어제 우선순위 단일 배너 | `#priorityStatusBtn` 0개 · `#priorityChip` 1개 — 클릭 시 `j\|YYYY-MM-DD\|status`가 `""`→`done`→`doing`→`carry`→`cancel`→`""` 순환, `done`은 `j\|…\|done="1"` 호환 기록 · 매 상태마다 `#pickleToast` 문구(ko/en/ja) · `→ 이월` 시 오늘 3번째 줄 복사 |
+| 6 | 오늘 우선순위 단일 배너 | `#priorityStatusBtn` 0개 · `#priorityChip` 1개(캡션 `.pc-label` = `오늘의 우선순위` / `Today's priority` / `今日の優先順位` — PR #23) — 클릭 시 `j\|YYYY-MM-DD\|status`가 `""`→`done`→`doing`→`carry`→`cancel`→`""` 순환, `done`은 `j\|…\|done="1"` 호환 기록 · 매 상태마다 `#pickleToast` 문구(ko/en/ja · `오늘 우선순위 · …` / `Today's priority · …` / `今日の優先順位 · …`) · `→ 이월` 시 오늘 3번째 줄 복사 |
 | 7 | 더보기 시트 | `#moreBackdrop.open`, 6항목 ID 모두 존재, 버튼 computed `font-family`가 `--app-font` 포함 (`Gaegu` 기본) |
 | 8 | 공유 카드 | `#shareCardBackdrop.open`, `#scPreviewImg` `src`가 `blob:`(또는 `data:image/png`) · `naturalWidth=1080` · `naturalHeight=1350`, 닫기 동작 |
 | 9 | 연간 회고 | `#annualReviewBackdrop.open` 열 때 `#moreBackdrop`이 먼저 닫힘, `#annualChart .ar-bar` 12개, 닫기 동작 |
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v59`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v59`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v60`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v60`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v59`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v60`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -447,6 +447,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 112 | i18n · SW | ko/en/ja 각 토스트 문구 · 새로고침 후 배너 상태 유지 · `caches.keys()` `['tld-v48']` · i18n `version 7`(ko/en/ja 각 99키) |
 
 - 대표 스크린샷: `downloads/tld-yesterday-banner-390.png`(390×844 @3x · 완료 상태 배너 + 하단 토스트).
+- 2026-12-22 PR #23: 캡션 · `aria-label` · 토스트 접두어가 `오늘의 우선순위` / `오늘 우선순위 ·` 기준으로 바뀌었다(키 이름 `yesterdayPriority` 유지 · i18n v15 171키 · `tld-v60`).
 
 ## 17. 🎨 우선순위 A/B/C 시인성 · #rankBtn 토스트 안내 검증 (2026-12-21 · PR #12 · tld-v49)
 
