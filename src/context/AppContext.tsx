@@ -44,7 +44,7 @@ import type {
  *                  원클릭 설치 버튼에서 prompt() 를 실행한다(PR #19 · `appinstalled` 시 초기화)
  *  - isAuthOpen / authForced / openAuth({forced})
  *                  공통 로그인 모달(Firebase Auth). forced:true 는 글쓰기 필수 로그인 가드(닫기 불가)
- *  - typingFxEnabled / toggleTypingFx   ✨ 타이핑 리액션(반딧불이·아바타 후광/파동/까딱·계이름 톤) on/off
+ *  - typingFxEnabled / toggleTypingFx   ✨ 효과음 · 리액션(반딧불이·아바타 후광/파동/까딱·계이름 톤·책장 넘김 소리) on/off
  *                  (PR #17 · 기본 true · localStorage `tld_typing_fx_v1` — '0' 일 때만 꺼짐)
  *  - toast         공통 유리 토스트(PickleToast 결) — text · type · duration
  */
@@ -64,7 +64,7 @@ export type PwaInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
 /** 토스트 자동 닫힘 기본(ms). */
 export const TOAST_DURATION_MS = 2400;
 
-/** ✨ 타이핑 리액션 on/off 저장 키 (PR #17) — '0' 이면 꺼짐, 그 외(기본 null)는 켜짐 */
+/** ✨ 효과음 · 리액션 on/off 저장 키 (PR #17 · PR #25) — '0' 이면 꺼짐, 그 외(기본 null)는 켜짐 */
 export const TYPING_FX_STORAGE_KEY = 'tld_typing_fx_v1';
 
 export interface I18nState {
@@ -146,7 +146,7 @@ export interface AppContextValue {
   openAuth: (opts?: OpenAuthOptions) => void;
   closeAuth: (force?: boolean) => void;
 
-  // ✨ 타이핑 리액션 (PR #17 — 반딧불이 · 아바타 후광/파동/까딱 · 계이름 톤)
+  // ✨ 효과음 · 리액션 (PR #17 · PR #25 — 반딧불이 · 아바타 후광/파동/까딱 · 계이름 톤 · 책장 넘김 소리)
   typingFxEnabled: boolean;
   toggleTypingFx: () => boolean;
 

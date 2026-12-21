@@ -32,7 +32,7 @@ import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
  *  · 🔒 나만보기 ↔ 🌐 모두보기 순환토글 (기본 🔒 나만보기)
  *  · 고치기 — `?edit={id}` · 작성자 본인 글만 · 기존 사진 유지 + 새 사진 추가 · 저장 후 상세(?post=) 이동
  *  · 커서 반딧불이 (PR #18) — 공용 `FireflyCursor` 를 제목·본문 에디터 카드(`.fw-card`)에 붙인다.
- *    더보기 `✨ 타이핑 리액션`(`typingFxEnabled`) 을 끄면 이 화면에서도 꺼진다.
+ *    더보기 `✨ 효과음 · 리액션`(`typingFxEnabled`) 을 끄면 이 화면에서도 꺼진다.
  *  · 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2) — 로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 메뉴를 연다.
  *  · 인라인 이미지 삽입 · 크기 조절 · 지연 업로드/삭제 (Step 3 · PR #21):
  *      - `📷 이미지 삽입`(또는 `📷 사진 추가`) → 파일 피커(`accept="image/*"`, 최대 5장) → PickleImageCompress WebP(1600px·≤350KB)
@@ -1034,7 +1034,7 @@ export default function WriteView() {
                 );
               })}
             </ul>
-            {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 타이핑 리액션 토글 연동)
+            {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 효과음 · 리액션 토글 연동)
                 PR #20 · Step 2: 로그인 사용자에게만 반딧불이 컨텍스트 메뉴(`📷 이미지 삽입`) 활성 — 비로그인 시 메뉴 비노출
                 Step 3: 메뉴 선택 → 파일 피커 → WebP 압축 → 커서 자리에 `local://` 인라인 토큰 삽입 */}
             <FireflyCursor
