@@ -6,7 +6,7 @@
 - **라이브 URL**: https://githubjoshuapark.github.io/ThreeLinesDiary/
 - **저장소**: https://github.com/GithubJoshuaPark/ThreeLinesDiary
 
-> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`tld-v64`, 2026-12-22 PR #27), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
+> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`CACHE_NAME` 은 빌드 시 `tld-YYYYMMDD-HHmmss-shortSha` 자동 주입 — 수동 범프 불필요), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
 
 ## 목적과 핵심 기능
 
@@ -80,7 +80,7 @@ ThreeLinesDiary/
 ├── public/                     # Vite 가 dist/ 로 그대로 복사
 │   ├── blog.html               # URL 호환 리다이렉트 → ./?view=blog(&post=…)
 │   ├── write.html              # URL 호환 리다이렉트 → ./?view=write(&edit=…)
-│   ├── sw.js                   # Service Worker (CACHE_NAME = 'tld-v64')
+│   ├── sw.js                   # Service Worker (CACHE_NAME 은 빌드 시 'tld-YYYYMMDD-HHmmss-shortSha' 자동 주입)
 │   ├── manifest.webmanifest    # PWA 매니페스트
 │   ├── apple-touch-icon.png · icon-192.png · icon-512.png · favicon-32.png · og-image.png
 │   ├── assets/splash/          # iOS 네이티브 런치 이미지 12종
@@ -163,6 +163,6 @@ npm run dev                      # 개발 서버(HMR · SW 미등록)
 
 - `dist/` 구성: Vite 번들 `index.html` + `assets/index-<hash>.js|css`, `public/` 정적 자산(아이콘 · manifest · `sw.js` · `data/` · `assets/splash/` · URL 호환 `blog.html`/`write.html`).
 - **GitHub Pages 배포**: `main` 에 푸시하면 `.github/workflows/deploy-pages.yml` 이 공식 2-job(`build` → `deploy`, `needs: build`)으로 `npm ci` · `npm run typecheck` · `npm run build` 후 `dist/` 를 `actions/deploy-pages` 로 배포합니다. 수동 실행은 Actions 탭 `Deploy to GitHub Pages` → `Run workflow`(`workflow_dispatch`). **저장소 소유자가 `Settings → Pages → Source` 를 `GitHub Actions` 로 한 번 바꿔야** 라이브에 반영됩니다.
-- 작업 흐름: `dev` 브랜치에서 작업 → `dev → main` PR(`CI · Vite + React + TS` 초록불) → 소유자가 머지 → Actions 배포. PR 검증은 `.github/workflows/ci-vite.yml` 이 `dev` 푸시와 `main` 대상 PR마다 `npm ci` · `tsc --noEmit` · `vite build` · `dist/index.html`·`dist/sw.js`(`tld-v64`)·`dist/blog.html`·`dist/write.html` 존재 확인을 실행합니다.
-- `python3 scripts/validate_i18n.py --all` 로 i18n 정합성·미등록 키 참조를 검증합니다. 정적 자산·프리캐시를 바꾸면 `public/sw.js` 의 `CACHE_NAME` 을 올립니다(`tld-v64` → 다음 번호). `data/*.json` 을 고치면 `public/data/*.json` 사본도 함께 맞춥니다.
+- 작업 흐름: `dev` 브랜치에서 작업 → `dev → main` PR(`CI · Vite + React + TS` 초록불) → 소유자가 머지 → Actions 배포. PR 검증은 `.github/workflows/ci-vite.yml` 이 `dev` 푸시와 `main` 대상 PR마다 `npm ci` · `tsc --noEmit` · `vite build` · `dist/index.html`·`dist/sw.js`(`tld-YYYYMMDD-HHmmss-shortSha` 자동 주입 정규식)·`dist/blog.html`·`dist/write.html` 존재 확인을 실행합니다.
+- `python3 scripts/validate_i18n.py --all` 로 i18n 정합성·미등록 키 참조를 검증합니다. Service Worker 캐시 버전은 **Vite 빌드 시 자동 주입**됩니다(`vite.config.ts` `sw-cache-version` 플러그인이 `dist/sw.js` 의 `CACHE_NAME` 을 `tld-YYYYMMDD-HHmmss-shortSha` 로 치환 — UTC 빌드 시각 + git short SHA, 수동 범프 불필요). 새 프리캐시 자산은 `public/sw.js` `CORE_ASSETS` 에 추가합니다. `data/*.json` 을 고치면 `public/data/*.json` 사본도 함께 맞춥니다.
 - 배포 후 옛 화면이 보이면 `··· → 🧹 로컬캐시 초기화`(CacheStorage·SW만 초기화 · 일기·설정 보존) 또는 홈 화면 앱을 완전히 닫았다 다시 여세요.
