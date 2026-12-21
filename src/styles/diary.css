@@ -522,44 +522,27 @@ html[data-theme="dark"] [data-view="diary"] #priorityChip.is-cancel {background:
   text-decoration: line-through;
   text-decoration-thickness: 1.2px;
   opacity: .78;}
+/* 어제의 우선순위 단일 배너 — 오른쪽 작은 상태 버튼 없이 #priorityChip 하나가 390px 전체 폭을 쓴다 */
 [data-view="diary"] .priority-row {display: flex;
   align-items: stretch;
-  gap: 8px;
   width: 100%;
   margin: 0 0 10px;}
-[data-view="diary"] .priority-row #priorityChip {margin: 0; flex: 1 1 auto; min-width: 0;}
-[data-view="diary"] #priorityStatusBtn {flex: 0 0 auto;
-  width: 44px;
-  display: inline-flex;
+[data-view="diary"] .priority-row #priorityChip,
+[data-view="diary"] #priorityChip.priority-banner {display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, .82);
-  background: rgba(255, 255, 255, .56);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
-  backdrop-filter: blur(18px) saturate(170%);
-  box-shadow: 0 8px 22px rgba(22, 26, 34, .06), inset 0 1px 0 rgba(255, 255, 255, .92);
-  color: var(--hint);
-  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  transition: color .2s ease, border-color .2s ease, background .2s ease, transform .12s ease;}
-html[data-theme="dark"] [data-view="diary"] #priorityStatusBtn {background: rgba(23, 28, 36, .60);
-  border-color: rgba(255, 255, 255, .13);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .08);}
-[data-view="diary"] #priorityStatusBtn:active {transform: scale(.94);}
-[data-view="diary"] #priorityStatusBtn .prj-water-ring {display: none;}
-[data-view="diary"] #priorityStatusBtn.st-done {color: var(--accent); border-color: rgba(11, 143, 122, .42); background: rgba(232, 250, 244, .72);}
-html[data-theme="dark"] [data-view="diary"] #priorityStatusBtn.st-done {border-color: rgba(62, 201, 174, .46); background: rgba(18, 48, 42, .62);}
-[data-view="diary"] #priorityStatusBtn.st-doing {color: #0f9d7c; border-color: rgba(15, 157, 124, .40);}
-html[data-theme="dark"] [data-view="diary"] #priorityStatusBtn.st-doing {color: #4be0b8;}
-[data-view="diary"] #priorityStatusBtn.st-carry {color: #6f72e0; border-color: rgba(122, 124, 232, .42);}
-html[data-theme="dark"] [data-view="diary"] #priorityStatusBtn.st-carry {color: #b4b5ff;}
-[data-view="diary"] #priorityStatusBtn.st-cancel {color: var(--soft); border-color: var(--line);}
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 14px;}
+[data-view="diary"] #priorityChip.priority-banner:active {transform: scale(.985);}
+[data-view="diary"] #priorityChip .prj-water-ring {display: none;}
+[data-view="diary"] #priorityChip.priority-banner .pc-check {width: 22px;
+  height: 22px;
+  font-size: 13px;}
+[data-view="diary"] #priorityChip.priority-banner .pc-text {flex: 1 1 auto;
+  min-width: 0;}
 [data-view="diary"] .line3-wrap {position: relative; margin-top: 12px;}
 [data-view="diary"] .line3-wrap .line {padding-right: 44px;}
 [data-view="diary"] #rankBtn {position: absolute;

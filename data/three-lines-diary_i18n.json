@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 6,
-  "updatedAt": "2026-12-21T10:08:52+09:00",
+  "version": 7,
+  "updatedAt": "2026-12-21T17:44:02+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -34,7 +34,7 @@
       "phLine2": "감사한 것 하나",
       "phLine3": "내일의 우선순위 하나",
       "yesterdayPriority": "어제의 우선순위",
-      "priorityChipAria": "어제 우선순위 완료 체크",
+      "priorityChipAria": "어제의 우선순위 상태 바꾸기 — 현재 {{glyph}} · 탭해서 바꾸기",
       "todayDiaryAria": "오늘의 세 줄 일기",
       "privacyFooter": "*사용자 기기에만 보관되어요",
       "facePrivacy": "사진은 이 기기에만 저장되고, 외부로 전송되지 않아요.",
@@ -103,7 +103,12 @@
       "commentsSaveError": "댓글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
       "commentsDeleteError": "댓글을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
       "commentsDeletePermission": "이 댓글을 삭제할 수 없어요.",
-      "commentsAnon": "익명"
+      "commentsAnon": "익명",
+      "priorityToastDone": "어제 우선순위 · ✓ 완료로 표시했어요",
+      "priorityToastDoing": "어제 우선순위 · ● 진행중으로 바꿨어요",
+      "priorityToastCarry": "어제 우선순위 · → 오늘로 이월했어요",
+      "priorityToastCancel": "어제 우선순위 · × 취소로 표시했어요",
+      "priorityToastReset": "어제 우선순위 · ○ 기본으로 되돌렸어요"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -130,7 +135,7 @@
       "phLine2": "One thing I am thankful for",
       "phLine3": "Tomorrow's top priority",
       "yesterdayPriority": "Yesterday's priority",
-      "priorityChipAria": "Check yesterday's priority as done",
+      "priorityChipAria": "Change yesterday's priority status — now {{glyph}} · tap to change",
       "todayDiaryAria": "Today's three-line diary",
       "privacyFooter": "*Stored only on your device",
       "facePrivacy": "Your photo is saved only on this device and is never sent anywhere.",
@@ -199,7 +204,12 @@
       "commentsSaveError": "Couldn't save your comment. Please try again shortly.",
       "commentsDeleteError": "Couldn't delete the comment. Please try again shortly.",
       "commentsDeletePermission": "You can't delete this comment.",
-      "commentsAnon": "Anonymous"
+      "commentsAnon": "Anonymous",
+      "priorityToastDone": "Yesterday's priority · Marked ✓ Done",
+      "priorityToastDoing": "Yesterday's priority · ● In progress",
+      "priorityToastCarry": "Yesterday's priority · → Carried to today",
+      "priorityToastCancel": "Yesterday's priority · Marked × Cancelled",
+      "priorityToastReset": "Yesterday's priority · Reset to ○"
     },
     "ja": {
       "appTitle": "三行",
@@ -226,7 +236,7 @@
       "phLine2": "感謝していること一つ",
       "phLine3": "明日の優先順位一つ",
       "yesterdayPriority": "昨日の優先順位",
-      "priorityChipAria": "昨日の優先順位の完了チェック",
+      "priorityChipAria": "昨日の優先順位の状態を切り替え — 現在 {{glyph}} · タップして切り替え",
       "todayDiaryAria": "今日の三行日記",
       "privacyFooter": "※ユーザーの端末にのみ保存されます",
       "facePrivacy": "写真はこの端末にのみ保存され、外部には送信されません。",
@@ -295,7 +305,12 @@
       "commentsSaveError": "コメントを保存できませんでした。しばらくしてからもう一度お試しください。",
       "commentsDeleteError": "コメントを削除できませんでした。しばらくしてからもう一度お試しください。",
       "commentsDeletePermission": "このコメントは削除できません。",
-      "commentsAnon": "匿名"
+      "commentsAnon": "匿名",
+      "priorityToastDone": "昨日の優先順位 · ✓ 完了にしました",
+      "priorityToastDoing": "昨日の優先順位 · ● 進行中にしました",
+      "priorityToastCarry": "昨日の優先順位 · → 今日へ繰り越しました",
+      "priorityToastCancel": "昨日の優先順位 · × キャンセルにしました",
+      "priorityToastReset": "昨日の優先順位 · ○ 基本に戻しました"
     }
   }
 }
