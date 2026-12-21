@@ -55,6 +55,7 @@
 html[data-theme="dark"] .pkl-fs-dot {
   background: rgba(255, 255, 255, 0.22);
 }
+html[data-theme="dark"] .pkl-fs-dot.active { background: var(--accent, #0f766e); }
 .pkl-fs-dot.active {
   background: var(--accent, #0f766e);
   transform: scale(1.18);
@@ -90,4 +91,5 @@ html[data-theme="dark"] .pkl-fs-dot {
 .app-more-row .pkl-fs-btn:hover { border-color: var(--accent); }
 .app-more-row .pkl-fs-dot { background: var(--btn-border); }
 html[data-theme="dark"] .app-more-row .pkl-fs-dot { background: rgba(255, 255, 255, 0.22); }
+html[data-theme="dark"] .app-more-row .pkl-fs-dot.active { background: var(--accent); }
 .app-more-row .pkl-fs-dot.active { background: var(--accent); }
