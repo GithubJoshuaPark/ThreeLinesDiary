@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v56)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v57)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v56 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v57 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v56) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v57) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v56`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v56`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v57`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v57`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v56`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v57`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -588,3 +588,25 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 179 | SW · i18n · 파일 | `caches.keys()` `['tld-v56']` · 프리캐시에 `index.html`·해시 번들 js/css · `public/sw.js`·`ci-vite.yml`·`dist/sw.js` `tld-v56` · `src/components/common/PwaInstallSheet.tsx` + `src/styles/pwa-install.css` · i18n `version 12`(ko/en/ja 각 154키 · RTDB `/i18n/three-lines-diary` version 12) |
 
 - 대표 스크린샷: `downloads/tld-pwa-install-ios-390.png`(라이트 · ko · iOS 탭) · `downloads/tld-pwa-install-android-dark-390.png`(다크 · ko · Android 탭). (+ standalone: `downloads/tld-pr19-standalone-390.png`)
+
+## 25. 🪲 공용 ConfirmDialog + FireflyCursor 컨텍스트 메뉴 검증 (2026-12-22 · PR #20 · Step 2 · tld-v57)
+
+`vite preview` 390×844 에서 `_tld_pr20_verify.py` 를 돌린다(82체크). 세 컨텍스트 — **DiaryView 비로그인**(메뉴 비활성 기본) · **WriteView 로그인 스텁**(`gstatic` firebase SDK 스텁 주입 · `contextMenuEnabled={!!user}`) · **WriteView 비로그인 스텁**(null user → 강제 AuthModal).
+
+| # | 항목 | 기대 |
+|---|---|---|
+| 180 | DiaryView 비로그인 (메뉴 비노출) | 입력 후 `.glass .caret-firefly` `is-visible` 이되 `is-interactive` 없음 · `pointer-events:none` · `cursor != pointer` · `.caret-firefly-hit` 0 · `aria-hidden="true"` · `role` 없음 · 반딧불이 중심을 클릭해도 `[data-testid="firefly-context-menu"]` 0 |
+| 181 | WriteView 초기 | 로그인 스텁 · 폼 표시 · 반딧불이 숨김 상태에서는 `is-interactive` 없음 · `pointer-events:none` · `role="button"` `aria-haspopup="menu"` `aria-label="반딧불이 메뉴 열기"` · `.caret-firefly-hit` 38×38 존재(히트 `pointer-events:none`) |
+| 182 | 타이핑 → 인터랙티브 | `#bodyInput` 입력 후 `.caret-firefly.is-visible.is-interactive` · `opacity>0.9` · `pointer-events:auto` · `cursor:pointer` · 코어 8×8 유지 · `.caret-firefly-hit` 38×38 `pointer-events:auto` · 가로 넘침 0px |
+| 183 | 반딧불이 탭 → 메뉴 | 선택 범위 3..7 에서 반딧불이 클릭 → `.firefly-context-menu[role="menu"][data-state="open"]` · 항목 `[data-testid="firefly-menu-item-insert-image"]` role=`menuitem` · 아이콘 `📷` + 라벨 `이미지 삽입`(ko/en/ja) · 높이 ≥44px · 카드(`.fw-card`) 경계 안 클램핑(390px 뷰포트 안) · 라이트 유리 그라디언트 16px · `activeElement.id === 'bodyInput'` · `selectionStart/End` 3..7 유지 · `aria-expanded="true"` |
+| 184 | 유휴 일시 정지 | 메뉴를 연 채 1950ms 대기(> 1600ms) → 메뉴 열림 유지 · 반딧불이 `is-visible` 유지 |
+| 185 | 항목 선택 | 항목 클릭 → 메뉴 닫힘 · `[data-testid="app-toast"]` info `이미지 삽입은 다음 단계에서 연결돼요`(shown) · `activeElement.id === 'bodyInput'` · `selectionStart/End` 3..7 유지 · 본문 텍스트 불변 |
+| 186 | Escape · 바깥 클릭 | 재오픈 후 `Escape` → 메뉴만 닫힘(반딧불이 `is-visible` · 포커스/선택 유지) · 재오픈 후 바깥(6, 320) 클릭 → 메뉴 닫힘 · 커서 맨 앞(`Control+Home`) 에서도 메뉴 `left ≥ 0` · 카드 안 클램핑 |
+| 187 | ConfirmDialog 라이트 | `[data-testid="photo-remove-new"]` 클릭 → `[data-testid="confirm-dialog"]` `role="alertdialog"` `aria-modal="true"` `data-danger="1"` · 제목 `사진을 뺄까요?` · 본문 `아직 저장하지 않은 사진이에요.` · 버튼 `취소`/`확인` · 초기 포커스 `confirm-cancel` · `border-radius:24px` · 유리 그라디언트 · 백드롭 `rgba(15, 23, 42, 0.34)` + blur · 확인 버튼 로즈 그라디언트(`244, 63, 94`→`190, 18, 60`) 흰 글씨 · 취소/확인 같은 줄 gap 10px · 높이 ≥44px · 폭 ≤340 · 뷰포트 안 |
+| 188 | ConfirmDialog 닫기 3종 | `Escape` → 닫힘 · 사진 유지 `1 / 5` · 포커스가 `photo-remove-new` 로 복원 · `confirm-cancel` → 닫힘 · 사진 유지 · 배경(8, 8) 클릭 → 닫힘 · 사진 유지 · `confirm-ok` → 닫힘 · 사진 제거 `0 / 5` · `#photoStrip` hidden |
+| 189 | 다크 모드 | `html[data-theme="dark"]` · 메뉴 다크 그라디언트(`rgba(24, 30, 39, 0.98)`→`rgba(15, 19, 26, 0.97)`) · 글자 `rgb(238, 241, 246)` · ConfirmDialog 다크 그라디언트·백드롭 `rgba(2, 6, 16, 0.56)` · 확인 로즈(`244, 63, 94`→`159, 18, 57`) · 취소 `rgba(255, 255, 255, 0.08)` |
+| 190 | ko/en/ja | 더보기 `more-lang` 순환 ko→en→ja→ko — en 메뉴 `Insert image` · 다이얼로그 `Remove this photo?`/`This photo is not saved yet.`/`Cancel`/`OK` · ja `画像を挿入` · `この写真を削除しますか？`/`まだ保存していない写真です。`/`キャンセル`/`確認` |
+| 191 | 비로그인 WriteView | null user 스텁 → `#authOverlay.open.is-forced` 표시(`visibility:visible` · 390×844) · `#writeForm` 0 · `.caret-firefly` 0 · 메뉴 0 |
+| 192 | SW · i18n · 파일 | `caches.keys()` `['tld-v57']` · `public/sw.js`·`ci-vite.yml`·`dist/sw.js` `tld-v57` · `ConfirmDialog.tsx`+`confirm-dialog.css` 2파일 공용 · `FireflyCursor` 컨텍스트 메뉴 props/CSS · `DiaryView` 는 `contextMenu` 없음 · `WriteView` `contextMenuEnabled={!!user}` · `PrjBtnStyle` 에서 `.cf-btn`·`.firefly-context-item` 제외 · `main.tsx` `confirm-dialog.css` import · i18n `version 13`(ko/en/ja 각 162키 · RTDB `/i18n/three-lines-diary` version 13) |
+
+- 대표 스크린샷: `downloads/tld-step2-firefly-menu-390.png`(라이트 · 메뉴 `📷 이미지 삽입` + 반딧불이) · `downloads/tld-step2-confirm-dialog-390.png`(라이트 · `사진을 뺄까요?` · 로즈 확인 버튼) (+ dark: `downloads/tld-step2-firefly-menu-dark-390.png` · `downloads/tld-step2-confirm-dialog-dark-390.png`).

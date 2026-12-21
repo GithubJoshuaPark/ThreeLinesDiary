@@ -14,10 +14,23 @@
  *    부드럽게 숨는다(`focusout` 시에도 즉시 숨김 · 다시 입력하면 즉시 나타난다).
  *  · 입력마다 `is-pulsing` 을 재시작해 작은 반딧불이 펄스를 터뜨린다.
  *
+ * 컨텍스트 메뉴 확장 (PR #20 · Step 2 — 모두 선택 prop 이라 기존 사용처 100% 하위 호환):
+ *  · `contextMenuItems` · `contextMenuEnabled`(기본 false) · `onContextMenuSelect(itemId, snap)`.
+ *  · `enabled` + `contextMenuEnabled` + 항목이 모두 있을 때만 `.caret-firefly` 가 인터랙티브해진다
+ *    (`is-visible` 일 때 `is-interactive` — `pointer-events: auto` · `cursor: pointer` · 투명 히트 영역 38×38px).
+ *  · 반딧불이를 탭/클릭하면 `pointerdown`/`mousedown` 에서 `preventDefault()` 로 `<textarea>` 포커스·가상 키보드·
+ *    커서 선택 범위를 지키고, 당시 대상 요소와 `selectionStart/End` 스냅샷을 저장한 뒤 컨테이너 경계 안으로
+ *    클램핑한 유리 팝오버(`.firefly-context-menu`)를 띄운다.
+ *  · 메뉴가 열려 있는 동안 `idleMs` 자동 숨김을 일시 정지한다. 항목 선택 → `onContextMenuSelect(itemId, snap)` 후 닫기,
+ *    바깥 클릭 / `Escape` → 메뉴만 닫기.
+ *
  * 사용법 (2가지 모두 지원):
  *  1) 자동 추적(event delegation · 기본) — 컨테이너 안의 입력 요소에서 일어나는
  *     `input` · `keyup` · `click` · `focusout` 을 컴포넌트가 스스로 리스닝한다.
  *       <FireflyCursor containerRef={cardRef} enabled={typingFxEnabled} onPulse={() => ...} />
+ *       <FireflyCursor containerRef={cardRef} contextMenuEnabled={!!user}
+ *         contextMenuItems={[{ id: 'insert-image', icon: '📷', label: '이미지 삽입' }]}
+ *         onContextMenuSelect={(id, snap) => ...} />
  *  2) 명령형 ref — `FireflyCursorHandle.track(el, { pulse })` · `.hide()` 로 직접 제어한다.
  *       const fireflyRef = useRef<FireflyCursorHandle>(null);
  *       <FireflyCursor ref={fireflyRef} containerRef={cardRef} autoTrack={false} />
@@ -68,6 +81,21 @@ export interface FireflyTrackOptions {
   pulse?: boolean;
 }
 
+/** 컨텍스트 메뉴 항목 (PR #20 · Step 2) */
+export interface FireflyContextMenuItem {
+  id: string;
+  icon?: string;
+  label: string;
+  disabled?: boolean;
+}
+
+/** 메뉴를 연 순간의 대상 요소와 선택 범위 스냅샷 — 항목 선택 콜백으로 그대로 전달된다. */
+export interface FireflyContextSnapshot {
+  target: HTMLElement;
+  selectionStart: number;
+  selectionEnd: number;
+}
+
 export interface FireflyCursorHandle {
   /** target 의 현재 커서 위치로 반딧불이를 옮기고 보여 준다. pulse:true 면 펄스도 재시작. */
   track: (target: HTMLElement | null, opts?: FireflyTrackOptions) => void;
@@ -99,6 +127,14 @@ export interface FireflyCursorProps {
   testId?: string;
   /** 추가 클래스 (선택) */
   className?: string;
+  /** 컨텍스트 메뉴 항목 (선택). `contextMenuEnabled` 가 true 일 때만 메뉴가 열린다. */
+  contextMenuItems?: FireflyContextMenuItem[];
+  /** 컨텍스트 메뉴 활성 여부 (기본 false — 호출 측에서 `!!user` 같은 조건을 그대로 넘긴다). */
+  contextMenuEnabled?: boolean;
+  /** 메뉴 항목 선택 시 호출 — 열 당시 대상 요소와 선택 범위 스냅샷을 함께 넘긴다. */
+  onContextMenuSelect?: (itemId: string, snap: FireflyContextSnapshot) => void;
+  /** 컨텍스트 메뉴(반딧불이 버튼)의 접근성 라벨 (선택 — 기본 `메뉴`). */
+  contextMenuAriaLabel?: string;
 }
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password', '']);
@@ -245,6 +281,12 @@ export function computeFireflyPosition(
   };
 }
 
+/** preventDefault/stopPropagation 만 필요한 최소 이벤트 모양 (React 합성 이벤트 호환) */
+interface PreventableEvent {
+  preventDefault: () => void;
+  stopPropagation: () => void;
+}
+
 const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(function FireflyCursor(
   {
     containerRef,
@@ -257,11 +299,22 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
     id,
     testId = 'caret-firefly',
     className,
+    contextMenuItems,
+    contextMenuEnabled = false,
+    onContextMenuSelect,
+    contextMenuAriaLabel,
   },
   ref,
 ) {
   const fireflyElRef = useRef<HTMLSpanElement | null>(null);
   const mirrorElRef = useRef<HTMLDivElement | null>(null);
+
+  const menuItems = contextMenuItems || [];
+  const menuActive = !!enabled && !!contextMenuEnabled && menuItems.length > 0;
+  const menuActiveRef = useRef(menuActive);
+  menuActiveRef.current = menuActive;
+  const onSelectRef = useRef(onContextMenuSelect);
+  onSelectRef.current = onContextMenuSelect;
 
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -272,6 +325,15 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
   const pulseTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const raf2Ref = useRef<number | null>(null);
+
+  /* ── 컨텍스트 메뉴 상태 (PR #20 · Step 2) ─────────────────────────────── */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
+  const menuElRef = useRef<HTMLDivElement | null>(null);
+  const menuOpenRef = useRef(false);
+  const snapRef = useRef<FireflyContextSnapshot | null>(null);
+  const activeTargetRef = useRef<HTMLElement | null>(null);
+  const activateLockRef = useRef(0);
 
   /* 기준 컨테이너가 늦게 마운트되는 경우(조건부 렌더)에도 자동으로 붙는다 */
   const [containerEl, setContainerEl] = useState<HTMLElement | null>(null);
@@ -303,11 +365,34 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
     cancelRafs();
   }, [cancelRafs]);
 
+  const closeMenu = useCallback(() => {
+    if (menuOpenRef.current) {
+      menuOpenRef.current = false;
+      setMenuOpen(false);
+      setMenuPos(null);
+    }
+    snapRef.current = null;
+  }, []);
+
+  /** 메뉴를 닫은 뒤 유휴 자동 숨김 타이머를 다시 무장한다 (바깥 클릭 · Escape · 항목 선택). */
+  const resumeIdle = useCallback(() => {
+    const firefly = fireflyElRef.current;
+    if (!firefly || !firefly.classList.contains('is-visible')) return;
+    if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null;
+      if (menuOpenRef.current) return;
+      firefly.classList.remove('is-visible', 'is-interactive');
+    }, idleMs);
+  }, [idleMs]);
+
   const hide = useCallback(() => {
     clearTimers();
+    closeMenu();
+    activeTargetRef.current = null;
     const firefly = fireflyElRef.current;
-    if (firefly) firefly.classList.remove('is-visible', 'is-pulsing');
-  }, [clearTimers]);
+    if (firefly) firefly.classList.remove('is-visible', 'is-pulsing', 'is-interactive');
+  }, [clearTimers, closeMenu]);
 
   const track = useCallback(
     (target: HTMLElement | null, opts?: FireflyTrackOptions) => {
@@ -320,13 +405,19 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
       const pos = computeFireflyPosition(target, container, mirror, offsetX, offsetY);
       if (!pos) return;
 
+      activeTargetRef.current = target;
       firefly.style.transform = `translate3d(${pos.left.toFixed(2)}px, ${pos.top.toFixed(2)}px, 0)`;
       firefly.classList.add('is-visible');
+      if (menuActiveRef.current) firefly.classList.add('is-interactive');
+      else firefly.classList.remove('is-interactive');
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = window.setTimeout(() => {
-        hideTimerRef.current = null;
-        firefly.classList.remove('is-visible');
-      }, idleMs);
+      if (!menuOpenRef.current) {
+        hideTimerRef.current = window.setTimeout(() => {
+          hideTimerRef.current = null;
+          if (menuOpenRef.current) return;
+          firefly.classList.remove('is-visible', 'is-interactive');
+        }, idleMs);
+      }
 
       if (opts?.pulse) {
         firefly.classList.remove('is-pulsing');
@@ -357,6 +448,149 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
     },
     [cancelRafs, track],
   );
+
+  /* ── 컨텍스트 메뉴 열기 — 대상 요소·선택 범위 스냅샷을 저장하고 유휴 숨김을 일시 정지한다 ── */
+  const openMenu = useCallback(() => {
+    const firefly = fireflyElRef.current;
+    const container = containerRef.current;
+    const target = activeTargetRef.current;
+    if (!firefly || !container || !target || !menuActiveRef.current) return;
+    if (!firefly.classList.contains('is-visible')) return;
+
+    const sel = target as HTMLElement & { selectionStart?: number | null; selectionEnd?: number | null };
+    const start = typeof sel.selectionStart === 'number' ? sel.selectionStart : 0;
+    const end = typeof sel.selectionEnd === 'number' ? sel.selectionEnd : start;
+    snapRef.current = { target, selectionStart: start, selectionEnd: end };
+
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    menuOpenRef.current = true;
+    setMenuPos(null);
+    setMenuOpen(true);
+  }, [containerRef]);
+
+  /* 반딧불이 탭/클릭 — pointerdown·mousedown 은 preventDefault 로 포커스·가상 키보드를 지킨다 */
+  const keepFocus = useCallback((event: PreventableEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
+
+  const activateMenu = useCallback(
+    (event: PreventableEvent) => {
+      if (!menuActiveRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const now = Date.now();
+      if (now - activateLockRef.current < 320) return; // pointerup + click 중복 방지
+      activateLockRef.current = now;
+      if (menuOpenRef.current) {
+        closeMenu();
+        resumeIdle();
+      } else {
+        openMenu();
+      }
+    },
+    [closeMenu, openMenu, resumeIdle],
+  );
+
+  const selectMenuItem = useCallback(
+    (item: FireflyContextMenuItem) => {
+      if (item.disabled) return;
+      const snap = snapRef.current;
+      closeMenu();
+      resumeIdle();
+      if (!snap) return;
+      if (snap.target.isConnected) {
+        try {
+          snap.target.focus({ preventScroll: true });
+        } catch {
+          /* ignore */
+        }
+        const sel = snap.target as HTMLElement & { setSelectionRange?: (start: number, end: number) => void };
+        if (typeof sel.setSelectionRange === 'function') {
+          try {
+            sel.setSelectionRange(snap.selectionStart, snap.selectionEnd);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      try {
+        onSelectRef.current?.(item.id, snap);
+      } catch {
+        /* ignore */
+      }
+    },
+    [closeMenu, resumeIdle],
+  );
+
+  /* 메뉴 위치 — 반딧불이 근처에 띄우되 컨테이너(카드) 경계 안으로 클램핑 (390px 가로 넘침 0px) */
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const firefly = fireflyElRef.current;
+    const container = containerRef.current;
+    const menu = menuElRef.current;
+    if (!firefly || !container || !menu) return;
+    const fr = firefly.getBoundingClientRect();
+    const cr = container.getBoundingClientRect();
+    const cw = container.clientWidth;
+    const ch = container.clientHeight;
+    if (cr.width === 0 || cr.height === 0 || cw === 0) return;
+    const originX = cr.left + container.clientLeft;
+    const originY = cr.top + container.clientTop;
+    const mw = menu.offsetWidth;
+    const mh = menu.offsetHeight;
+    const pad = 8;
+    const gap = 10;
+    const fx = fr.left - originX + fr.width / 2;
+    const fy = fr.top - originY + fr.height / 2;
+    let left = fx - mw / 2;
+    let top = fy + gap + fr.height / 2;
+    if (top + mh > ch - pad) top = fy - gap - mh - fr.height / 2;
+    left = Math.min(Math.max(left, pad), Math.max(pad, cw - mw - pad));
+    top = Math.min(Math.max(top, pad), Math.max(pad, ch - mh - pad));
+    const nextLeft = Math.round(left);
+    const nextTop = Math.round(top);
+    setMenuPos((prev) => (prev && prev.left === nextLeft && prev.top === nextTop ? prev : { left: nextLeft, top: nextTop }));
+  });
+
+  /* 메뉴가 열려 있는 동안 — 바깥 클릭(캡처 pointerdown) · Escape 로 메뉴만 닫기 */
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const node = event.target as Node | null;
+      if (node && menuElRef.current && menuElRef.current.contains(node)) return;
+      if (node && fireflyElRef.current && fireflyElRef.current.contains(node)) return;
+      closeMenu();
+      resumeIdle();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      resumeIdle();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [menuOpen, closeMenu, resumeIdle]);
+
+  /* 메뉴 활성 조건(contextMenuEnabled · 항목 · enabled)이 바뀌면 is-interactive 를 즉시 맞춘다 */
+  useEffect(() => {
+    const firefly = fireflyElRef.current;
+    if (!menuActive) {
+      if (menuOpenRef.current) closeMenu();
+      if (firefly) firefly.classList.remove('is-interactive');
+      return;
+    }
+    if (firefly && firefly.classList.contains('is-visible')) firefly.classList.add('is-interactive');
+  }, [menuActive, closeMenu]);
 
   /* ── 자동 이벤트 위임 — 컨테이너 내부 입력 요소의 input · keyup · click · focusout ── */
   const onInput = useCallback(
@@ -403,7 +637,13 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
   const onFocusOut = useCallback(
     (event: FocusEvent) => {
       const target = editableTarget(event.target);
-      if (!target) return;
+      if (!target) {
+        hide();
+        return;
+      }
+      // 메뉴 안으로 포커스가 옮겨간 경우엔 숨기지 않는다 (포커스 유지 가드)
+      const next = event.relatedTarget as Node | null;
+      if (menuOpenRef.current && next && menuElRef.current && menuElRef.current.contains(next)) return;
       hide();
     },
     [hide],
@@ -442,8 +682,66 @@ const FireflyCursor = forwardRef<FireflyCursorHandle, FireflyCursorProps>(functi
         id={id}
         data-testid={testId}
         ref={fireflyElRef}
-        aria-hidden="true"
-      />
+        role={menuActive ? 'button' : undefined}
+        tabIndex={menuActive ? -1 : undefined}
+        aria-label={menuActive ? contextMenuAriaLabel || '메뉴' : undefined}
+        aria-haspopup={menuActive ? 'menu' : undefined}
+        aria-expanded={menuActive ? menuOpen : undefined}
+        aria-hidden={menuActive ? undefined : 'true'}
+        onPointerDown={menuActive ? keepFocus : undefined}
+        onMouseDown={menuActive ? keepFocus : undefined}
+        onPointerUp={menuActive ? activateMenu : undefined}
+        onClick={menuActive ? activateMenu : undefined}
+        onKeyDown={
+          menuActive
+            ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') activateMenu(event);
+              }
+            : undefined
+        }
+      >
+        {menuActive ? <span className="caret-firefly-hit" aria-hidden="true" /> : null}
+      </span>
+      {menuOpen && menuActive ? (
+        <div
+          className="firefly-context-menu"
+          ref={menuElRef}
+          role="menu"
+          data-testid="firefly-context-menu"
+          data-state={menuPos ? 'open' : 'measuring'}
+          style={menuPos ? { left: menuPos.left, top: menuPos.top } : { left: 0, top: 0, visibility: 'hidden' }}
+          onPointerDown={keepFocus}
+          onMouseDown={keepFocus}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {menuItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              className="firefly-context-item"
+              data-testid={`firefly-menu-item-${item.id}`}
+              data-item-id={item.id}
+              disabled={!!item.disabled}
+              tabIndex={-1}
+              onPointerDown={keepFocus}
+              onMouseDown={keepFocus}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                selectMenuItem(item);
+              }}
+            >
+              {item.icon ? (
+                <span className="firefly-context-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+              ) : null}
+              <span className="firefly-context-label">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 });

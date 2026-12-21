@@ -74,3 +74,81 @@ html[data-theme="dark"] .caret-firefly::after {border-color: rgba(255, 226, 122,
   .caret-firefly.is-visible::before {animation: none;}
   .caret-firefly.is-pulsing::after {animation: none; opacity: 0;}
 }
+
+/* ── 인터랙티브 터치 · 컨텍스트 메뉴 (PR #20 · Step 2) ─────────────────────────
+ *  - contextMenuEnabled 인 호출부에서만 .caret-firefly 에 is-interactive 가 붙는다(is-visible 일 때).
+ *  - 코어는 8px 그대로, 투명 히트 영역(.caret-firefly-hit) 38×38px 로 손가락 터치를 쉽게 한다.
+ *  - .firefly-context-menu: 반딧불이 근처(컨테이너 경계 안으로 JS 클램핑)에 뜨는 유리 팝오버.
+ */
+.caret-firefly.is-interactive {pointer-events: auto;
+  cursor: pointer;}
+.caret-firefly-hit {position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: transparent;}
+.caret-firefly.is-interactive .caret-firefly-hit {pointer-events: auto;}
+.firefly-context-menu {position: absolute;
+  z-index: 8;
+  min-width: 156px;
+  max-width: calc(100% - 16px);
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .94);
+  background: linear-gradient(180deg, rgba(252, 254, 253, .97) 0%, rgba(240, 247, 243, .95) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, .20), inset 0 1px 0 rgba(255, 255, 255, .92);
+  color: var(--ink, #161a22);
+  font-family: var(--app-font, 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif);
+  overflow-wrap: anywhere;
+  animation: fireflyMenuIn .18s cubic-bezier(.22, 1, .36, 1);
+  transform-origin: top center;
+  touch-action: manipulation;}
+.firefly-context-item {display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: calc(14px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background .14s ease, transform .1s ease;}
+.firefly-context-item + .firefly-context-item {margin-top: 2px;}
+.firefly-context-item:hover, .firefly-context-item:focus-visible {background: var(--press, rgba(11, 143, 122, .10));
+  outline: none;}
+.firefly-context-item:active:not(:disabled) {transform: scale(.98);}
+.firefly-context-item:disabled {opacity: .45;
+  cursor: default;}
+.firefly-context-icon {flex: none;
+  font-size: 1.05em;
+  line-height: 1;}
+.firefly-context-label {min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+html[data-theme="dark"] .firefly-context-menu {border-color: rgba(255, 255, 255, .12);
+  background: linear-gradient(180deg, rgba(24, 30, 39, .98) 0%, rgba(15, 19, 26, .97) 100%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);
+  color: var(--ink, #eef1f6);}
+html[data-theme="dark"] .firefly-context-item:hover, html[data-theme="dark"] .firefly-context-item:focus-visible {background: rgba(62, 201, 174, .16);}
+@keyframes fireflyMenuIn {from {opacity: 0; transform: translateY(-4px) scale(.96);}
+  to {opacity: 1; transform: translateY(0) scale(1);}}
+@media (prefers-reduced-motion: reduce) {
+  .firefly-context-menu {animation: none;}
+  .firefly-context-item {transition: none;}
+}

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
+import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
@@ -15,6 +17,11 @@ import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
  *  · 고치기 — `?edit={id}` · 작성자 본인 글만 · 기존 사진 유지 + 새 사진 추가 · 저장 후 상세(?post=) 이동
  *  · 커서 반딧불이 (PR #18) — 공용 `FireflyCursor` 를 제목·본문 에디터 카드(`.fw-card`)에 붙인다.
  *    더보기 `✨ 타이핑 리액션`(`typingFxEnabled`) 을 끄면 이 화면에서도 꺼진다.
+ *  · 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2) — 로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 메뉴를 연다.
+ *    항목 선택 시 당시 본문 커서 스냅샷(`selectionStart/End`)을 `pendingInsertRef` 에 보관하고 안내 토스트를 띄운다
+ *    (인라인 이미지 압축·토큰 삽입·크기 조절·Function 업로드는 Step 3 에서 이 자리에 연결).
+ *  · 공용 `ConfirmDialog` (PR #20 · Step 2) — 이미 붙인 사진을 뺄 때 확인(위험 강조) 후 제거한다.
+ *    (Step 3 에서 수정 중인 글의 사진 삭제 대기 목록과 연결된다.)
  *  · 저장 모듈은 EssayContext(Firestore essays · Storage essays/{uid}/{postId}/…)
  */
 
@@ -89,6 +96,10 @@ export default function WriteView() {
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
+  /** 공용 ConfirmDialog — 사진 빼기 확인 (PR #20 · Step 2) */
+  const [photoRemove, setPhotoRemove] = useState<{ kind: PhotoKind; key: string | number } | null>(null);
+  /** 반딧불이 컨텍스트 메뉴로 `📷 이미지 삽입` 을 연 순간의 커서 스냅샷 — Step 3 인라인 삽입 훅 자리 (PR #20) */
+  const pendingInsertRef = useRef<FireflyContextSnapshot | null>(null);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   const writeCardRef = useRef<HTMLDivElement | null>(null);
@@ -363,6 +374,16 @@ export default function WriteView() {
       });
   };
 
+  /** 사진 빼기 × 버튼 — 바로 지우지 않고 공용 ConfirmDialog 로 한 번 확인한다 (PR #20) */
+  const requestRemovePhoto = (kind: PhotoKind, key: string | number) => {
+    setPhotoRemove({ kind, key });
+  };
+
+  const confirmRemovePhoto = () => {
+    if (photoRemove) removePhoto(photoRemove.kind, photoRemove.key);
+    setPhotoRemove(null);
+  };
+
   const removePhoto = (kind: PhotoKind, key: string | number) => {
     if (kind === 'new') {
       setPendingImages((prev) => {
@@ -506,6 +527,23 @@ export default function WriteView() {
   };
 
   const saveLabel = saving ? (mode === 'new' ? '발행하는 중…' : '저장하는 중…') : mode === 'new' ? '발행하기' : '수정 저장';
+
+  /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2) ──────────────────────────
+   *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 항목을 연다. 항목 선택 시 커서 스냅샷을 보관하고
+   *  지금은 안내 토스트만 띄운다 — 실제 인라인 삽입(압축·토큰·크기 조절·Function 업로드)은 Step 3 에서 연결한다. */
+  const fireflyMenuItems = useMemo<FireflyContextMenuItem[]>(
+    () => [{ id: 'insert-image', icon: '📷', label: t('insertImage') || '이미지 삽입' }],
+    [t],
+  );
+
+  const onFireflyMenuSelect = useCallback(
+    (itemId: string, snap: FireflyContextSnapshot) => {
+      if (itemId !== 'insert-image') return;
+      pendingInsertRef.current = snap;
+      showToast(t('insertImageSoon') || '이미지 삽입은 다음 단계에서 연결돼요', { type: 'info' });
+    },
+    [showToast, t],
+  );
 
   /* ── 렌더 ─────────────────────────────────────────────────────────── */
   const signedIn = !!uid;
@@ -687,7 +725,8 @@ export default function WriteView() {
                     type="button"
                     className="fw-photo-x prj-btn"
                     aria-label={t('photoRemoveAria') || '사진 빼기'}
-                    onClick={() => removePhoto('kept', item.path)}
+                    data-testid="photo-remove-kept"
+                    onClick={() => requestRemovePhoto('kept', item.path)}
                   >
                     ×
                   </button>
@@ -701,7 +740,8 @@ export default function WriteView() {
                     type="button"
                     className="fw-photo-x prj-btn"
                     aria-label={t('photoRemoveAria') || '사진 빼기'}
-                    onClick={() => removePhoto('new', item.uid)}
+                    data-testid="photo-remove-new"
+                    onClick={() => requestRemovePhoto('new', item.uid)}
                   >
                     ×
                   </button>
@@ -709,8 +749,16 @@ export default function WriteView() {
                 </li>
               ))}
             </ul>
-            {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 타이핑 리액션 토글 연동) */}
-            <FireflyCursor containerRef={writeCardRef} enabled={typingFxEnabled} />
+            {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 타이핑 리액션 토글 연동)
+                PR #20 · Step 2: 로그인 사용자에게만 반딧불이 컨텍스트 메뉴(`📷 이미지 삽입`) 활성 — 비로그인 시 메뉴 비노출 */}
+            <FireflyCursor
+              containerRef={writeCardRef}
+              enabled={typingFxEnabled}
+              contextMenuEnabled={!!user}
+              contextMenuItems={fireflyMenuItems}
+              onContextMenuSelect={onFireflyMenuSelect}
+              contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
+            />
           </div>
 
           <div className="fw-row">
@@ -777,6 +825,22 @@ export default function WriteView() {
       <div className={`sc-toast${toast ? ' show' : ''}`} id="fwToast" role="status" aria-live="polite">
         {toast}
       </div>
+
+      {/* 공용 ConfirmDialog (PR #20 · Step 2) — 사진 빼기 확인 */}
+      <ConfirmDialog
+        open={!!photoRemove}
+        title={t('photoRemoveTitle') || '사진을 뺄까요?'}
+        message={
+          photoRemove?.kind === 'new'
+            ? t('photoRemoveMsgNew') || '아직 저장하지 않은 사진이에요.'
+            : t('photoRemoveMsgKept') || '저장하면 이 사진이 글에서 빠져요.'
+        }
+        confirmLabel={t('confirmOk') || '확인'}
+        cancelLabel={t('confirmCancel') || '취소'}
+        danger
+        onCancel={() => setPhotoRemove(null)}
+        onConfirm={confirmRemovePhoto}
+      />
 
       <EmojiPopup
         open={emojiOpen}
