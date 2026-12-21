@@ -409,3 +409,108 @@ export function countDiaryEntries(today: string = todayKey()): number {
 export function scanDiaryStorageKeys(): Array<{ key: string; dateKey: string; n: number }> {
   return scanDiaryKeys();
 }
+
+function isRealDateKey(dk: string): boolean {
+  if (!DATE_KEY_RE.test(dk)) return false;
+  const [y, m, d] = dk.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+/**
+ * PR #27: 과거 스와이프 하한(lower bound) 계산용 — localStorage `j|YYYY-MM-DD|*` 중
+ * 실제로 기록이 있는(줄 내용이 비어 있지 않거나 status/rank가 저장된) 가장 이른 날짜 키.
+ *  · 줄 1~3: trim().length > 0
+ *  · status: done | doing | carry | cancel | '1' (빈 문자열 '' 은 기록 없음)
+ *  · done: '1'
+ *  · rank: 'A' | 'B' | 'C' (저장된 값만 — getRank 기본값 A 는 키가 있을 때만)
+ */
+export function earliestLocalRecordDateKey(): string | null {
+  let earliest: string | null = null;
+  try {
+    const ls = window.localStorage;
+    for (let i = 0; i < ls.length; i++) {
+      const k = ls.key(i);
+      if (!k || k.indexOf('j|') !== 0) continue;
+      const parts = k.split('|');
+      if (parts.length !== 3) continue;
+      const dk = parts[1];
+      if (!isRealDateKey(dk)) continue;
+      if (earliest !== null && dk >= earliest) continue;
+      const field = parts[2];
+      const v = ls.getItem(k);
+      if (v === null) continue;
+      let hasContent = false;
+      if (field === '1' || field === '2' || field === '3') {
+        hasContent = v.trim().length > 0;
+      } else if (field === 'status') {
+        hasContent = v === '1' || v === 'done' || v === 'doing' || v === 'carry' || v === 'cancel';
+      } else if (field === 'done') {
+        hasContent = v === '1';
+      } else if (field === 'rank') {
+        hasContent = v === 'A' || v === 'B' || v === 'C';
+      }
+      if (hasContent) earliest = dk;
+    }
+  } catch {
+    /* ignore */
+  }
+  return earliest;
+}
+
+/**
+ * PR #27: 가입일(타임스탬프)을 KST(Asia/Seoul, UTC+09:00) 기준 `YYYY-MM-DD` 날짜 키로 바꾼다.
+ *  · Firebase Auth `user.metadata.creationTime`(RFC 1123 UTC 문자열) · Date · epoch ms ·
+ *    Firestore Timestamp(`{ toDate() }` · `{ seconds }`) 를 안전하게 받아들인다.
+ *  · 해석할 수 없으면 null
+ */
+export function kstDateKeyFromTimestamp(value: unknown): string | null {
+  let ms: number | null = null;
+  if (value instanceof Date) {
+    ms = value.getTime();
+  } else if (typeof value === 'number') {
+    ms = isFinite(value) ? value : null;
+  } else if (typeof value === 'string') {
+    const s = value.trim();
+    if (s) {
+      const parsed = Date.parse(s);
+      if (!isNaN(parsed)) ms = parsed;
+    }
+  } else if (value && typeof value === 'object') {
+    const o = value as { toDate?: () => Date; seconds?: number; _seconds?: number; milliseconds?: number; _milliseconds?: number };
+    if (typeof o.toDate === 'function') {
+      try {
+        const d = o.toDate();
+        if (d instanceof Date && !isNaN(d.getTime())) ms = d.getTime();
+      } catch {
+        ms = null;
+      }
+    } else if (typeof o.seconds === 'number') {
+      ms = o.seconds * 1000 + (typeof o.milliseconds === 'number' ? o.milliseconds : 0);
+    } else if (typeof o._seconds === 'number') {
+      ms = o._seconds * 1000 + (typeof o._milliseconds === 'number' ? o._milliseconds : 0);
+    }
+  }
+  if (ms === null || !isFinite(ms)) return null;
+  const kst = new Date(ms + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  if (y < 1900 || y > 3000) return null;
+  return y + '-' + pad2(kst.getUTCMonth() + 1) + '-' + pad2(kst.getUTCDate());
+}
+
+/**
+ * PR #27: 과거 스와이프 하한 날짜 키.
+ * 후보 ① 로컬 일기 기록 중 가장 이른 날짜 ② 가입일(KST 날짜) 중 가장 이른 유효 날짜,
+ * 둘 다 없으면 폴백으로 어제(today - 1일). 계산 결과가 today 보다 뒤면 today 로 클램핑.
+ */
+export function resolveMinSwipeDateKey(today: string, signupTimestamp?: unknown): string {
+  const localEarliest = earliestLocalRecordDateKey();
+  const signupDate = kstDateKeyFromTimestamp(signupTimestamp);
+  let min: string | null = null;
+  for (const c of [localEarliest, signupDate]) {
+    if (c && isRealDateKey(c) && (min === null || c < min)) min = c;
+  }
+  if (min === null) min = addDaysKey(today, -1);
+  if (min > today) min = today;
+  return min;
+}

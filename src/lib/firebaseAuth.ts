@@ -168,6 +168,7 @@ async function hydrateUser(user: AuthUserImpl): Promise<AuthUser> {
     roles = pendingRoles.roles.slice();
   }
   pendingRoles = null;
+  const meta = user && user.metadata ? user.metadata : null;
   settled = {
     uid: user.uid,
     email: user.email || '',
@@ -177,6 +178,9 @@ async function hydrateUser(user: AuthUserImpl): Promise<AuthUser> {
     roles,
     isAdmin: roles.indexOf('admin') >= 0,
     profileStatus: pStatus,
+    /* PR #27: 가입일 — Auth 계정 메타데이터의 생성 시각(UTC 문자열). user_profile/{uid}.joinedDt 와 같은 시점이며
+       추가 Firestore 읽기 없이 오프라인에서도 쓸 수 있다. 없으면 빈 문자열(하한 계산에서 무시). */
+    creationTime: meta && typeof meta.creationTime === 'string' ? meta.creationTime : '',
   };
   return settled;
 }
