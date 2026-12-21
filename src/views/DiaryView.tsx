@@ -10,7 +10,7 @@ import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
-import { disposeFaceReaction, ensureTypingAudio, triggerTypingPulse } from '../lib/typingPulse';
+import { disposeFaceReaction, ensureTypingAudio, playPageFlipSound, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
   dateFromKey,
@@ -40,13 +40,17 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
  *    지난 일기는 별도 라우트 페이지(PastView · ?view=past)로 옮겼다(PR #16). 내보내기 시트(ExportSheet)는 AppLayout 1곳에서 연다.
  *  · 공유 카드 — 1080×1350 PNG (src/lib/shareCard.js ← assets/share-card.js 이관, MoreSheet 📤 공유하기)
- *  · 타이핑 리액션(PR #17 · 더보기 `✨ 타이핑 리액션` 토글) — 입력 시 도-레-미-파-솔-파-미-레 계이름 톤 +
+ *  · 타이핑 리액션(PR #17 · 더보기 `✨ 효과음 · 리액션` 토글) — 입력 시 도-레-미-파-솔-파-미-레 계이름 톤 +
  *    `#faceStage` 금빛 후광(is-glowing 520ms) · 이중 파동(.face-ripple / is-echo) · 머리 까딱(is-nodding),
  *    커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이(`FireflyCursor` 공용 컴포넌트 · PR #18 추출 · `.caret-firefly` · 1600ms 유휴 시 페이드아웃)
  *  · 3D 플립 스와이프(PR #24) — `.glass-stage`(perspective 1200px) 안 `.glass`(preserve-3d) 카드를
  *    `→` 오른쪽 스와이프(dx > 0)하면 오른쪽으로 회전하며 하루 전, `←` 왼쪽 스와이프(dx < 0)하면 반대 방향으로
  *    회전하며 다음 날로 이동(달력 기준 1일 · 시스템 날짜 today 상한 · 오늘에서 ← 는 바운스 + `swipeTodayLimit` 토스트).
- *    과거 날짜(!isToday) 카드는 `.glass.is-past` 웜 페이퍼(크림) 톤.
+ *    과거 날짜(!isToday) 카드는 `.glass.is-past` 옅은 실버/쿨 그레이 유리 톤(PR #25).
+ *  · 책장 넘김 효과음(PR #25) — `typingFxEnabled` 가 켜져 있을 때만 `triggerPageFlip()` 이 `playPageFlipSound()` 를 호출한다.
+ *    끄면 무음. 카드가 넘어갈 때 스와이프 → `triggerPageFlip()`(사각 + 슥- 2단 합성음 · 약 215ms).
+ *  · 날짜 풍선 팝(PR #25) — 첫 마운트를 제외하고 `activeDateKey` 가 바뀔 때 상단 `#dateLabel` 에 `is-date-pop`(약 460ms · scale 1→1.19→1)
+ *    을 붙였다 떼며, `prefers-reduced-motion: reduce` 에서는 재생하지 않는다.
  */
 
 /** PR #24 스와이프 판정 상수 — |dx| >= 56px 이고 |dx| > |dy| * 1.35 인 명확한 수평 스와이프만 인식 */
@@ -57,6 +61,8 @@ const FLIP_HALF_MS = 230;
 const FLIP_TOTAL_MS = 460;
 /** 오늘 상한에서의 탄성 바운스 표시 시간 */
 const LIMIT_BOUNCE_MS = 380;
+/** PR #25: 상단 날짜 칩 풍선 팝 애니메이션 시간(ms) */
+const DATE_POP_MS = 460;
 
 type FlipDir = 'prev' | 'next';
 type FlipPhase = 'out' | 'in';
@@ -110,6 +116,10 @@ export default function DiaryView() {
   /* ── 타이핑 리액션 (PR #17 · PR #18 공용 FireflyCursor) — `#faceStage` 아바타 반응 · `.glass` 위 커서 반딧불이 ── */
   const faceStageRef = useRef<HTMLDivElement | null>(null);
   const glassRef = useRef<HTMLElement | null>(null);
+  /* ── PR #25: 날짜 풍선 팝(#dateLabel.is-date-pop) — ref·타이머·직전 날짜 키 ── */
+  const dateLabelRef = useRef<HTMLButtonElement | null>(null);
+  const datePopTimerRef = useRef<number | null>(null);
+  const prevDateKeyRef = useRef<string | null>(null);
 
   /* ── 타이핑 계이름 AudioContext 잠금 해제 — 첫 포인터 제스처에서 준비(iOS 대응) ── */
   useEffect(() => {
@@ -120,7 +130,7 @@ export default function DiaryView() {
     return () => document.removeEventListener('pointerdown', unlock);
   }, []);
 
-  /* ── ✨ 타이핑 리액션 토글을 끄면 열려 있던 후광·파동·까딱을 즉시 정리 (반딧불이는 FireflyCursor 가 스스로 숨김) ── */
+  /* ── ✨ 효과음 · 리액션 토글을 끄면 열려 있던 후광·파동·까딱을 즉시 정리 (반딧불이는 FireflyCursor 가 스스로 숨김) · 책장 넘김 소리도 무음 ── */
   useEffect(() => {
     if (typingFxEnabled) return;
     disposeFaceReaction(faceStageRef.current);
@@ -161,6 +171,41 @@ export default function DiaryView() {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* ── PR #25: 상단 날짜 칩 풍선 팝 — 날짜가 바뀔 때(첫 마운트 제외) scale(1) → 1.19 → 1 ── */
+  const triggerDatePop = useCallback(() => {
+    const el = dateLabelRef.current || (document.getElementById('dateLabel') as HTMLElement | null);
+    if (!el) return;
+    if (prefersReducedMotion()) return;
+    el.classList.remove('is-date-pop');
+    void el.offsetWidth; // 애니메이션 재시작용 reflow
+    el.classList.add('is-date-pop');
+    if (datePopTimerRef.current !== null) window.clearTimeout(datePopTimerRef.current);
+    datePopTimerRef.current = window.setTimeout(() => {
+      el.classList.remove('is-date-pop');
+      datePopTimerRef.current = null;
+    }, DATE_POP_MS);
+  }, []);
+
+  /* ── PR #25: 책장 넘김 효과음 — typingFxEnabled 가 켜져 있을 때만 재생(끄면 무음) ── */
+  const triggerPageFlip = useCallback(() => {
+    if (!typingFxEnabled) return;
+    playPageFlipSound();
+  }, [typingFxEnabled]);
+
+  /* ── PR #25: activeDateKey 변경 감지 → 날짜 칩 풍선 팝 (첫 마운트는 제외) ── */
+  useEffect(() => {
+    const prev = prevDateKeyRef.current;
+    prevDateKeyRef.current = activeDateKey;
+    if (prev === null || prev === activeDateKey) return;
+    triggerDatePop();
+  }, [activeDateKey, triggerDatePop]);
+
+  useEffect(() => {
+    return () => {
+      if (datePopTimerRef.current !== null) window.clearTimeout(datePopTimerRef.current);
+    };
+  }, []);
+
   const showTodayLimit = useCallback(() => {
     showToast(t('swipeTodayLimit') || '오늘이 가장 최근 날짜예요', { type: 'info' });
     if (prefersReducedMotion()) return;
@@ -185,6 +230,7 @@ export default function DiaryView() {
         return;
       }
       flush();
+      triggerPageFlip();
       if (prefersReducedMotion()) {
         setActiveDate(target);
         return;
@@ -205,7 +251,7 @@ export default function DiaryView() {
       }, FLIP_TOTAL_MS);
       flipTimersRef.current = [tMid, tEnd];
     },
-    [activeDateKey, today, flush, setActiveDate, showTodayLimit, clearFlipTimers],
+    [activeDateKey, today, flush, setActiveDate, showTodayLimit, clearFlipTimers, triggerPageFlip],
   );
 
   const evaluateSwipe = (dx: number, dy: number) => {
@@ -499,6 +545,7 @@ export default function DiaryView() {
               type="button"
               className="date"
               id="dateLabel"
+              ref={dateLabelRef}
               aria-label={`${dateLabel} · 달력 열기`}
               data-testid="diary-date"
               onClick={openCalendar}

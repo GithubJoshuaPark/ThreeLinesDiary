@@ -12,7 +12,7 @@ import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
  *   1) `📤 공유하기`     — 현재 화면이 제공할 때만(moreShare) — 일기 공유 카드 · 공개 글 공유 카드
  *   2) (Step 4 슬롯)     — 글씨체 · 글자 크기 자리는 `step4Slot` prop 으로 준비만 해 둔다 (지금은 비어 있음)
  *   3) `☀️ / 🌙 테마 전환` — 라이트 ↔ 다크 (tld_theme 공유)
- *   3b) `✨ 타이핑 리액션` — 입력 시 반딧불이·아바타·계이름 효과 on/off (PR #17 · tld_typing_fx_v1)
+ *   3b) `✨ 효과음 · 리액션` — 입력 시 반딧불이·아바타·계이름 + 책장 넘김 소리 on/off (PR #17 · PR #25 · tld_typing_fx_v1)
  *   3c) `📲 앱 설치 안내` — 홈 화면에 바로가기 아이콘 추가 안내 시트 열기 (PR #19 · more-pwa-install)
  *   4) `🌐 UI 언어`       — 한국어 → English → 日本語 순환 (ko → en → ja)
  *   5) `🧹 로컬캐시 초기화` — flush → CacheStorage · SW 만 비움 (일기 · 설정 · 글 · IndexedDB 보존)
@@ -222,19 +222,19 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
             </span>
           </button>
 
-          {/* PR #17 — ✨ 타이핑 리액션(반딧불이·아바타·계이름 효과) on/off 토글 */}
+          {/* PR #17 · PR #25 — ✨ 효과음 · 리액션(입력 반딧불이·아바타·계이름 + 책장 넘김 소리) on/off 토글 */}
           <button
             type="button"
             className="app-more-item"
             data-testid="more-typing-fx"
             aria-pressed={typingFxEnabled}
-            aria-label={t('moreTypingFx') || '✨ 타이핑 리액션'}
+            aria-label={t('moreTypingFx') || '✨ 효과음 · 리액션'}
             onClick={() => toggleTypingFx()}
           >
             <span className="app-more-main">
-              <span className="app-more-label">{t('moreTypingFx') || '✨ 타이핑 리액션'}</span>
+              <span className="app-more-label">{t('moreTypingFx') || '✨ 효과음 · 리액션'}</span>
               <span className="app-more-desc">
-                {t('moreTypingFxDesc') || '입력 시 반딧불이·아바타·계이름 효과'}
+                {t('moreTypingFxDesc') || '입력 반딧불이·아바타·책장 넘김 소리'}
               </span>
             </span>
             <span className="app-more-state" data-testid="more-typing-fx-state">
