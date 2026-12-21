@@ -71,7 +71,8 @@
   font-size: 14px;
   line-height: 1.7;
   color: var(--soft);}
-[data-view="write"] .fw-card {margin-top: 22px;
+[data-view="write"] .fw-card {position: relative;
+  margin-top: 22px;
   padding: 20px 20px 14px;
   border-radius: 24px;
   background: var(--glass);

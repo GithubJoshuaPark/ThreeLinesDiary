@@ -1,0 +1,76 @@
+/* 커서 반딧불이 — 공용 스타일 (FireflyCursor · PR #18)
+ * PR #17 에서 src/styles/diary.css 의 [data-view="diary"] 스코프 안에 있던 규칙을
+ * 뷰와 무관한 공용 클래스로 옮겼다. `FireflyCursor.tsx` 와 이 파일 한 쌍을 복사하면
+ * 다른 프로젝트에서도 그대로 동작한다 (기준 컨테이너에 `position: relative` 필요).
+ *
+ *   - .caret-mirror: 입력 요소의 스타일을 복사해 커서(selectionEnd) 좌표를 재는 hidden mirror
+ *   - .caret-firefly: 8px 금빛 코어 + ::before 28px 방사형 후광 + ::after 입력 펄스(is-pulsing)
+ *     · .is-visible → opacity 1 (1600ms 유휴 · blur 시 opacity 0 으로 페이드아웃)
+ *     · 다크 모드: 밤하늘 반딧불이처럼 #ffe27a / rgba(255,214,72, …) 로 더 또렷하게 발광
+ *     · prefers-reduced-motion: reduce → 깜빡임·펄스 애니메이션 최소화
+ */
+.caret-mirror {position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+  margin: 0;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;}
+.caret-firefly {position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transform: translate3d(8px, 8px, 0);
+  background: radial-gradient(circle at 35% 35%, #fffbe0 0%, #ffd84a 44%, #f0a400 82%, rgba(240, 164, 0, 0) 100%);
+  box-shadow: 0 0 10px 2px rgba(255, 206, 64, .72), 0 0 22px 6px rgba(255, 184, 24, .34);
+  will-change: transform, opacity;
+  transition: transform .14s cubic-bezier(.22, 1, .36, 1), opacity .32s ease;}
+.caret-firefly::before {content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(255, 224, 112, .74) 0%, rgba(255, 196, 40, .38) 42%, rgba(255, 190, 30, 0) 72%);
+  filter: blur(1.5px);}
+.caret-firefly::after {content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.4px solid rgba(255, 204, 60, .86);
+  box-shadow: 0 0 8px rgba(255, 198, 48, .55);
+  opacity: 0;
+  transform: scale(1);
+  pointer-events: none;}
+.caret-firefly.is-visible {opacity: 1;}
+.caret-firefly.is-visible::before {animation: caretFireflyBreathe 2.2s ease-in-out infinite;}
+.caret-firefly.is-pulsing::after {animation: caretFireflyPulse .46s cubic-bezier(.22, .61, .36, 1) forwards;}
+@keyframes caretFireflyPulse {0% {opacity: .9; transform: scale(1);}
+  100% {opacity: 0; transform: scale(3.6);}}
+@keyframes caretFireflyBreathe {0%, 100% {opacity: .86; transform: scale(1);}
+  50% {opacity: 1; transform: scale(1.12);}}
+html[data-theme="dark"] .caret-firefly {background: radial-gradient(circle at 35% 35%, #fffbe6 0%, #ffe27a 46%, #ffd648 82%, rgba(255, 214, 72, 0) 100%);
+  box-shadow: 0 0 12px 3px rgba(255, 226, 122, .82), 0 0 26px 8px rgba(255, 214, 72, .40);}
+html[data-theme="dark"] .caret-firefly::before {background: radial-gradient(circle, rgba(255, 232, 148, .74) 0%, rgba(255, 214, 72, .36) 44%, rgba(255, 214, 72, 0) 74%);}
+html[data-theme="dark"] .caret-firefly::after {border-color: rgba(255, 226, 122, .9);
+  box-shadow: 0 0 10px rgba(255, 214, 72, .65);}
+@media (prefers-reduced-motion: reduce) {
+  .caret-firefly {transition: opacity .2s ease;}
+  .caret-firefly.is-visible::before {animation: none;}
+  .caret-firefly.is-pulsing::after {animation: none; opacity: 0;}
+}

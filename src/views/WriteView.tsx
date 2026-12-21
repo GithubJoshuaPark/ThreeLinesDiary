@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
+import FireflyCursor from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
@@ -12,6 +13,8 @@ import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
  *  · 새 글 — 제목(120자) · 본문(20,000자) · 닉네임(30자) · 사진 최대 5장(WebP 1600px · ≤350KB 목표) · ✨ 이모지
  *  · 🔒 나만보기 ↔ 🌐 모두보기 순환토글 (기본 🔒 나만보기)
  *  · 고치기 — `?edit={id}` · 작성자 본인 글만 · 기존 사진 유지 + 새 사진 추가 · 저장 후 상세(?post=) 이동
+ *  · 커서 반딧불이 (PR #18) — 공용 `FireflyCursor` 를 제목·본문 에디터 카드(`.fw-card`)에 붙인다.
+ *    더보기 `✨ 타이핑 리액션`(`typingFxEnabled`) 을 끄면 이 화면에서도 꺼진다.
  *  · 저장 모듈은 EssayContext(Firestore essays · Storage essays/{uid}/{postId}/…)
  */
 
@@ -60,7 +63,7 @@ function photoMetaLabel(mime: string, bytes: number): string {
 }
 
 export default function WriteView() {
-  const { editId, openPost, goBlogList, openMore, isMoreOpen, openAuth, authForced, showToast, t } = useApp();
+  const { editId, openPost, goBlogList, openMore, isMoreOpen, openAuth, authForced, showToast, t, typingFxEnabled } = useApp();
   const auth = useAuthContext();
   const essay = useEssayContext();
   const user = auth.user;
@@ -88,6 +91,7 @@ export default function WriteView() {
   const [emojiOpen, setEmojiOpen] = useState(false);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const writeCardRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
   const authorRef = useRef<HTMLInputElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -587,7 +591,7 @@ export default function WriteView() {
       {/* ✍️ 글 쓰기 / 글 고치기 */}
       {viewMode === 'form' && signedIn ? (
         <form id="writeForm" noValidate onSubmit={submitSave} data-testid="write-form">
-          <div className="fw-card">
+          <div className="fw-card" ref={writeCardRef}>
             <label className="sr-label" htmlFor="titleInput">
               제목 (최대 120자)
             </label>
@@ -705,6 +709,8 @@ export default function WriteView() {
                 </li>
               ))}
             </ul>
+            {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 타이핑 리액션 토글 연동) */}
+            <FireflyCursor containerRef={writeCardRef} enabled={typingFxEnabled} />
           </div>
 
           <div className="fw-row">

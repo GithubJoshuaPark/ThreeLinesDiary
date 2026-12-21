@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v54)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v55)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v54 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v55 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v54) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v55) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v54`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v54`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v55`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v55`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v54`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v55`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -550,3 +550,20 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 160 | i18n · reduced-motion · SW | ko `✨ 타이핑 리액션`/`켜짐`/`꺼짐` → en `✨ Typing reactions`/`On`/`Off` → ja `✨ タイピングリアクション`/`オン`/`オフ` · `reduced_motion='reduce'` 에서 `faceNod`·`::after`·`::before` animation `none` · ripple 0 · 반딧불이는 따라옴 · `caches.keys()` `['tld-v54']` · `public/sw.js`·`ci-vite.yml` `tld-v54` |
 
 - 대표 스크린샷: `downloads/tld-firefly-light-390.png`(라이트 · 어제 우선순위 10px 균형 · 아바타 금빛 후광 · 반딧불이), `downloads/tld-firefly-dark-390.png`(다크 · 반딧불이 발광).
+
+
+## 23. 🪄 공용 FireflyCursor 컴포넌트 · DiaryView/WriteView 검증 (2026-12-21 · PR #18 · tld-v55)
+
+`vite preview` 390×844 새 컨텍스트에서 `_tld_pr18_verify.py` 를 돌린다(99체크). DiaryView 는 §22 흐름을 그대로 회귀 확인하고, WriteView 는 로그인 폼이 필요하므로 **Firebase SDK gstatic ESM 4종을 Playwright `context.route` 로 스텁**(`firebase-app.js`·`firebase-auth.js`·`firebase-firestore.js`·`firebase-storage.js` — 같은 객체를 `auth.currentUser` 와 `onAuthStateChanged` 콜백에 넘겨 `emailVerified:true` 로그인 상태를 만든다)해서 `?view=write` 의 `#writeForm` 을 띄운다 — 실제 계정·Firestore 는 건드리지 않는다.
+
+| # | 항목 | 기대 |
+|---|---|---|
+| 161 | 공용 파일 | `src/components/common/FireflyCursor.tsx` · `src/styles/firefly-cursor.css`(뷰 스코프 없는 `.caret-mirror`·`.caret-firefly`·`html[data-theme="dark"]`·`prefers-reduced-motion`) · `src/hooks/useCaretFirefly.ts` 삭제 · `src/main.tsx` import |
+| 162 | DiaryView 회귀 | `.glass` 안 `#caretFirefly[data-testid="caret-firefly"]` · `.caret-mirror` · 계이름 8음/오버톤 · `is-glowing`/`is-nodding`/`.face-ripple`, `is-echo` · `(-30,-30)` · 멀티라인 `+2×lineHeight` · ArrowUp · 좌측 클램핑 center 10 · 1600ms 유휴/blur opacity 0 · 다시 입력 시 등장 |
+| 163 | 토글 OFF | 더보기 `more-typing-fx` 끔 → DiaryView 계이름 0 · 후광/파동/까딱 0 · 반딧불이 opacity 0 · `tld_typing_fx_v1='0'` 새로고침 유지 · 활성 중 끄면 즉시 정리 · 다시 켜면 즉시 동작 |
+| 164 | WriteView 구조 | `.fw-card { position: relative }` · `.fw-card .caret-firefly[data-testid="caret-firefly"]` 1개 · `.caret-mirror` hidden · 초기 opacity 0 · 8px + `::before` 28px · `pointer-events:none` · `z-index:5` |
+| 165 | WriteView 제목·본문 추적 | `#titleInput`(`input[type=text]`) Home→End 이동 추적 · `#bodyInput` 3줄 입력 시 `(-30,-30)` · `+2×lineHeight` 하강 · ArrowUp · 항상 `.fw-card` 안 · 390px 넘침 0 |
+| 166 | WriteView 유휴·다크·토글 | 펄스 0.46s 해제 · 1600ms 유휴 opacity 0 · blur 숨김 · 다시 입력 등장 · 다크 `rgb(255,226,122)`/`rgba(255,226,122`/`rgba(255,232,148` 발광 · 토글 OFF 시 WriteView 도 꺼짐·새로고침 유지·ON 복귀 시 동작 |
+| 167 | SW·에러 | `caches.keys()` `['tld-v55']` · `public/sw.js`·`ci-vite.yml`·`dist/sw.js` `tld-v55` · 지난 일기 `.caret-firefly` 0 · 콘솔/페이지 에러 0 · 4xx 0 · 가로 넘침 0px |
+
+- 대표 스크린샷: `downloads/tld-firefly-component-diary-390.png`(라이트 일기 · 아바타 후광 + 반딧불이), `downloads/tld-firefly-component-write-390.png`(라이트 글쓰기 · 제목·본문 + 반딧불이), `downloads/tld-firefly-component-diary-dark-390.png`, `downloads/tld-firefly-component-write-dark-390.png`.
