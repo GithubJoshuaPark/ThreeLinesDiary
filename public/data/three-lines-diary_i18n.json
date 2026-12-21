@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 13,
-  "updatedAt": "2026-12-22T00:39:15+09:00",
+  "version": 14,
+  "updatedAt": "2026-12-22T01:49:52+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -167,11 +167,20 @@
       "confirmCancel": "취소",
       "confirmOk": "확인",
       "insertImage": "이미지 삽입",
-      "insertImageSoon": "이미지 삽입은 다음 단계에서 연결돼요",
       "fireflyMenuAria": "반딧불이 메뉴 열기",
       "photoRemoveTitle": "사진을 뺄까요?",
       "photoRemoveMsgNew": "아직 저장하지 않은 사진이에요.",
-      "photoRemoveMsgKept": "저장하면 이 사진이 글에서 빠져요."
+      "photoRemoveMsgKept": "저장하면 이 사진이 글에서 빠져요.",
+      "imageSizeLabel": "사진 크기",
+      "imageSizeSmall": "작게 40%",
+      "imageSizeMedium": "보통 70%",
+      "imageSizeLarge": "가득 100%",
+      "imageSizeSliderAria": "사진 크기 조절 (25%~100%)",
+      "inlineImageListAria": "본문 사진",
+      "imageTokenRemoveMsg": "저장하면 본문과 글에서 이 사진이 빠져요.",
+      "imageTokenDeleteTitle": "사진을 본문에서 지울까요?",
+      "imageTokenDeleteMsg": "취소하면 원래대로 돌아가요. 확인하면 본문에서 사진이 빠져요.",
+      "imageMissingError": "사진 정보를 찾지 못했어요. 사진을 다시 넣어 주세요."
     },
     "en": {
       "appTitle": "Three Lines",
@@ -331,11 +340,20 @@
       "confirmCancel": "Cancel",
       "confirmOk": "OK",
       "insertImage": "Insert image",
-      "insertImageSoon": "Image insertion will be connected in the next step",
       "fireflyMenuAria": "Open firefly menu",
       "photoRemoveTitle": "Remove this photo?",
       "photoRemoveMsgNew": "This photo is not saved yet.",
-      "photoRemoveMsgKept": "Saving will remove this photo from the post."
+      "photoRemoveMsgKept": "Saving will remove this photo from the post.",
+      "imageSizeLabel": "Photo size",
+      "imageSizeSmall": "Small 40%",
+      "imageSizeMedium": "Medium 70%",
+      "imageSizeLarge": "Full 100%",
+      "imageSizeSliderAria": "Adjust photo size (25%-100%)",
+      "inlineImageListAria": "Photos in this post",
+      "imageTokenRemoveMsg": "When you save, this photo will be removed from the text and the post.",
+      "imageTokenDeleteTitle": "Remove photo from text?",
+      "imageTokenDeleteMsg": "Cancel to keep it. OK removes the photo from the text.",
+      "imageMissingError": "Could not find this photo. Please add it again."
     },
     "ja": {
       "appTitle": "三行",
@@ -495,11 +513,20 @@
       "confirmCancel": "キャンセル",
       "confirmOk": "確認",
       "insertImage": "画像を挿入",
-      "insertImageSoon": "画像の挿入は次のステップで接続されます",
       "fireflyMenuAria": "ホタルのメニューを開く",
       "photoRemoveTitle": "この写真を削除しますか？",
       "photoRemoveMsgNew": "まだ保存していない写真です。",
-      "photoRemoveMsgKept": "保存すると、この写真は記事から削除されます。"
+      "photoRemoveMsgKept": "保存すると、この写真は記事から削除されます。",
+      "imageSizeLabel": "写真のサイズ",
+      "imageSizeSmall": "小さめ 40%",
+      "imageSizeMedium": "標準 70%",
+      "imageSizeLarge": "いっぱい 100%",
+      "imageSizeSliderAria": "写真のサイズ調整（25%〜100%）",
+      "inlineImageListAria": "本文の写真",
+      "imageTokenRemoveMsg": "保存すると本文と記録からこの写真が削除されます。",
+      "imageTokenDeleteTitle": "本文から写真を削除しますか？",
+      "imageTokenDeleteMsg": "キャンセルすると元に戻ります。確認すると本文から写真が削除されます。",
+      "imageMissingError": "写真の情報が見つかりません。もう一度追加してください。"
     }
   }
 }

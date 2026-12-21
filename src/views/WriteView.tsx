@@ -6,6 +6,22 @@ import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../componen
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
+import {
+  INLINE_IMAGE_DEFAULT_WIDTH,
+  INLINE_IMAGE_MAX_WIDTH,
+  INLINE_IMAGE_MIN_WIDTH,
+  INLINE_IMAGE_PRESETS,
+  INLINE_IMAGE_WIDTH_STEP,
+  clampImageWidth,
+  findInlineImageToken,
+  formatInlineImageToken,
+  inlineTokenKey,
+  parseInlineImageTokens,
+  removeInlineImageToken,
+  updateInlineImageWidth,
+  type InlineImageKind,
+  type InlineImageToken,
+} from '../lib/inlineImages';
 import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
 
 /**
@@ -18,11 +34,18 @@ import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
  *  · 커서 반딧불이 (PR #18) — 공용 `FireflyCursor` 를 제목·본문 에디터 카드(`.fw-card`)에 붙인다.
  *    더보기 `✨ 타이핑 리액션`(`typingFxEnabled`) 을 끄면 이 화면에서도 꺼진다.
  *  · 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2) — 로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 메뉴를 연다.
- *    항목 선택 시 당시 본문 커서 스냅샷(`selectionStart/End`)을 `pendingInsertRef` 에 보관하고 안내 토스트를 띄운다
- *    (인라인 이미지 압축·토큰 삽입·크기 조절·Function 업로드는 Step 3 에서 이 자리에 연결).
- *  · 공용 `ConfirmDialog` (PR #20 · Step 2) — 이미 붙인 사진을 뺄 때 확인(위험 강조) 후 제거한다.
- *    (Step 3 에서 수정 중인 글의 사진 삭제 대기 목록과 연결된다.)
- *  · 저장 모듈은 EssayContext(Firestore essays · Storage essays/{uid}/{postId}/…)
+ *  · 인라인 이미지 삽입 · 크기 조절 · 지연 업로드/삭제 (Step 3 · PR #21):
+ *      - `📷 이미지 삽입`(또는 `📷 사진 추가`) → 파일 피커(`accept="image/*"`, 최대 5장) → PickleImageCompress WebP(1600px·≤350KB)
+ *      - Storage 에 바로 올리지 않고 `pendingImages` 에 `localId` 와 함께 보관하며 커서 자리(`pendingInsertRef`)에
+ *        본문 토큰 `\n![사진](local://${localId}#w=70)\n` 을 넣는다(저장 없이 이탈 시 업로드 0건 → 고아 이미지 0건)
+ *      - 본문 아래 인라인 이미지 목록에서 사진마다 `작게 40%` · `보통 70%` · `가득 100%` 프리셋 + 슬라이더(25~100%)로
+ *        본문 토큰의 `#w=..` 를 실시간 갱신한다.
+ *      - 사진 `×` 클릭 또는 본문 textarea 에서 토큰을 지우는 편집(`onChange`)을 감지하면 공용 `ConfirmDialog` 로 확인한다.
+ *        취소하면 토큰을 복원하고, 확인하면 본문 토큰을 제거하며 기존 이미지는 `pendingDeletes` 에만 넣는다(수정 취소 시 원본 보존).
+ *      - 저장 시 새 사진만 Function `uploadEssayImage` 로 업로드해 `local://${localId}#w=..` → `storage://${path}#w=..` 로 치환한 뒤
+ *        Firestore `essays/{postId}` 에 저장한다. 저장 성공 후 `pendingDeletes`(원본 images[] − 유지 images[])는
+ *        Function `deleteEssayImages` 로 비동기 삭제 + PickleImageCache(IndexedDB) 정리.
+ *  · 공용 `ConfirmDialog` (PR #20 · Step 2) — 사진 빼기·본문 토큰 삭제 확인.
  */
 
 const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
@@ -31,6 +54,8 @@ type PhotoKind = 'kept' | 'new';
 
 interface PendingPhoto {
   uid: number;
+  /** 인라인 토큰 `local://${localId}` 의 id — 저장 전까지 Function 업로드와 연결한다. */
+  localId: string;
   blob: Blob;
   fileName: string;
   mimeType: string;
@@ -53,6 +78,11 @@ interface KeptPhoto {
 
 type ViewMode = 'loading' | 'form' | 'missing';
 type WriteMode = 'new' | 'edit';
+
+interface TokenDeletePending {
+  tokens: InlineImageToken[];
+  prevBody: string;
+}
 
 function formatKB(bytes: number): string {
   return Math.max(1, Math.round((Number(bytes) || 0) / 1024)) + 'KB';
@@ -91,14 +121,18 @@ export default function WriteView() {
   const [vis, setVis] = useState<EssayVisibility>('private');
   const [keptImages, setKeptImages] = useState<KeptPhoto[]>([]);
   const [pendingImages, setPendingImages] = useState<PendingPhoto[]>([]);
+  /** 수정 중 빼기로 한 기존 이미지 Storage path — 저장 성공 후에만 deleteEssayImages 로 지운다(수정 취소 시 원본 보존). */
+  const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
   const [compressing, setCompressing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
-  /** 공용 ConfirmDialog — 사진 빼기 확인 (PR #20 · Step 2) */
+  /** 공용 ConfirmDialog — 사진 빼기(×) 확인 (PR #20 · Step 2 → Step 3 인라인 토큰 연동) */
   const [photoRemove, setPhotoRemove] = useState<{ kind: PhotoKind; key: string | number } | null>(null);
-  /** 반딧불이 컨텍스트 메뉴로 `📷 이미지 삽입` 을 연 순간의 커서 스냅샷 — Step 3 인라인 삽입 훅 자리 (PR #20) */
+  /** 공용 ConfirmDialog — 본문 textarea 편집으로 사진 토큰이 사라졌을 때 확인 (Step 3) */
+  const [tokenDelete, setTokenDelete] = useState<TokenDeletePending | null>(null);
+  /** 반딧불이 컨텍스트 메뉴로 `📷 이미지 삽입` 을 연 순간의 커서 스냅샷 — 토큰을 이 자리에 넣는다 */
   const pendingInsertRef = useRef<FireflyContextSnapshot | null>(null);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -114,6 +148,8 @@ export default function WriteView() {
   pendingRef.current = pendingImages;
   const keptRef = useRef<KeptPhoto[]>([]);
   keptRef.current = keptImages;
+  const pendingDeletesRef = useRef<string[]>([]);
+  pendingDeletesRef.current = pendingDeletes;
   const editPostRef = useRef<EssayPost | null>(null);
   editPostRef.current = editPost;
 
@@ -237,6 +273,10 @@ export default function WriteView() {
       setAuthor(post.author || '');
       setVis(post.visibility === 'public' ? 'public' : 'private');
       setPendingImages([]);
+      setPendingDeletes([]);
+      setTokenDelete(null);
+      setPhotoRemove(null);
+      pendingInsertRef.current = null;
       const kept: KeptPhoto[] = (Array.isArray(post.images) ? post.images : []).map((img) => ({
         path: img.path,
         url: img.url,
@@ -300,6 +340,10 @@ export default function WriteView() {
     setEditPost(null);
     setPendingImages([]);
     setKeptImages([]);
+    setPendingDeletes([]);
+    setTokenDelete(null);
+    setPhotoRemove(null);
+    pendingInsertRef.current = null;
     const saved = essay.getSavedAuthor ? essay.getSavedAuthor() : '';
     const dn = user?.displayName ? String(user.displayName).trim() : '';
     const emailName = user?.email ? String(user.email).split('@')[0] : '';
@@ -323,13 +367,115 @@ export default function WriteView() {
       ? '🔐 ' + (user?.email || '내 계정') + ' 계정의 글 · 저장하면 ' + (vis === 'public' ? '🌐 모두보기' : '🔒 나만보기') + '로 저장돼요'
       : '';
 
-  /* ── 사진 추가 — 최대 5장 · WebP 압축 ──────────────────────────────── */
-  const photoTotal = keptImages.length + pendingImages.length;
+  /* ── 인라인 이미지 파생 상태 ────────────────────────────────────────── */
+  const bodyTokens = useMemo(() => parseInlineImageTokens(body), [body]);
+  const tokenByKey = useMemo(() => {
+    const map = new Map<string, InlineImageToken>();
+    bodyTokens.forEach((tk) => {
+      const key = inlineTokenKey(tk.kind, tk.ref);
+      if (!map.has(key)) map.set(key, tk);
+    });
+    return map;
+  }, [bodyTokens]);
+
+  /** 목록에 보여 줄 이미지(유지 기존 − 빼기로 한 것) + 새 사진 */
+  const keptActive = useMemo(
+    () => keptImages.filter((k) => !pendingDeletes.includes(k.path)),
+    [keptImages, pendingDeletes],
+  );
+  const photoTotal = keptActive.length + pendingImages.length;
+
+  interface InlineItem {
+    kind: PhotoKind;
+    key: string;
+    photoKey: string | number;
+    previewUrl: string;
+    meta: string;
+    tokenKind: InlineImageKind;
+    tokenRef: string;
+    token: InlineImageToken | null;
+    removeTestId: string;
+  }
+  const inlineItems = useMemo<InlineItem[]>(
+    () => [
+      ...keptActive.map((k) => ({
+        kind: 'kept' as PhotoKind,
+        key: 'k-' + k.path,
+        photoKey: k.path as string | number,
+        previewUrl: k.previewUrl,
+        meta: photoMetaLabel(mimeFromPath(k.path), k.sizeBytes),
+        tokenKind: 'storage' as InlineImageKind,
+        tokenRef: k.path,
+        token: tokenByKey.get(inlineTokenKey('storage', k.path)) || null,
+        removeTestId: 'photo-remove-kept',
+      })),
+      ...pendingImages.map((p) => ({
+        kind: 'new' as PhotoKind,
+        key: 'n-' + p.uid,
+        photoKey: p.uid as string | number,
+        previewUrl: p.previewUrl,
+        meta: photoMetaLabel(p.mimeType, p.compressedBytes),
+        tokenKind: 'local' as InlineImageKind,
+        tokenRef: p.localId,
+        token: tokenByKey.get(inlineTokenKey('local', p.localId)) || null,
+        removeTestId: 'photo-remove-new',
+      })),
+    ],
+    [keptActive, pendingImages, tokenByKey],
+  );
+
+  /* ── 상태 정리 헬퍼 ────────────────────────────────────────────────── */
+  const dropPendingImage = useCallback((localId: string) => {
+    setPendingImages((prev) => {
+      const target = prev.find((p) => p.localId === localId);
+      if (target) {
+        try {
+          URL.revokeObjectURL(target.previewUrl);
+        } catch {
+          /* ignore */
+        }
+      }
+      return prev.filter((p) => p.localId !== localId);
+    });
+  }, []);
+
+  const queueKeptDelete = useCallback((path: string) => {
+    setPendingDeletes((prev) => (prev.includes(path) ? prev : [...prev, path]));
+  }, []);
+
+  /* ── 사진 추가 — 최대 5장 · WebP 압축 → 커서 위치에 인라인 토큰 삽입 ──── */
+  const openImagePicker = useCallback(() => {
+    if (compressing) return;
+    const activeKeptCount = keptRef.current.filter((k) => !pendingDeletesRef.current.includes(k.path)).length;
+    if (activeKeptCount + pendingRef.current.length >= LIMITS.images) {
+      showToastLocal(t('photoLimitToast') || '사진은 최대 5장까지 넣을 수 있어요');
+      return;
+    }
+    try {
+      if (fileRef.current) {
+        fileRef.current.value = '';
+        fileRef.current.click();
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [compressing, showToastLocal, t]);
+
+  /** `📷 사진 추가` 버튼 — 현재 본문 커서(없으면 끝) 자리에 인라인 사진을 넣는다. */
+  const onPhotoAddClick = () => {
+    if (compressing) return;
+    const el = bodyRef.current;
+    const pos = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : body.length;
+    pendingInsertRef.current = { target: el || document.body, selectionStart: pos, selectionEnd: pos };
+    openImagePicker();
+  };
+
   const onPhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const picked = Array.from(input.files || []);
     if (!picked.length) return;
-    const remaining = LIMITS.images - (keptRef.current.length + pendingRef.current.length);
+    const activeKeptCount = keptRef.current.filter((k) => !pendingDeletesRef.current.includes(k.path)).length;
+    const remaining = LIMITS.images - (activeKeptCount + pendingRef.current.length);
     if (remaining <= 0) {
       showToastLocal(t('photoLimitToast') || '사진은 최대 5장까지 넣을 수 있어요');
       input.value = '';
@@ -340,6 +486,7 @@ export default function WriteView() {
       accepted = picked.slice(0, remaining);
       showToastLocal(t('photoLimitToast') || '사진은 최대 5장까지 넣을 수 있어요');
     }
+    const snap = pendingInsertRef.current;
     setCompressing(true);
     essay
       .compressImages(accepted, {
@@ -352,8 +499,10 @@ export default function WriteView() {
       .then((results) => {
         const added: PendingPhoto[] = results.map((r) => {
           photoSeqRef.current += 1;
+          const seq = photoSeqRef.current;
           return {
-            uid: photoSeqRef.current,
+            uid: seq,
+            localId: 'p' + seq,
             blob: r.blob,
             fileName: r.fileName,
             mimeType: r.mimeType,
@@ -366,6 +515,20 @@ export default function WriteView() {
           };
         });
         setPendingImages((prev) => [...prev, ...added]);
+        /* 저장해 둔 커서 위치(pendingInsertRef)에 `\n![사진](local://${localId}#w=70)\n` 삽입 */
+        setBody((prev) => {
+          const base = String(prev || '');
+          let pos = snap && typeof snap.selectionStart === 'number' ? snap.selectionStart : base.length;
+          pos = Math.min(Math.max(pos, 0), base.length);
+          let next = base;
+          added.forEach((p) => {
+            const insertText = '\n' + formatInlineImageToken('local', p.localId, INLINE_IMAGE_DEFAULT_WIDTH) + '\n';
+            next = next.slice(0, pos) + insertText + next.slice(pos);
+            pos += insertText.length;
+          });
+          return next;
+        });
+        pendingInsertRef.current = null;
       })
       .catch(() => showToastLocal(t('photoFailToast') || '사진을 읽지 못했어요. 다른 사진을 골라 주세요.'))
       .finally(() => {
@@ -374,31 +537,71 @@ export default function WriteView() {
       });
   };
 
-  /** 사진 빼기 × 버튼 — 바로 지우지 않고 공용 ConfirmDialog 로 한 번 확인한다 (PR #20) */
+  /** 본문 토큰 `#w=..` 실시간 갱신 — 프리셋(40/70/100) · 슬라이더(25~100) */
+  const applyImageWidth = useCallback((kind: InlineImageKind, ref: string, value: number) => {
+    setBody((prev) => updateInlineImageWidth(prev, kind, ref, clampImageWidth(value)));
+  }, []);
+
+  /** 프로그래밍 방식으로 토큰 제거 (확인 후) */
+  const removeTokenByRef = useCallback((kind: InlineImageKind, ref: string) => {
+    setBody((prev) => {
+      const tk = findInlineImageToken(prev, kind, ref);
+      return tk ? removeInlineImageToken(prev, tk) : prev;
+    });
+  }, []);
+
+  /** textarea 편집(onChange) · 이모지 적용 같은 사용자 본문 변경 — 사진 토큰이 사라지면 ConfirmDialog */
+  const applyUserBodyChange = useCallback(
+    (next: string) => {
+      const prev = body;
+      const prevTokens = parseInlineImageTokens(prev);
+      const nextKeys = new Set(parseInlineImageTokens(next).map((tk) => inlineTokenKey(tk.kind, tk.ref)));
+      const knownPending = new Set(pendingRef.current.map((p) => p.localId));
+      const knownKept = new Set(keptRef.current.map((k) => k.path));
+      const removed = prevTokens.filter((tk) => {
+        if (nextKeys.has(inlineTokenKey(tk.kind, tk.ref))) return false;
+        return tk.kind === 'local' ? knownPending.has(tk.ref) : knownKept.has(tk.ref);
+      });
+      setBody(next);
+      if (removed.length) setTokenDelete({ tokens: removed, prevBody: prev });
+    },
+    [body],
+  );
+
+  const confirmTokenDelete = () => {
+    const pendingDelete = tokenDelete;
+    setTokenDelete(null);
+    if (!pendingDelete) return;
+    pendingDelete.tokens.forEach((tk) => {
+      if (tk.kind === 'local') dropPendingImage(tk.ref);
+      else queueKeptDelete(tk.ref);
+    });
+  };
+
+  const cancelTokenDelete = () => {
+    const pendingDelete = tokenDelete;
+    setTokenDelete(null);
+    if (pendingDelete) setBody(pendingDelete.prevBody);
+  };
+
+  /** 사진 빼기 × 버튼 — 바로 지우지 않고 공용 ConfirmDialog 로 한 번 확인한다 */
   const requestRemovePhoto = (kind: PhotoKind, key: string | number) => {
     setPhotoRemove({ kind, key });
   };
 
   const confirmRemovePhoto = () => {
-    if (photoRemove) removePhoto(photoRemove.kind, photoRemove.key);
+    const target = photoRemove;
     setPhotoRemove(null);
-  };
-
-  const removePhoto = (kind: PhotoKind, key: string | number) => {
-    if (kind === 'new') {
-      setPendingImages((prev) => {
-        const target = prev.find((p) => p.uid === key);
-        if (target) {
-          try {
-            URL.revokeObjectURL(target.previewUrl);
-          } catch {
-            /* ignore */
-          }
-        }
-        return prev.filter((p) => p.uid !== key);
-      });
+    if (!target) return;
+    if (target.kind === 'new') {
+      const item = pendingRef.current.find((p) => p.uid === target.key);
+      if (!item) return;
+      removeTokenByRef('local', item.localId);
+      dropPendingImage(item.localId);
     } else {
-      setKeptImages((prev) => prev.filter((p) => p.path !== key));
+      const path = String(target.key);
+      removeTokenByRef('storage', path);
+      queueKeptDelete(path);
     }
   };
 
@@ -459,6 +662,18 @@ export default function WriteView() {
       return;
     }
 
+    /* 본문에 남은 local:// 토큰은 반드시 pendingImages 와 짝이 맞아야 한다 */
+    const tokens = parseInlineImageTokens(bd);
+    const pendingIds = new Set(pendingImages.map((p) => p.localId));
+    const orphans = tokens.filter((tk) => tk.kind === 'local' && !pendingIds.has(tk.ref));
+    if (orphans.length) {
+      setFormError(t('imageMissingError') || '사진 정보를 찾지 못했어요. 사진을 다시 넣어 주세요.');
+      return;
+    }
+    /* 새 사진은 본문 토큰이 가리키는 것만 업로드한다(참조되지 않은 사진 → 업로드 0건) */
+    const referencedIds = new Set(tokens.filter((tk) => tk.kind === 'local').map((tk) => tk.ref));
+    const uploadList = pendingImages.filter((p) => referencedIds.has(p.localId));
+
     if (mode === 'new') {
       setSaving(true);
       essay
@@ -467,7 +682,7 @@ export default function WriteView() {
           body: bd,
           author: au,
           visibility: vis,
-          images: pendingImages.map((p) => ({
+          images: uploadList.map((p) => ({
             blob: p.blob,
             fileName: p.fileName,
             mimeType: p.mimeType,
@@ -476,6 +691,7 @@ export default function WriteView() {
             originalBytes: p.originalBytes,
             compressedBytes: p.compressedBytes,
             ratio: p.ratio,
+            localId: p.localId,
           })),
         })
         .then((res) => {
@@ -503,8 +719,11 @@ export default function WriteView() {
         body: bd,
         author: au,
         visibility: vis,
-        images: keptImages.map(({ path, url, width, height, sizeBytes }) => ({ path, url, width, height, sizeBytes })),
-        newImages: pendingImages.map((p) => ({
+        /* pendingDeletes 에 들어간 기존 이미지는 images[] 에서 빠지고, 저장 성공 후 store 가 deleteEssayImages 로 지운다 */
+        images: keptImages
+          .filter((k) => !pendingDeletes.includes(k.path))
+          .map(({ path, url, width, height, sizeBytes }) => ({ path, url, width, height, sizeBytes })),
+        newImages: uploadList.map((p) => ({
           blob: p.blob,
           fileName: p.fileName,
           mimeType: p.mimeType,
@@ -513,6 +732,7 @@ export default function WriteView() {
           originalBytes: p.originalBytes,
           compressedBytes: p.compressedBytes,
           ratio: p.ratio,
+          localId: p.localId,
         })),
       })
       .then((res) => {
@@ -528,22 +748,39 @@ export default function WriteView() {
 
   const saveLabel = saving ? (mode === 'new' ? '발행하는 중…' : '저장하는 중…') : mode === 'new' ? '발행하기' : '수정 저장';
 
-  /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2) ──────────────────────────
-   *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 항목을 연다. 항목 선택 시 커서 스냅샷을 보관하고
-   *  지금은 안내 토스트만 띄운다 — 실제 인라인 삽입(압축·토큰·크기 조절·Function 업로드)은 Step 3 에서 연결한다. */
+  /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2 → Step 3 인라인 이미지 삽입) ──
+   *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 항목을 연다.
+   *  항목 선택 시 커서 스냅샷을 `pendingInsertRef` 에 보관하고 파일 피커를 연다 —
+   *  사진은 WebP 압축 후 그 자리에 `![사진](local://${localId}#w=70)` 토큰으로 들어간다. */
   const fireflyMenuItems = useMemo<FireflyContextMenuItem[]>(
     () => [{ id: 'insert-image', icon: '📷', label: t('insertImage') || '이미지 삽입' }],
     [t],
   );
 
-  const onFireflyMenuSelect = useCallback(
-    (itemId: string, snap: FireflyContextSnapshot) => {
-      if (itemId !== 'insert-image') return;
-      pendingInsertRef.current = snap;
-      showToast(t('insertImageSoon') || '이미지 삽입은 다음 단계에서 연결돼요', { type: 'info' });
-    },
-    [showToast, t],
-  );
+  const onFireflyMenuSelect = (itemId: string, snap: FireflyContextSnapshot) => {
+    if (itemId !== 'insert-image') return;
+    pendingInsertRef.current = snap;
+    openImagePicker();
+  };
+
+  /* ── ConfirmDialog 문구 ─────────────────────────────────────────────── */
+  const removeTargetHasToken =
+    photoRemove && photoRemove.kind === 'kept'
+      ? tokenByKey.has(inlineTokenKey('storage', String(photoRemove.key)))
+      : false;
+  const photoRemoveMessage = photoRemove
+    ? photoRemove.kind === 'new'
+      ? t('photoRemoveMsgNew') || '아직 저장하지 않은 사진이에요.'
+      : removeTargetHasToken
+        ? t('imageTokenRemoveMsg') || '저장하면 본문과 글에서 이 사진이 빠져요.'
+        : t('photoRemoveMsgKept') || '저장하면 이 사진이 글에서 빠져요.'
+    : '';
+
+  const sizePresetLabels: Array<{ width: number; label: string }> = [
+    { width: INLINE_IMAGE_PRESETS[0], label: t('imageSizeSmall') || '작게 40%' },
+    { width: INLINE_IMAGE_PRESETS[1], label: t('imageSizeMedium') || '보통 70%' },
+    { width: INLINE_IMAGE_PRESETS[2], label: t('imageSizeLarge') || '가득 100%' },
+  ];
 
   /* ── 렌더 ─────────────────────────────────────────────────────────── */
   const signedIn = !!uid;
@@ -659,13 +896,13 @@ export default function WriteView() {
               data-testid="write-body-input"
               ref={bodyRef}
               value={body}
-              onChange={(event) => setBody(event.target.value)}
+              onChange={(event) => applyUserBodyChange(event.target.value)}
             />
             <div className="fw-count" id="bodyCount" aria-live="off">
               {String(body.length).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} / 20,000
             </div>
 
-            {/* 📷 사진 추가 — 최대 5장 · WebP 압축 */}
+            {/* 📷 사진 추가 — 최대 5장 · WebP 압축 → 커서 자리에 인라인 토큰 */}
             <div className="fw-photo-bar">
               <div className="fw-photo-actions">
                 <button
@@ -675,17 +912,7 @@ export default function WriteView() {
                   aria-label={t('photoAddAria') || '사진 추가 (최대 5장)'}
                   data-testid="photo-add"
                   disabled={compressing || photoTotal >= LIMITS.images}
-                  onClick={() => {
-                    if (compressing || photoTotal >= LIMITS.images) return;
-                    try {
-                      if (fileRef.current) {
-                        fileRef.current.value = '';
-                        fileRef.current.click();
-                      }
-                    } catch {
-                      /* ignore */
-                    }
-                  }}
+                  onClick={onPhotoAddClick}
                 >
                   <span>{compressing ? t('photoBusy') || '사진 압축 중…' : t('photoAdd') || '📷 사진 추가'}</span>
                 </button>
@@ -717,40 +944,99 @@ export default function WriteView() {
               ref={fileRef}
               onChange={onPhotoChange}
             />
-            <ul className="fw-photo-strip" id="photoStrip" aria-label={t('photoStripAria') || '선택한 사진'} hidden={photoTotal === 0} data-testid="photo-strip">
-              {keptImages.map((item) => (
-                <li className="fw-photo" key={'k-' + item.path} data-photo-kind="kept" data-photo-key={item.path}>
-                  {item.previewUrl ? <img src={item.previewUrl} alt={t('photoAlt') || '사진'} decoding="async" /> : <span className="fw-photo-placeholder" />}
-                  <button
-                    type="button"
-                    className="fw-photo-x prj-btn"
-                    aria-label={t('photoRemoveAria') || '사진 빼기'}
-                    data-testid="photo-remove-kept"
-                    onClick={() => requestRemovePhoto('kept', item.path)}
+            {/* 본문 아래 인라인 이미지 목록 (기존 + 새 사진) — 크기 조절 · 빼기 */}
+            <ul
+              className="fw-photo-strip fw-inline-list"
+              id="photoStrip"
+              aria-label={t('inlineImageListAria') || '본문 사진'}
+              hidden={photoTotal === 0}
+              data-testid="photo-strip"
+            >
+              {inlineItems.map((item) => {
+                const token = item.token;
+                const width = token ? token.width : INLINE_IMAGE_DEFAULT_WIDTH;
+                return (
+                  <li
+                    className={`fw-photo fw-inline-item${token ? ' has-token' : ''}`}
+                    key={item.key}
+                    data-photo-kind={item.kind}
+                    data-photo-key={item.kind === 'kept' ? item.tokenRef : 'new-' + item.photoKey}
+                    data-inline-ref={item.tokenRef}
+                    data-has-token={token ? '1' : '0'}
                   >
-                    ×
-                  </button>
-                  <span className="fw-photo-meta">{photoMetaLabel(mimeFromPath(item.path), item.sizeBytes)}</span>
-                </li>
-              ))}
-              {pendingImages.map((item) => (
-                <li className="fw-photo" key={'n-' + item.uid} data-photo-kind="new" data-photo-key={'new-' + item.uid}>
-                  <img src={item.previewUrl} alt={t('photoAlt') || '사진'} decoding="async" />
-                  <button
-                    type="button"
-                    className="fw-photo-x prj-btn"
-                    aria-label={t('photoRemoveAria') || '사진 빼기'}
-                    data-testid="photo-remove-new"
-                    onClick={() => requestRemovePhoto('new', item.uid)}
-                  >
-                    ×
-                  </button>
-                  <span className="fw-photo-meta">{photoMetaLabel(item.mimeType, item.compressedBytes)}</span>
-                </li>
-              ))}
+                    <div className="fw-inline-head">
+                      <span className="fw-inline-thumb">
+                        {item.previewUrl ? (
+                          <img src={item.previewUrl} alt={t('photoAlt') || '사진'} decoding="async" />
+                        ) : (
+                          <span className="fw-photo-placeholder" />
+                        )}
+                      </span>
+                      <span className="fw-inline-info">
+                        <span className="fw-photo-meta">{item.meta}</span>
+                        {token ? (
+                          <span className="fw-inline-pct" data-testid="inline-image-pct">
+                            {width}%
+                          </span>
+                        ) : null}
+                      </span>
+                      <button
+                        type="button"
+                        className="fw-photo-x prj-btn"
+                        aria-label={t('photoRemoveAria') || '사진 빼기'}
+                        data-testid={item.removeTestId}
+                        onClick={() => requestRemovePhoto(item.kind, item.photoKey)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {token ? (
+                      <div className="fw-inline-controls">
+                        <div
+                          className="fw-inline-presets"
+                          role="group"
+                          aria-label={t('imageSizeLabel') || '사진 크기'}
+                        >
+                          {sizePresetLabels.map((preset) => (
+                            <button
+                              type="button"
+                              key={preset.width}
+                              className={`fw-inline-preset prj-btn${width === preset.width ? ' active' : ''}`}
+                              aria-pressed={width === preset.width}
+                              data-testid={`inline-size-${preset.width}`}
+                              data-width={preset.width}
+                              onClick={() => applyImageWidth(item.tokenKind, item.tokenRef, preset.width)}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="fw-inline-slider-row">
+                          <input
+                            type="range"
+                            className="fw-inline-slider"
+                            min={INLINE_IMAGE_MIN_WIDTH}
+                            max={INLINE_IMAGE_MAX_WIDTH}
+                            step={INLINE_IMAGE_WIDTH_STEP}
+                            value={width}
+                            aria-label={t('imageSizeSliderAria') || '사진 크기 조절 (25%~100%)'}
+                            data-testid="inline-size-slider"
+                            data-width={width}
+                            onChange={(event) => applyImageWidth(item.tokenKind, item.tokenRef, Number(event.target.value))}
+                          />
+                          <span className="fw-inline-slider-val" aria-hidden="true">
+                            {INLINE_IMAGE_MIN_WIDTH}–{INLINE_IMAGE_MAX_WIDTH}%
+                          </span>
+                        </div>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 타이핑 리액션 토글 연동)
-                PR #20 · Step 2: 로그인 사용자에게만 반딧불이 컨텍스트 메뉴(`📷 이미지 삽입`) 활성 — 비로그인 시 메뉴 비노출 */}
+                PR #20 · Step 2: 로그인 사용자에게만 반딧불이 컨텍스트 메뉴(`📷 이미지 삽입`) 활성 — 비로그인 시 메뉴 비노출
+                Step 3: 메뉴 선택 → 파일 피커 → WebP 압축 → 커서 자리에 `local://` 인라인 토큰 삽입 */}
             <FireflyCursor
               containerRef={writeCardRef}
               enabled={typingFxEnabled}
@@ -826,20 +1112,28 @@ export default function WriteView() {
         {toast}
       </div>
 
-      {/* 공용 ConfirmDialog (PR #20 · Step 2) — 사진 빼기 확인 */}
+      {/* 공용 ConfirmDialog — 사진 빼기(×) 확인 */}
       <ConfirmDialog
         open={!!photoRemove}
         title={t('photoRemoveTitle') || '사진을 뺄까요?'}
-        message={
-          photoRemove?.kind === 'new'
-            ? t('photoRemoveMsgNew') || '아직 저장하지 않은 사진이에요.'
-            : t('photoRemoveMsgKept') || '저장하면 이 사진이 글에서 빠져요.'
-        }
+        message={photoRemoveMessage}
         confirmLabel={t('confirmOk') || '확인'}
         cancelLabel={t('confirmCancel') || '취소'}
         danger
         onCancel={() => setPhotoRemove(null)}
         onConfirm={confirmRemovePhoto}
+      />
+
+      {/* 공용 ConfirmDialog — 본문 편집으로 사진 토큰이 사라졌을 때 확인 */}
+      <ConfirmDialog
+        open={!!tokenDelete}
+        title={t('imageTokenDeleteTitle') || '사진을 본문에서 지울까요?'}
+        message={t('imageTokenDeleteMsg') || '취소하면 원래대로 돌아가요. 확인하면 본문에서 사진이 빠져요.'}
+        confirmLabel={t('confirmOk') || '확인'}
+        cancelLabel={t('confirmCancel') || '취소'}
+        danger
+        onCancel={cancelTokenDelete}
+        onConfirm={confirmTokenDelete}
       />
 
       <EmojiPopup
@@ -849,7 +1143,7 @@ export default function WriteView() {
         onClose={() => setEmojiOpen(false)}
         onApply={(out) => {
           // controlled textarea — input 이벤트에 기대지 않고 상태를 직접 맞춘다
-          setBody(out);
+          applyUserBodyChange(out);
           syncCountAndGrow();
           setEmojiOpen(false);
         }}

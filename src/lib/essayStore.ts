@@ -6,8 +6,11 @@
  *  - 🌐 모두보기(visibility:'public') : Firestore `essays/{id}` — 누구나 읽는다.
  *  - 🔒 나만보기(visibility:'private') : Firestore `essays/{id}` 에 `visibility:'private'`, `authorUid` 로 저장.
  *  - 하위 호환 : 예전 기기의 localStorage `tld_private_essays_v1` 글도 계속 읽는다.
- *  - 사진 : PickleImageCompress(WebP · 최대 변 1600 · ≤350KB) → Storage `essays/{uid}/{postId}/{idx}_{rand}.webp`
+ *  - 사진 : PickleImageCompress(WebP · 최대 변 1600 · ≤350KB) → Firebase Functions Callable
+ *           `uploadEssayImage` (asia-northeast3 · 서버가 `essays/{uid}/{postId}/{fileName}` 강제 저장)
  *           → 기기 IndexedDB 캐시 PickleImageCache(db `tld_image_cache_v1` · store `images`)
+ *  - 사진 삭제 : Callable `deleteEssayImages` (작성자 소유 경로만 서버에서 일괄 삭제 + IndexedDB 캐시 정리)
+ *  - 인라인 토큰 : 본문의 `![사진](local://${localId}#w=70)` 를 저장 시 `![사진](storage://${path}#w=70)` 로 치환
  *  문서 필드: id, trackId:"simpleEssay", title, body, excerpt, author, authorUid, date, locationLine,
  *            visibility, createdAt, updatedAt, tags, keywords, embedding, relatedIds, images[]
  */
@@ -31,6 +34,7 @@ import type {
 import { FIREBASE_CDN, FIREBASE_CONFIG } from './firebaseConfig';
 import { TldFirebaseAuth } from './firebaseAuth';
 import { PickleImageCache } from './imageCache';
+import { stripInlineImageTokens, substituteLocalImageTokens } from './inlineImages';
 import staticPostsJson from '../../data/posts.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,6 +45,10 @@ type AnyRecord = Record<string, any>;
 export const COLLECTION = 'essays';
 export const TRACK = 'simpleEssay';
 export const STATIC_URL = 'data/posts.json';
+/** Firebase Functions 리전 — `uploadEssayImage` · `deleteEssayImages` Callable (§functions/index.js) */
+export const FIREBASE_REGION = 'asia-northeast3';
+const FN_UPLOAD_IMAGE = 'uploadEssayImage';
+const FN_DELETE_IMAGES = 'deleteEssayImages';
 
 export const PRIVATE_KEY = 'tld_private_essays_v1'; /* 예전 🔒 나만보기 글 배열 (JSON) — 하위 호환으로 읽기만 */
 export const AUTHOR_KEY = 'tld_essay_author_v1'; /* 마지막으로 쓴 닉네임 (편의용) */
@@ -96,9 +104,9 @@ export function shortDate(dateStr: unknown): string {
   return String(dateStr || '').replace(/-/g, '.');
 }
 
-/* 자동 발췌 — 본문 앞부분을 한 줄 미리보기로 */
+/* 자동 발췌 — 본문 앞부분을 한 줄 미리보기로 (인라인 사진 토큰은 빼고) */
 export function buildExcerpt(body: unknown, maxLen?: number): string {
-  const s = String(body || '')
+  const s = stripInlineImageTokens(body)
     .replace(/\s+/g, ' ')
     .trim();
   const cap = maxLen || 120;
@@ -209,11 +217,10 @@ function imageExtension(mimeType: unknown): string {
   return 'webp';
 }
 
-/* Storage 경로 — essays/{uid}/{postId}/{idx}_{rand}.webp */
-function imageStoragePath(uid: string, postId: string, index: number, mimeType: unknown): string {
-  return (
-    IMAGE_STORAGE_PREFIX + '/' + uid + '/' + postId + '/' + index + '_' + randomHex(8) + '.' + imageExtension(mimeType)
-  );
+/* 업로드 파일 이름 — 서버 Function 이 `essays/{uid}/{postId}/{fileName}` 로 저장한다.
+ * 검증 규칙 `^[A-Za-z0-9._-]{1,120}\.(webp|jpg|jpeg|png)$` 를 만족해야 한다. */
+function imageFileName(index: number, mimeType: unknown): string {
+  return index + '_' + randomHex(8) + '.' + imageExtension(mimeType);
 }
 
 export interface EssayBuildFieldsInput {
@@ -365,27 +372,47 @@ export function claimLegacyPrivateEssays(uid: string): number {
 /* ------------------------------------------------------------------ *
  * Firebase Firestore — essays (🌐 모두보기 · 🔒 나만보기)
  * ------------------------------------------------------------------ */
-let fbPromise: Promise<{ fs: FirebaseModule; db: unknown; sts: FirebaseModule; storage: unknown }> | null = null;
+let fbPromise: Promise<{
+  fs: FirebaseModule;
+  db: unknown;
+  sts: FirebaseModule;
+  storage: unknown;
+  fn: FirebaseModule;
+  functions: unknown;
+}> | null = null;
 let cloudCache: EssayPost[] = []; /* 공개 글 + 로그인한 본인의 비공개 글 */
 let cloudStatus = 'idle'; /* idle | loading | ok | permission-denied | unavailable | timeout | offline | error */
 let cloudError: string | null = null;
 
-/* 공개글 댓글 훅(useEssayComments)도 같은 Firestore 인스턴스를 재사용한다 */
-export function loadFirebase(): Promise<{ fs: FirebaseModule; db: unknown; sts: FirebaseModule; storage: unknown }> {
+type FirebaseBundle = {
+  fs: FirebaseModule;
+  db: unknown;
+  sts: FirebaseModule;
+  storage: unknown;
+  fn: FirebaseModule;
+  functions: unknown;
+};
+
+/* 공개글 댓글 훅(useEssayComments)도 같은 Firestore 인스턴스를 재사용한다.
+ * Step 3 부터 Firebase Functions SDK(firebase-functions.js · region asia-northeast3)도 함께 싣는다. */
+export function loadFirebase(): Promise<FirebaseBundle> {
   if (fbPromise) return fbPromise;
   fbPromise = Promise.all([
     import(/* @vite-ignore */ FIREBASE_CDN + 'firebase-app.js'),
     import(/* @vite-ignore */ FIREBASE_CDN + 'firebase-firestore.js'),
     import(/* @vite-ignore */ FIREBASE_CDN + 'firebase-storage.js'),
+    import(/* @vite-ignore */ FIREBASE_CDN + 'firebase-functions.js'),
   ])
     .then((mods) => {
       const A: FirebaseModule = mods[0];
       const F: FirebaseModule = mods[1];
       const S: FirebaseModule = mods[2];
+      const FN: FirebaseModule = mods[3];
       const app = A.getApps().length ? A.getApp() : A.initializeApp(FIREBASE_CONFIG);
       const db = F.getFirestore(app);
       const storage = S.getStorage(app);
-      return { fs: F, db, sts: S, storage };
+      const functions = FN.getFunctions(app, FIREBASE_REGION);
+      return { fs: F, db, sts: S, storage, fn: FN, functions };
     })
     .catch((err) => {
       fbPromise = null;
@@ -517,11 +544,126 @@ function cacheRemoveMany(paths: string[]): void {
   }
 }
 
-/* 압축 결과(compressedItems: [{ blob, mimeType, width, height, ... }])를 Storage 에 올리고 images[] 레코드를 돌려준다 */
+/* Blob → 순수 base64 문자열 (dataURL 접두사 제거) — Function dataBase64 인자용 */
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    try {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const s = String(reader.result || '');
+        const i = s.indexOf(',');
+        resolve(i >= 0 ? s.slice(i + 1) : s);
+      };
+      reader.onerror = () => reject(codeErr('invalid-image', '사진을 읽지 못했어요.'));
+      reader.readAsDataURL(blob);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+/* Callable(httpsCallable) 오류 → 앱 공통 코드/문구로 분류 (functions/permission-denied 등) */
+function mapCallableError(err: unknown): Error & { code?: string; cause?: unknown } {
+  const e = err as { code?: string; message?: string; name?: string };
+  if (e && (e.name === 'TimeoutError' || e.code === 'timeout')) {
+    const te = codeErr('timeout', fsUserMessage('timeout'));
+    te.cause = err;
+    return te;
+  }
+  const raw = String((e && e.code) || '');
+  const code = raw.replace(/^functions\//, '');
+  if (code === 'permission-denied' || code === 'unauthenticated') {
+    const pe = codeErr('permission-denied', fsUserMessage('permission-denied'));
+    pe.cause = err;
+    return pe;
+  }
+  if (code === 'deadline-exceeded') {
+    const te = codeErr('timeout', fsUserMessage('timeout'));
+    te.cause = err;
+    return te;
+  }
+  if (code === 'unavailable') {
+    const ue = codeErr('unavailable', fsUserMessage('unavailable'));
+    ue.cause = err;
+    return ue;
+  }
+  if (code === 'invalid-argument' || code === 'failed-precondition' || code === 'out-of-range') {
+    const m = String((e && e.message) || '').trim();
+    const ie = codeErr(code, m || '사진 요청이 올바르지 않아요.');
+    ie.cause = err;
+    return ie;
+  }
+  if (code && code !== 'internal' && code !== 'unknown') {
+    const ce = codeErr(code, String((e && e.message) || '사진을 처리하지 못했어요.'));
+    ce.cause = err;
+    return ce;
+  }
+  return mapFsError(err);
+}
+
+/* getDownloadURL 이 돌려준 주소에서 다운로드 토큰을 떼고 `?alt=media` 만 남긴다.
+ * 토큰이 붙으면 Storage 보안 규칙(비공개 글 작성자만 읽기)을 우회하므로 저장하지 않는다. */
+function sanitizeDownloadUrl(url: string, path: string): string {
+  if (!url) return imagePublicUrl(path);
+  try {
+    const u = new URL(url);
+    if (u.searchParams.has('token')) u.searchParams.delete('token');
+    u.searchParams.set('alt', 'media');
+    return u.toString();
+  } catch {
+    return imagePublicUrl(path);
+  }
+}
+
+/* 업로드된 path 의 표시 주소 확보 — getDownloadURL 로 확인한 뒤 토큰 없는 공개 주소로 정리(실패 시 공개 URL 폴백) */
+function resolveUploadedUrl(fb: FirebaseBundle, path: string): Promise<string> {
+  const fallback = imagePublicUrl(path);
+  try {
+    const S = fb.sts;
+    if (!S || typeof S.getDownloadURL !== 'function') return Promise.resolve(fallback);
+    return withTimeout(Promise.resolve(S.getDownloadURL(S.ref(fb.storage, path))), FS_TIMEOUT_MS)
+      .then((url: unknown) => sanitizeDownloadUrl(String(url || ''), path))
+      .catch(() => fallback);
+  } catch {
+    return Promise.resolve(fallback);
+  }
+}
+
+/* Function `uploadEssayImage` 호출 1건 — { postId, fileName, contentType, dataBase64, visibility } → { path } */
+function callUploadEssayImage(
+  fb: FirebaseBundle,
+  postId: string,
+  fileName: string,
+  contentType: string,
+  blob: Blob,
+  visibility: EssayVisibility,
+): Promise<{ path: string; sizeBytes: number; contentType: string }> {
+  return blobToBase64(blob).then((dataBase64) => {
+    const callable = fb.fn.httpsCallable(fb.functions, FN_UPLOAD_IMAGE);
+    return withTimeout(
+      Promise.resolve(
+        callable({ postId: String(postId), fileName, contentType, dataBase64, visibility }),
+      ),
+      UPLOAD_TIMEOUT_MS,
+    ).then((res: { data?: { path?: string; sizeBytes?: number; contentType?: string } }) => {
+      const data = (res && res.data) || {};
+      const path = String(data.path || '');
+      if (!path) throw codeErr('error', '사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      return {
+        path,
+        sizeBytes: Number(data.sizeBytes) || Number(blob.size) || 0,
+        contentType: String(data.contentType || contentType),
+      };
+    });
+  });
+}
+
+/* 압축 결과(compressedItems: [{ blob, mimeType, width, height, localId?, ... }])를
+ * Firebase Function `uploadEssayImage` 로 하나씩 올리고 images[] 레코드를 돌려준다(입력 순서 유지). */
 export function uploadEssayImages(
   uid: string,
   postId: string,
-  compressedItems: Array<Partial<EssayImageInput> & { blob: Blob; mimeType?: string; width?: number; height?: number }>,
+  compressedItems: Array<Partial<EssayImageInput> & { blob: Blob; mimeType?: string; width?: number; height?: number; localId?: string }>,
   visibility: EssayVisibility,
 ): Promise<EssayImage[]> {
   const list = Array.isArray(compressedItems) ? compressedItems : [];
@@ -529,41 +671,34 @@ export function uploadEssayImages(
   if (!uid || !postId) return Promise.reject(codeErr('invalid-image', '사진을 올릴 글 정보가 없어요.'));
   const targetVis: EssayVisibility = visibility === 'public' ? 'public' : 'private';
   return loadFirebase().then((fb) => {
-    const S = fb.sts;
     const uploaded: EssayImage[] = [];
     let chain: Promise<void> = Promise.resolve();
     list.forEach((item, index) => {
       chain = chain.then(() => {
         const blob = item && item.blob;
         if (!blob) throw codeErr('invalid-image', '압축된 사진이 없어요.');
-        const mime = item.mimeType || blob.type || 'image/webp';
-        const path = imageStoragePath(uid, postId, index, mime);
-        const refObj = S.ref(fb.storage, path);
-        return withTimeout(
-          S.uploadBytes(refObj, blob, {
-            contentType: mime,
-            cacheControl: 'public, max-age=31536000',
-            customMetadata: { visibility: targetVis, postId: String(postId), uid: String(uid) },
-          }),
-          UPLOAD_TIMEOUT_MS,
-        ).then(() => {
-          const rec: EssayImage = {
-            path,
-            url: imagePublicUrl(path),
-            width: Number(item.width) || 0,
-            height: Number(item.height) || 0,
-            sizeBytes: Number(blob.size) || 0,
-          };
-          uploaded.push(rec);
-          /* 업로드 즉시 기기 IndexedDB 에 선저장 → 상세로 넘어가도 0ms 로딩 */
-          try {
-            void PickleImageCache.put(path, blob, { mimeType: mime, width: rec.width, height: rec.height }).catch(
-              () => {},
-            );
-          } catch {
-            /* ignore */
-          }
-        });
+        const mime = String(item.mimeType || blob.type || 'image/webp').toLowerCase();
+        const fileName = imageFileName(index, mime);
+        return callUploadEssayImage(fb, String(postId), fileName, mime, blob, targetVis)
+          .then((res) => resolveUploadedUrl(fb, res.path).then((url) => ({ res, url })))
+          .then(({ res, url }) => {
+            const rec: EssayImage = {
+              path: res.path,
+              url,
+              width: Number(item.width) || 0,
+              height: Number(item.height) || 0,
+              sizeBytes: Number(res.sizeBytes) || Number(blob.size) || 0,
+            };
+            uploaded.push(rec);
+            /* 업로드 즉시 기기 IndexedDB 에 선저장 → 상세로 넘어가도 0ms 로딩 */
+            try {
+              void PickleImageCache.put(rec.path, blob, { mimeType: mime, width: rec.width, height: rec.height }).catch(
+                () => {},
+              );
+            } catch {
+              /* ignore */
+            }
+          });
       });
     });
     return chain.then(
@@ -576,46 +711,42 @@ export function uploadEssayImages(
           return deleteEssayImages(done)
             .catch(() => {})
             .then(() => {
-              throw mapStorageError(err);
+              throw mapCallableError(err);
             });
         }
-        throw mapStorageError(err);
+        throw mapCallableError(err);
       },
     );
   });
 }
 
-/* Storage 객체 삭제 + 기기 IndexedDB 캐시 키 삭제 — { deleted:[path], failed:[{path, code, message}] } */
+/* Function `deleteEssayImages({ paths })` — 작성자 소유 경로만 서버에서 일괄 삭제 + 기기 IndexedDB 캐시 키 삭제.
+ * 반환: { deleted:[path], failed:[{path, code, message}] } */
 export function deleteEssayImages(
   paths: string[],
 ): Promise<{ deleted: string[]; failed: Array<{ path: string; code: string; message: string }> }> {
   const list = (Array.isArray(paths) ? paths : []).filter(Boolean).map(String);
   if (!list.length) return Promise.resolve({ deleted: [], failed: [] });
+  /* PickleImageCache.removeMany(keys) — 해당 path 키를 IndexedDB(cache)에서도 함께 정리 */
   cacheRemoveMany(list);
-  return loadFirebase().then((fb) => {
-    const S = fb.sts;
-    const deleted: string[] = [];
-    const failed: Array<{ path: string; code: string; message: string }> = [];
-    let chain: Promise<void> = Promise.resolve();
-    list.forEach((path) => {
-      chain = chain.then(() =>
-        withTimeout(S.deleteObject(S.ref(fb.storage, path)), FS_TIMEOUT_MS).then(
-          () => {
-            deleted.push(path);
-          },
-          (err: { code?: string; message?: string }) => {
-            const code = String((err && err.code) || '');
-            if (code.indexOf('object-not-found') >= 0) {
-              deleted.push(path);
-              return;
-            }
-            failed.push({ path, code, message: String((err && err.message) || err) });
-          },
-        ),
-      );
+  return loadFirebase()
+    .then((fb) => {
+      const callable = fb.fn.httpsCallable(fb.functions, FN_DELETE_IMAGES);
+      return withTimeout(Promise.resolve(callable({ paths: list })), FS_TIMEOUT_MS);
+    })
+    .then((res: { data?: { deleted?: string[]; failed?: Array<{ path?: string; code?: string; message?: string }> } }) => {
+      const data = (res && res.data) || {};
+      const deleted = Array.isArray(data.deleted) ? data.deleted.map(String) : list;
+      const failed = (Array.isArray(data.failed) ? data.failed : []).map((f) => ({
+        path: String((f && f.path) || ''),
+        code: String((f && f.code) || ''),
+        message: String((f && f.message) || ''),
+      }));
+      return { deleted, failed };
+    })
+    .catch((err) => {
+      throw mapCallableError(err);
     });
-    return chain.then(() => ({ deleted, failed }));
-  });
 }
 
 /* 이미지 customMetadata.visibility 를 글의 공개 범위와 동기화 — 🌐 공개: 익명 read 200 / 🔒 비공개: 403 */
@@ -894,8 +1025,9 @@ export function refresh(): void {
  * 생성 · 수정 · 삭제 · 공개 범위 전환 — 모두 Firestore essays/{id}
  * ------------------------------------------------------------------ */
 /* createEssay({ title, body, author, visibility, images }) — 로그인한 본인 uid 를 authorUid 로 저장
-   · images: PickleImageCompress 결과 배열 — 최대 5장
-   · 저장 순서: ① essays/{postId} 문서 생성/확정 → ② Storage 업로드 → ③ 문서 images[] 갱신 */
+   · images: PickleImageCompress 결과 배열 — 최대 5장 (각 항목에 선택적 localId — 본문 `local://${localId}` 토큰 연결용)
+   · 저장 순서: ① 새 사진만 Function `uploadEssayImage` 로 업로드 → ② 본문 `local://${localId}` → `storage://${path}` 치환
+                → ③ Firestore `essays/{postId}` 저장 (업로드 전에는 문서를 만들지 않아 고아 이미지 0건) */
 export function createEssay(input: EssayCreateInput): Promise<EssayMutationResult> {
   let u: { uid: string; displayName?: string };
   try {
@@ -910,61 +1042,51 @@ export function createEssay(input: EssayCreateInput): Promise<EssayMutationResul
   const visibility: EssayVisibility = input.visibility === 'public' ? 'public' : 'private';
   const author = String(input.author || '').trim() || String(u.displayName || '').trim() || '익명';
   const now = nowIso();
-  const fields = {
-    title: input.title,
-    body: input.body,
-    author,
-    authorUid: u.uid,
-    date: input.date || todayKey(),
-    visibility,
-    createdAt: now,
-    updatedAt: now,
-  };
-  let rec = buildFields({
-    id: newId(),
-    title: fields.title,
-    body: fields.body,
-    author: fields.author,
-    authorUid: fields.authorUid,
-    date: fields.date,
-    visibility: fields.visibility,
-    createdAt: fields.createdAt,
-    updatedAt: fields.updatedAt,
-    images: [],
-  });
-  let docCreated = false;
+  const postId = newId();
+  let docWritten = false;
   let uploaded: EssayImage[] = [];
-  return setCloudRecord(rec)
+  let rec: EssayPost | null = null;
+
+  return Promise.resolve()
     .then(() => {
-      docCreated = true; /* ① 문서 확정 */
       if (!pending.length) return null;
-      return uploadEssayImages(u.uid, rec.id, pending, visibility).then((imgs) => {
-        /* ② Storage 업로드 */
+      /* ① 새 사진만 Function uploadEssayImage 로 업로드 */
+      return uploadEssayImages(u.uid, postId, pending, visibility).then((imgs) => {
         uploaded = imgs;
-        const finalRec = buildFields({
-          id: rec.id,
-          title: fields.title,
-          body: fields.body,
-          author: fields.author,
-          authorUid: fields.authorUid,
-          date: fields.date,
-          visibility: fields.visibility,
-          createdAt: fields.createdAt,
-          updatedAt: nowIso(),
-          images: imgs,
-        });
-        return setCloudRecord(finalRec).then(() => {
-          rec = finalRec; /* ③ images[] 갱신 */
-        });
       });
     })
     .then(() => {
-      const item = upsertCloudCache(rec);
+      /* ② 본문의 local://${localId} → storage://${path} 치환 */
+      const body = substituteLocalImageTokens(
+        input.body,
+        pending.map((p, i) => ({ localId: p.localId, path: uploaded[i] && uploaded[i].path })),
+      );
+      /* ③ 최종 문서 저장 */
+      rec = buildFields({
+        id: postId,
+        title: input.title,
+        body,
+        author,
+        authorUid: u.uid,
+        date: input.date || todayKey(),
+        visibility,
+        createdAt: now,
+        updatedAt: nowIso(),
+        images: uploaded,
+      });
+      return setCloudRecord(rec).then(() => {
+        docWritten = true;
+      });
+    })
+    .then(() => {
+      const finalRec = rec as EssayPost;
+      const item = upsertCloudCache(finalRec);
       saveAuthor(author);
+      emit();
       return { post: item, source: visibility, storage: 'cloud' as EssayStorage };
     })
     .catch((err) => {
-      /* 롤백 — 올라간 사진 객체·캐시와 새 문서를 정리한다 */
+      /* 롤백 — 올라간 사진 객체·캐시와(이미 저장됐다면) 새 문서를 정리한다 */
       let cleanup: Promise<unknown> = Promise.resolve();
       if (uploaded.length) {
         const paths = uploaded.map((x) => x.path);
@@ -973,7 +1095,7 @@ export function createEssay(input: EssayCreateInput): Promise<EssayMutationResul
       }
       return cleanup
         .then(() => {
-          if (docCreated) return deleteCloudRecord(rec.id).catch(() => {});
+          if (docWritten && rec) return deleteCloudRecord(rec.id).catch(() => {});
           return undefined;
         })
         .then(() => {
@@ -982,7 +1104,10 @@ export function createEssay(input: EssayCreateInput): Promise<EssayMutationResul
     });
 }
 
-/* updateEssay({ post, title, body, author, visibility, images, newImages }) — 작성자 본인만 */
+/* updateEssay({ post, title, body, author, visibility, images, newImages }) — 작성자 본인만
+   · 저장 순서: ① 새 이미지 Function uploadEssayImage 업로드 → ② 본문 local:// 치환 → ③ 문서 저장
+                → ④ 공개 범위가 바뀌었으면 유지 이미지 metadata.visibility 동기화
+                → ⑤ 빼기로 한 기존 이미지 deleteEssayImages(비동기 · 실패해도 저장은 성공) */
 export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResult> {
   const post = input.post;
   if (!post || !post.id) return Promise.reject(codeErr('not-found', '고칠 글을 찾지 못했어요.'));
@@ -1005,11 +1130,11 @@ export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResul
   kept.forEach((img) => {
     keptPaths[img.path] = true;
   });
+  /* 빠진 기존 이미지 — WriteView 의 pendingDeletes 와 동일한 집합(원본 문서 images[] − 유지 images[]) */
   const removedPaths = previous.filter((img) => !keptPaths[img.path]).map((img) => img.path);
   const now = nowIso();
   const baseFields = {
     title: input.title,
-    body: input.body,
     author: input.author,
     authorUid: u.uid,
     date: post.date || todayKey(),
@@ -1021,31 +1146,47 @@ export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResul
     embedding: post.embedding,
     relatedIds: post.relatedIds,
   };
-  let rec = buildFields({
-    id: post.id,
-    title: baseFields.title,
-    body: baseFields.body,
-    author: baseFields.author,
-    authorUid: baseFields.authorUid,
-    date: baseFields.date,
-    visibility: baseFields.visibility,
-    createdAt: baseFields.createdAt,
-    updatedAt: baseFields.updatedAt,
-    tags: baseFields.tags,
-    keywords: baseFields.keywords,
-    embedding: baseFields.embedding,
-    relatedIds: baseFields.relatedIds,
-    images: kept,
-  });
   const legacyLocal = storageOf(post) === 'local';
   const imageSync: EssayImageSyncResult = { updated: [], failed: [] };
   let uploaded: EssayImage[] = [];
+  let rec: EssayPost | null = null;
 
-  /* ① 문서 확정(제목·본문·공개 범위·유지 이미지) — 뺀 이미지는 문서에서 먼저 빠진다 */
-  return setCloudRecord(rec)
+  return Promise.resolve()
+    .then(() => {
+      if (!newImages.length) return null;
+      /* ① 새 이미지 업로드 (Function uploadEssayImage · 입력 순서 유지) */
+      return uploadEssayImages(u.uid, post.id, newImages, target).then((imgs) => {
+        uploaded = imgs;
+      });
+    })
+    .then(() => {
+      /* ② 본문의 local://${localId} → storage://${path} 치환 */
+      const body = substituteLocalImageTokens(
+        input.body,
+        newImages.map((n, i) => ({ localId: n.localId, path: uploaded[i] && uploaded[i].path })),
+      );
+      rec = buildFields({
+        id: post.id,
+        title: baseFields.title,
+        body,
+        author: baseFields.author,
+        authorUid: baseFields.authorUid,
+        date: baseFields.date,
+        visibility: baseFields.visibility,
+        createdAt: baseFields.createdAt,
+        updatedAt: nowIso(),
+        tags: baseFields.tags,
+        keywords: baseFields.keywords,
+        embedding: baseFields.embedding,
+        relatedIds: baseFields.relatedIds,
+        images: kept.concat(uploaded),
+      });
+      /* ③ 문서 확정(제목·본문·공개 범위·유지+새 이미지) — 뺀 이미지는 문서에서 먼저 빠진다 */
+      return setCloudRecord(rec);
+    })
     .then(() => {
       if (!kept.length || target === oldVisibility) return null;
-      /* ② 공개 범위가 바뀌면 유지 이미지의 Storage metadata.visibility 도 맞춘다 */
+      /* ④ 공개 범위가 바뀌면 유지 이미지의 Storage metadata.visibility 도 맞춘다 */
       return updateEssayImageVisibility(
         kept.map((x) => x.path),
         target,
@@ -1054,33 +1195,7 @@ export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResul
       });
     })
     .then(() => {
-      if (!newImages.length) return null;
-      /* ③ 새 이미지 업로드 → 문서 images[] 를 합산 결과로 갱신 */
-      return uploadEssayImages(u.uid, post.id, newImages, target).then((imgs) => {
-        uploaded = imgs;
-        const finalRec = buildFields({
-          id: post.id,
-          title: baseFields.title,
-          body: baseFields.body,
-          author: baseFields.author,
-          authorUid: baseFields.authorUid,
-          date: baseFields.date,
-          visibility: baseFields.visibility,
-          createdAt: baseFields.createdAt,
-          updatedAt: nowIso(),
-          tags: baseFields.tags,
-          keywords: baseFields.keywords,
-          embedding: baseFields.embedding,
-          relatedIds: baseFields.relatedIds,
-          images: kept.concat(imgs),
-        });
-        return setCloudRecord(finalRec).then(() => {
-          rec = finalRec;
-        });
-      });
-    })
-    .then(() => {
-      /* ④ 뺀 기존 이미지 정리(Storage deleteObject + IndexedDB 캐시) — 실패해도 저장 자체는 성공 */
+      /* ⑤ 뺀 기존 이미지 정리(Function deleteEssayImages + IndexedDB 캐시) — 저장 성공 후, 실패해도 저장 자체는 성공 */
       if (!removedPaths.length) return null;
       return deleteEssayImages(removedPaths)
         .then((r) => {
@@ -1091,8 +1206,9 @@ export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResul
     })
     .then(() => {
       if (legacyLocal) removePrivateRecord(post.id); /* 예전 기기 전용 글 → Firestore 로 올린다 */
-      const item = upsertCloudCache(rec);
-      saveAuthor(rec.author);
+      const finalRec = rec as EssayPost;
+      const item = upsertCloudCache(finalRec);
+      saveAuthor(finalRec.author);
       emit();
       return { post: item, source: target, storage: 'cloud' as EssayStorage, imagesSync: imageSync };
     })

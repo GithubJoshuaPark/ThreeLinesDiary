@@ -253,6 +253,30 @@ html[data-theme="dark"] [data-view="blog"] .vis-badge.vis-public {border-color: 
   letter-spacing: -.003em;
   color: var(--ink);}
 [data-view="blog"] .post-body .para + .para {margin-top: 1.5em;}
+/* Step 3 — 본문 인라인 사진 토큰 `![alt](storage://{path}#w={pct})` — 폭은 인라인 style(width: {pct}%) */
+[data-view="blog"] .post-body .post-inline-img {display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px 0;
+  border-radius: 18px;
+  background: var(--line);
+  box-shadow: 0 14px 34px rgba(22, 26, 34, .14);
+  cursor: zoom-in;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .18s ease;}
+[data-view="blog"] .post-body .post-inline-img:active {transform: scale(.985);}
+html[data-theme="dark"] [data-view="blog"] .post-body .post-inline-img {box-shadow: 0 16px 38px rgba(0, 0, 0, .55);}
+[data-view="blog"] .post-body .post-inline-skeleton {display: block;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  margin: 16px 0;
+  border-radius: 18px;
+  background: linear-gradient(100deg, var(--line) 30%, rgba(255, 255, 255, .38) 50%, var(--line) 70%);
+  background-size: 200% 100%;
+  animation: postInlineShimmer 1.3s linear infinite;}
+@keyframes postInlineShimmer {0% {background-position: 200% 0;}
+  100% {background-position: -200% 0;}}
 [data-view="blog"] .post-gallery {display: flex;
   align-items: center;
   gap: 8px;
@@ -371,7 +395,8 @@ html[data-theme="dark"] [data-view="blog"] .post-shot-img {box-shadow: 0 22px 48
   cursor: pointer;
   touch-action: manipulation;}
 @media (prefers-reduced-motion: reduce) {
-  [data-view="blog"] .post-shot-img, [data-view="blog"] .lb-backdrop {transition: none;}
+  [data-view="blog"] .post-shot-img, [data-view="blog"] .lb-backdrop, [data-view="blog"] .post-body .post-inline-img {transition: none;}
+  [data-view="blog"] .post-body .post-inline-skeleton {animation: none;}
 }
 [data-view="blog"] .post-actions {margin-top: 42px;}
 [data-view="blog"] .owner-actions {margin-top: 10px;

@@ -159,45 +159,73 @@
   color: var(--hint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;}
+/* Step 3 — 본문 아래 인라인 이미지 목록 (기존 + 새 사진 · 크기 조절 · 빼기) */
 [data-view="write"] .fw-photo-strip {list-style: none;
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   margin: 10px 0 0;
   padding: 2px 0 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x;
-  scrollbar-width: none;}
-[data-view="write"] .fw-photo-strip::-webkit-scrollbar {display: none;}
+  overflow: visible;}
+[data-view="write"] .fw-photo-strip[hidden] {display: none !important;}
 [data-view="write"] .fw-photo {position: relative;
-  flex: 0 0 auto;
-  width: 92px;
+  width: auto;
   margin: 0;
+  padding: 10px;
   border-radius: 18px;
   overflow: hidden;
   border: 1px solid var(--glass-border);
   background: var(--past-bg);
   box-shadow: 0 10px 22px rgba(22, 26, 34, .10);}
 html[data-theme="dark"] [data-view="write"] .fw-photo {box-shadow: 0 10px 24px rgba(0, 0, 0, .38);}
-[data-view="write"] .fw-photo img {display: block;
-  width: 92px;
-  height: 92px;
+[data-view="write"] .fw-inline-head {display: flex;
+  align-items: center;
+  gap: 10px;}
+[data-view="write"] .fw-inline-thumb {flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--line);}
+[data-view="write"] .fw-photo .fw-inline-thumb img {display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   background: var(--line);}
-[data-view="write"] .fw-photo .fw-photo-x {position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
+[data-view="write"] .fw-inline-info {flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;}
+[data-view="write"] .fw-photo-meta {display: block;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  color: var(--soft);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;}
+[data-view="write"] .fw-inline-pct {font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;}
+[data-view="write"] .fw-photo .fw-photo-x {position: relative;
+  top: auto;
+  right: auto;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
   padding: 0;
   border: 0;
   border-radius: 999px;
   background: rgba(22, 26, 34, .74);
   color: #ffffff;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
   display: inline-flex;
@@ -206,17 +234,44 @@ html[data-theme="dark"] [data-view="write"] .fw-photo {box-shadow: 0 10px 24px r
   box-shadow: none;}
 [data-view="write"] .fw-photo .fw-photo-x::after {content: "";
   position: absolute;
-  inset: -9px;}
-[data-view="write"] .fw-photo-meta {display: block;
-  padding: 5px 6px 6px;
+  inset: -6px;}
+[data-view="write"] .fw-inline-controls {margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;}
+[data-view="write"] .fw-inline-presets {display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;}
+[data-view="write"] .fw-inline-preset.prj-btn {display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  font-family: inherit;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+  white-space: nowrap;}
+[data-view="write"] .fw-inline-preset.prj-btn .prj-water-ring {display: none;}
+[data-view="write"] .fw-inline-slider-row {display: flex;
+  align-items: center;
+  gap: 8px;}
+[data-view="write"] .fw-inline-slider {flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  background: transparent;
+  touch-action: pan-y;}
+[data-view="write"] .fw-inline-slider-val {flex: none;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: .01em;
-  color: var(--soft);
-  text-align: center;
+  color: var(--hint);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;}
 [data-view="write"] .fw-row {display: flex; gap: 10px; margin-top: 14px;}
 [data-view="write"] .fw-field {flex: 1 1 0;

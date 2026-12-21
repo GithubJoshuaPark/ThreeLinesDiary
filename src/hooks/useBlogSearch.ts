@@ -11,6 +11,7 @@
  */
 import { useMemo } from 'react';
 import { shortDate } from '../lib/essayStore';
+import { stripInlineImageTokens } from '../lib/inlineImages';
 import { createIndex, type TextIndex } from '../lib/textSimilarity';
 import type { EssayPost } from '../types/diary';
 
@@ -43,7 +44,7 @@ function searchTextOf(post: EssayPost): string {
   return [
     post.title,
     post.excerpt,
-    post.body,
+    stripInlineImageTokens(post.body),
     post.author,
     post.locationLine,
     post.date,
