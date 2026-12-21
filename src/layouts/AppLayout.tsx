@@ -85,7 +85,12 @@ export default function AppLayout({ children }: AppLayoutProps) {
         </span>
       </button>
       <div className="app-more-row" data-testid="more-fontsize-row">
-        <span className="app-more-label">{t('moreFontSize') || '🔠 글자 크기'}</span>
+        <span className="app-more-label">
+          {t('moreFontSize') || '🔠 글자 크기'}
+          <span className="app-more-fs-val" data-testid="more-fontsize-val" data-delta={font.delta}>
+            {' '}· +{font.delta}
+          </span>
+        </span>
         <FontSizeToggle step={font.step} label={font.label} onCycle={font.cycleFontSize} />
       </div>
     </>
