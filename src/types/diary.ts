@@ -404,6 +404,8 @@ export interface AuthUser {
   roles: string[];
   isAdmin: boolean;
   profileStatus: string;
+  /** Firebase Auth `user.metadata.creationTime` — 가입 시각(UTC 문자열 · PR #27 과거 스와이프 하한) */
+  creationTime: string;
 }
 
 export interface AuthState {

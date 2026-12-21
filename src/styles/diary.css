@@ -223,15 +223,21 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .glass.is-pa
   100% { transform: rotateY(-90deg) scale(.94); opacity: .28; }}
 @keyframes glassFlipInNext {0% { transform: rotateY(90deg) scale(.94); opacity: .28; }
   100% { transform: rotateY(0deg) scale(1); opacity: 1; }}
-/* PR #24: 오늘 상한에서 ← 스와이프 — 날짜를 넘기지 않고 가벼운 탄성 바운스만 */
+/* PR #24: 오늘 상한에서 ← 스와이프 — 날짜를 넘기지 않고 가벼운 탄성 바운스만 (왼쪽으로) */
 :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit {animation: glassBounceLimit 380ms cubic-bezier(.34, 1.4, .64, 1) both;}
 @keyframes glassBounceLimit {0% { transform: translateX(0) rotateY(0deg); }
   30% { transform: translateX(-10px) rotateY(-6deg); }
   62% { transform: translateX(5px) rotateY(3deg); }
   100% { transform: translateX(0) rotateY(0deg); }}
+/* PR #27: 과거 하한에서 → 스와이프 — 같은 방향(오른쪽)으로 반대 거울 바운스 */
+:is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit.is-bounce-limit-prev {animation-name: glassBounceLimitPrev;}
+@keyframes glassBounceLimitPrev {0% { transform: translateX(0) rotateY(0deg); }
+  30% { transform: translateX(10px) rotateY(6deg); }
+  62% { transform: translateX(-5px) rotateY(-3deg); }
+  100% { transform: translateX(0) rotateY(0deg); }}
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping .glass {animation: none;}
-  :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit {animation: none;}
+  :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit, :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit.is-bounce-limit-prev {animation: none;}
   :is([data-view="diary"],[data-view="past"]) .glass {transition: background .12s linear, border-color .12s linear;}
 }
 :is([data-view="diary"],[data-view="past"]) .line {display: block;

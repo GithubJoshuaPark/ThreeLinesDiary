@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode, TouchEvent as ReactTouchEvent } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
@@ -7,6 +7,7 @@ import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
+import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
@@ -20,6 +21,7 @@ import {
   nextStatus,
   readItem,
   removeItem,
+  resolveMinSwipeDateKey,
   setRank as setRankStorage,
   setStatus as setStatusStorage,
   storageKey,
@@ -47,6 +49,9 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    `→` 오른쪽 스와이프(dx > 0)하면 오른쪽으로 회전하며 하루 전, `←` 왼쪽 스와이프(dx < 0)하면 반대 방향으로
  *    회전하며 다음 날로 이동(달력 기준 1일 · 시스템 날짜 today 상한 · 오늘에서 ← 는 바운스 + `swipeTodayLimit` 토스트).
  *    과거 날짜(!isToday) 카드는 `.glass.is-past` 옅은 실버/쿨 그레이 유리 톤(PR #25).
+ *  · 과거 스와이프 하한(PR #27) — `→` 로 더 과거로 갈 때 `minDateKey`(로컬 일기 기록 가장 이른 날짜 ·
+ *    가입일(KST) 중 가장 이른 날짜, 둘 다 없으면 어제)에서 멈추고 `.glass.is-bounce-limit.is-bounce-limit-prev`
+ *    반대 방향 바운스 + `swipeFirstLimit` 토스트. today 보다 뒤면 today 로 클램핑.
  *  · 책장 넘김 효과음(PR #25) — `typingFxEnabled` 가 켜져 있을 때만 `triggerPageFlip()` 이 `playPageFlipSound()` 를 호출한다.
  *    끄면 무음. 카드가 넘어갈 때 스와이프 → `triggerPageFlip()`(사각 + 슥- 2단 합성음 · 약 215ms).
  *  · 날짜 풍선 팝(PR #25) — 첫 마운트를 제외하고 `activeDateKey` 가 바뀔 때 상단 `#dateLabel` 에 `is-date-pop`(약 460ms · scale 1→1.19→1)
@@ -86,6 +91,7 @@ export default function DiaryView() {
     typingFxEnabled,
   } = useApp();
   const diary = useDiaryContext();
+  const auth = useAuthContext();
   const font = useFontContext();
   const {
     today,
@@ -138,17 +144,26 @@ export default function DiaryView() {
 
   const isToday = activeDateKey === today;
   const dateLabel = labelOfDate(dateFromKey(activeDateKey));
+  /** PR #27: 가입일(Auth 계정 생성 시각) — 과거 스와이프 하한 후보 */
+  const signupCreationTime = auth.user ? auth.user.creationTime : '';
+  /** 표시용 하한 날짜 키 — 실제 스와이프 판정은 goToAdjacentDate 안에서 최신 localStorage 로 다시 계산한다 */
+  const minDateKey = useMemo(
+    () => resolveMinSwipeDateKey(today, signupCreationTime),
+    [today, signupCreationTime, revision],
+  );
 
   /* ── PR #24: 달력 기준 3D 플립 스와이프 ────────────────────────────────
    *  · `→` 오른쪽 스와이프(dx > 0): 카드가 오른쪽으로 회전(rotateY 0→+90 → -90→0)하며 하루 전
    *  · `←` 왼쪽 스와이프(dx < 0): 반대 방향 회전(rotateY 0→-90 → +90→0)하며 다음 날 · today 상한
-   *    (오늘에서 `←` 는 날짜를 넘기지 않고 `.is-bounce-limit` 탄성 바운스 + `swipeTodayLimit` 토스트)
+   *    (오늘에서 `←` 는 날짜를 넘기지 않고 `.is-bounce-limit` 탄성 바운스 + `swipeTodayLimit` 토스트 ·
+   *     PR #27: 하한 날짜에서 `→` 는 `.is-bounce-limit.is-bounce-limit-prev` 오른쪽 바운스 + `swipeFirstLimit` 토스트)
    *  · 터치는 touch 이벤트, 데스크톱 마우스 드래그는 pointerType === 'mouse' 인 pointer 이벤트만 사용해
    *    한 제스처가 두 번 트리거되지 않는다. 버튼에서 시작한 제스처 · 글자 드래그(선택) · 세로 스크롤은 양보.
    */
   const [flipDir, setFlipDir] = useState<FlipDir | null>(null);
   const [flipPhase, setFlipPhase] = useState<FlipPhase | null>(null);
-  const [limitBounce, setLimitBounce] = useState(false);
+  /** PR #24 · PR #27: 한계 바운스 방향 — 'next'(오늘 상한 · ← 왼쪽 바운스) / 'prev'(과거 하한 · → 오른쪽 바운스) */
+  const [limitBounce, setLimitBounce] = useState<FlipDir | null>(null);
   const flipLockRef = useRef(false);
   const flipTimersRef = useRef<number[]>([]);
   const bounceTimerRef = useRef<number | null>(null);
@@ -206,19 +221,27 @@ export default function DiaryView() {
     };
   }, []);
 
-  const showTodayLimit = useCallback(() => {
-    showToast(t('swipeTodayLimit') || '오늘이 가장 최근 날짜예요', { type: 'info' });
-    if (prefersReducedMotion()) return;
-    if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
-    setLimitBounce(false);
-    window.requestAnimationFrame(() => {
-      setLimitBounce(true);
-      bounceTimerRef.current = window.setTimeout(() => {
-        setLimitBounce(false);
-        bounceTimerRef.current = null;
-      }, LIMIT_BOUNCE_MS);
-    });
-  }, [showToast, t]);
+  /** PR #24(오늘 상한) · PR #27(과거 하한) — 날짜를 넘기지 않고 같은 방향 탄성 바운스 + 안내 토스트 */
+  const showSwipeLimit = useCallback(
+    (dir: FlipDir) => {
+      if (dir === 'next') {
+        showToast(t('swipeTodayLimit') || '오늘이 가장 최근 날짜예요', { type: 'info' });
+      } else {
+        showToast(t('swipeFirstLimit') || '가장 처음 날짜예요', { type: 'info' });
+      }
+      if (prefersReducedMotion()) return;
+      if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
+      setLimitBounce(null);
+      window.requestAnimationFrame(() => {
+        setLimitBounce(dir);
+        bounceTimerRef.current = window.setTimeout(() => {
+          setLimitBounce(null);
+          bounceTimerRef.current = null;
+        }, LIMIT_BOUNCE_MS);
+      });
+    },
+    [showToast, t],
+  );
 
   const goToAdjacentDate = useCallback(
     (dir: FlipDir) => {
@@ -226,8 +249,16 @@ export default function DiaryView() {
       const target = addDaysKey(activeDateKey, dir === 'prev' ? -1 : 1);
       // 시스템 날짜 today 가 상한 — 오늘(또는 그 이후)에서 다음 날로는 넘어가지 않는다
       if (dir === 'next' && target > today) {
-        showTodayLimit();
+        showSwipeLimit('next');
         return;
+      }
+      // PR #27: 과거 하한 — 최초 기록일·가입일 중 가장 이른 날짜(둘 다 없으면 어제)보다 더 과거로는 넘기지 않는다
+      if (dir === 'prev') {
+        const minKey = resolveMinSwipeDateKey(today, signupCreationTime);
+        if (activeDateKey <= minKey) {
+          showSwipeLimit('prev');
+          return;
+        }
       }
       flush();
       triggerPageFlip();
@@ -251,7 +282,7 @@ export default function DiaryView() {
       }, FLIP_TOTAL_MS);
       flipTimersRef.current = [tMid, tEnd];
     },
-    [activeDateKey, today, flush, setActiveDate, showTodayLimit, clearFlipTimers, triggerPageFlip],
+    [activeDateKey, today, signupCreationTime, flush, setActiveDate, showSwipeLimit, clearFlipTimers, triggerPageFlip],
   );
 
   const evaluateSwipe = (dx: number, dy: number) => {
@@ -629,9 +660,10 @@ export default function DiaryView() {
           onPointerCancel={onStagePointerCancel}
         >
         <section
-          className={`glass${isToday ? '' : ' is-past'}${limitBounce ? ' is-bounce-limit' : ''}`}
+          className={`glass${isToday ? '' : ' is-past'}${limitBounce ? ' is-bounce-limit' : ''}${limitBounce === 'prev' ? ' is-bounce-limit-prev' : ''}`}
           aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'}
           data-date={activeDateKey}
+          data-min-date={minDateKey}
           data-past={isToday ? undefined : '1'}
           ref={glassRef}
         >

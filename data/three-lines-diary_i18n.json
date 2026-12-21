@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 17,
-  "updatedAt": "2026-12-22T04:16:08+09:00",
+  "version": 18,
+  "updatedAt": "2026-12-22T07:05:20+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -181,7 +181,8 @@
       "imageTokenDeleteTitle": "사진을 본문에서 지울까요?",
       "imageTokenDeleteMsg": "취소하면 원래대로 돌아가요. 확인하면 본문에서 사진이 빠져요.",
       "imageMissingError": "사진 정보를 찾지 못했어요. 사진을 다시 넣어 주세요.",
-      "swipeTodayLimit": "오늘이 가장 최근 날짜예요"
+      "swipeTodayLimit": "오늘이 가장 최근 날짜예요",
+      "swipeFirstLimit": "가장 처음 날짜예요"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -355,7 +356,8 @@
       "imageTokenDeleteTitle": "Remove photo from text?",
       "imageTokenDeleteMsg": "Cancel to keep it. OK removes the photo from the text.",
       "imageMissingError": "Could not find this photo. Please add it again.",
-      "swipeTodayLimit": "Today is the latest day"
+      "swipeTodayLimit": "Today is the latest day",
+      "swipeFirstLimit": "This is the earliest day"
     },
     "ja": {
       "appTitle": "三行",
@@ -529,7 +531,8 @@
       "imageTokenDeleteTitle": "本文から写真を削除しますか？",
       "imageTokenDeleteMsg": "キャンセルすると元に戻ります。確認すると本文から写真が削除されます。",
       "imageMissingError": "写真の情報が見つかりません。もう一度追加してください。",
-      "swipeTodayLimit": "今日が最新の日付です"
+      "swipeTodayLimit": "今日が最新の日付です",
+      "swipeFirstLimit": "いちばん最初の日付です"
     }
   }
 }
