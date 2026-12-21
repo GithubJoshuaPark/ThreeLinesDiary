@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 15,
-  "updatedAt": "2026-12-22T03:01:06+09:00",
+  "version": 16,
+  "updatedAt": "2026-12-22T03:33:24+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -180,7 +180,8 @@
       "imageTokenRemoveMsg": "저장하면 본문과 글에서 이 사진이 빠져요.",
       "imageTokenDeleteTitle": "사진을 본문에서 지울까요?",
       "imageTokenDeleteMsg": "취소하면 원래대로 돌아가요. 확인하면 본문에서 사진이 빠져요.",
-      "imageMissingError": "사진 정보를 찾지 못했어요. 사진을 다시 넣어 주세요."
+      "imageMissingError": "사진 정보를 찾지 못했어요. 사진을 다시 넣어 주세요.",
+      "swipeTodayLimit": "오늘이 가장 최근 날짜예요"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -353,7 +354,8 @@
       "imageTokenRemoveMsg": "When you save, this photo will be removed from the text and the post.",
       "imageTokenDeleteTitle": "Remove photo from text?",
       "imageTokenDeleteMsg": "Cancel to keep it. OK removes the photo from the text.",
-      "imageMissingError": "Could not find this photo. Please add it again."
+      "imageMissingError": "Could not find this photo. Please add it again.",
+      "swipeTodayLimit": "Today is the latest day"
     },
     "ja": {
       "appTitle": "三行",
@@ -526,7 +528,8 @@
       "imageTokenRemoveMsg": "保存すると本文と記録からこの写真が削除されます。",
       "imageTokenDeleteTitle": "本文から写真を削除しますか？",
       "imageTokenDeleteMsg": "キャンセルすると元に戻ります。確認すると本文から写真が削除されます。",
-      "imageMissingError": "写真の情報が見つかりません。もう一度追加してください。"
+      "imageMissingError": "写真の情報が見つかりません。もう一度追加してください。",
+      "swipeTodayLimit": "今日が最新の日付です"
     }
   }
 }

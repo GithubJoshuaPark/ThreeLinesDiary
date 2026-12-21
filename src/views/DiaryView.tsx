@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode, TouchEvent as ReactTouchEvent } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
 import MissionSheet from '../components/diary/MissionSheet';
@@ -43,7 +43,33 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 타이핑 리액션(PR #17 · 더보기 `✨ 타이핑 리액션` 토글) — 입력 시 도-레-미-파-솔-파-미-레 계이름 톤 +
  *    `#faceStage` 금빛 후광(is-glowing 520ms) · 이중 파동(.face-ripple / is-echo) · 머리 까딱(is-nodding),
  *    커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이(`FireflyCursor` 공용 컴포넌트 · PR #18 추출 · `.caret-firefly` · 1600ms 유휴 시 페이드아웃)
+ *  · 3D 플립 스와이프(PR #24) — `.glass-stage`(perspective 1200px) 안 `.glass`(preserve-3d) 카드를
+ *    `→` 오른쪽 스와이프(dx > 0)하면 오른쪽으로 회전하며 하루 전, `←` 왼쪽 스와이프(dx < 0)하면 반대 방향으로
+ *    회전하며 다음 날로 이동(달력 기준 1일 · 시스템 날짜 today 상한 · 오늘에서 ← 는 바운스 + `swipeTodayLimit` 토스트).
+ *    과거 날짜(!isToday) 카드는 `.glass.is-past` 웜 페이퍼(크림) 톤.
  */
+
+/** PR #24 스와이프 판정 상수 — |dx| >= 56px 이고 |dx| > |dy| * 1.35 인 명확한 수평 스와이프만 인식 */
+const SWIPE_MIN_PX = 56;
+const SWIPE_AXIS_RATIO = 1.35;
+/** 3D 플립 반 회전(0 → ±90deg) · 전체(±90 → ∓90 → 0) 시간 = 230ms + 230ms = 460ms */
+const FLIP_HALF_MS = 230;
+const FLIP_TOTAL_MS = 460;
+/** 오늘 상한에서의 탄성 바운스 표시 시간 */
+const LIMIT_BOUNCE_MS = 380;
+
+type FlipDir = 'prev' | 'next';
+type FlipPhase = 'out' | 'in';
+
+interface SwipeStart {
+  x: number;
+  y: number;
+  kind: 'touch' | 'mouse';
+  id: number;
+  ta: HTMLTextAreaElement | null;
+  taSel0: number;
+}
+
 export default function DiaryView() {
   const {
     t,
@@ -102,6 +128,185 @@ export default function DiaryView() {
 
   const isToday = activeDateKey === today;
   const dateLabel = labelOfDate(dateFromKey(activeDateKey));
+
+  /* ── PR #24: 달력 기준 3D 플립 스와이프 ────────────────────────────────
+   *  · `→` 오른쪽 스와이프(dx > 0): 카드가 오른쪽으로 회전(rotateY 0→+90 → -90→0)하며 하루 전
+   *  · `←` 왼쪽 스와이프(dx < 0): 반대 방향 회전(rotateY 0→-90 → +90→0)하며 다음 날 · today 상한
+   *    (오늘에서 `←` 는 날짜를 넘기지 않고 `.is-bounce-limit` 탄성 바운스 + `swipeTodayLimit` 토스트)
+   *  · 터치는 touch 이벤트, 데스크톱 마우스 드래그는 pointerType === 'mouse' 인 pointer 이벤트만 사용해
+   *    한 제스처가 두 번 트리거되지 않는다. 버튼에서 시작한 제스처 · 글자 드래그(선택) · 세로 스크롤은 양보.
+   */
+  const [flipDir, setFlipDir] = useState<FlipDir | null>(null);
+  const [flipPhase, setFlipPhase] = useState<FlipPhase | null>(null);
+  const [limitBounce, setLimitBounce] = useState(false);
+  const flipLockRef = useRef(false);
+  const flipTimersRef = useRef<number[]>([]);
+  const bounceTimerRef = useRef<number | null>(null);
+  const swipeStartRef = useRef<SwipeStart | null>(null);
+
+  const clearFlipTimers = useCallback(() => {
+    flipTimersRef.current.forEach((id) => window.clearTimeout(id));
+    flipTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearFlipTimers();
+      if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
+    };
+  }, [clearFlipTimers]);
+
+  const prefersReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const showTodayLimit = useCallback(() => {
+    showToast(t('swipeTodayLimit') || '오늘이 가장 최근 날짜예요', { type: 'info' });
+    if (prefersReducedMotion()) return;
+    if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
+    setLimitBounce(false);
+    window.requestAnimationFrame(() => {
+      setLimitBounce(true);
+      bounceTimerRef.current = window.setTimeout(() => {
+        setLimitBounce(false);
+        bounceTimerRef.current = null;
+      }, LIMIT_BOUNCE_MS);
+    });
+  }, [showToast, t]);
+
+  const goToAdjacentDate = useCallback(
+    (dir: FlipDir) => {
+      if (flipLockRef.current) return;
+      const target = addDaysKey(activeDateKey, dir === 'prev' ? -1 : 1);
+      // 시스템 날짜 today 가 상한 — 오늘(또는 그 이후)에서 다음 날로는 넘어가지 않는다
+      if (dir === 'next' && target > today) {
+        showTodayLimit();
+        return;
+      }
+      flush();
+      if (prefersReducedMotion()) {
+        setActiveDate(target);
+        return;
+      }
+      flipLockRef.current = true;
+      clearFlipTimers();
+      setFlipDir(dir);
+      setFlipPhase('out');
+      // 0 → ±90deg(종이 모서리처럼 옆면) 지점에서 날짜를 바꾸고 ∓90 → 0deg 로 새 면이 정면 착지한다
+      const tMid = window.setTimeout(() => {
+        setActiveDate(target);
+        setFlipPhase('in');
+      }, FLIP_HALF_MS);
+      const tEnd = window.setTimeout(() => {
+        flipLockRef.current = false;
+        setFlipDir(null);
+        setFlipPhase(null);
+      }, FLIP_TOTAL_MS);
+      flipTimersRef.current = [tMid, tEnd];
+    },
+    [activeDateKey, today, flush, setActiveDate, showTodayLimit, clearFlipTimers],
+  );
+
+  const evaluateSwipe = (dx: number, dy: number) => {
+    if (flipLockRef.current) return;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    if (ax < SWIPE_MIN_PX || ax <= ay * SWIPE_AXIS_RATIO) return;
+    if (dx > 0) goToAdjacentDate('prev');
+    else if (dx < 0) goToAdjacentDate('next');
+  };
+
+  const beginSwipe = (x: number, y: number, kind: SwipeStart['kind'], id: number, target: EventTarget | null) => {
+    const el = target as HTMLElement | null;
+    // 버튼·토글에서 시작한 제스처는 탭 보호를 위해 스와이프로 취급하지 않는다
+    if (el && typeof el.closest === 'function' && el.closest('button, a, [role="button"], input, select')) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const ta = el && typeof el.closest === 'function' ? (el.closest('textarea') as HTMLTextAreaElement | null) : null;
+    const taSel0 = ta ? Math.abs((ta.selectionEnd || 0) - (ta.selectionStart || 0)) : 0;
+    // 이미 포커스된 입력 칸에서 글자를 선택해 둔 상태면 텍스트 드래그로 보고 양보한다
+    if (ta && document.activeElement === ta && taSel0 > 0) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = { x, y, kind, id, ta, taSel0 };
+  };
+
+  const finishSwipe = (start: SwipeStart, x: number, y: number) => {
+    // 드래그하는 동안 입력 칸 안 텍스트 선택이 늘어났다면 텍스트 드래그로 보고 양보한다
+    if (start.ta) {
+      const selLen = Math.abs((start.ta.selectionEnd || 0) - (start.ta.selectionStart || 0));
+      if (selLen > start.taSel0) return;
+    }
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.toString().trim().length > 0) return;
+    evaluateSwipe(x - start.x, y - start.y);
+  };
+
+  const onStageTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (flipLockRef.current) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    beginSwipe(touch.clientX, touch.clientY, 'touch', touch.identifier, e.target);
+  };
+
+  const onStageTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start || start.kind !== 'touch') return;
+    swipeStartRef.current = null;
+    let endX = 0;
+    let endY = 0;
+    let found = false;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === start.id) {
+        endX = t.clientX;
+        endY = t.clientY;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const t0 = e.changedTouches[0];
+      if (!t0) return;
+      endX = t0.clientX;
+      endY = t0.clientY;
+    }
+    finishSwipe(start, endX, endY);
+  };
+
+  const onStageTouchCancel = () => {
+    swipeStartRef.current = null;
+  };
+
+  const onStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (flipLockRef.current) return;
+    beginSwipe(e.clientX, e.clientY, 'mouse', e.pointerId, e.target);
+  };
+
+  const onStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const start = swipeStartRef.current;
+    if (!start || start.kind !== 'mouse' || start.id !== e.pointerId) return;
+    swipeStartRef.current = null;
+    finishSwipe(start, e.clientX, e.clientY);
+  };
+
+  const onStagePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse') swipeStartRef.current = null;
+  };
+
+  const glassStageClass = [
+    'glass-stage',
+    flipDir ? 'is-flipping' : '',
+    flipDir ? `is-flip-${flipDir}` : '',
+    flipPhase ? `is-flip-${flipPhase}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   /* ── autoGrow: 입력 줄 동적 세로 확장 (PR #14) — 3줄 상한·내부 스크롤 없이 내용만큼 늘어난다 ── */
   const autoGrow = useCallback((el: HTMLTextAreaElement | null) => {
@@ -364,7 +569,25 @@ export default function DiaryView() {
           </button>
         ) : null}
 
-        <section className="glass" aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'} ref={glassRef}>
+        <div
+          className={glassStageClass}
+          data-testid="diary-glass-stage"
+          data-flip-dir={flipDir || undefined}
+          data-flip-phase={flipPhase || undefined}
+          onTouchStart={onStageTouchStart}
+          onTouchEnd={onStageTouchEnd}
+          onTouchCancel={onStageTouchCancel}
+          onPointerDown={onStagePointerDown}
+          onPointerUp={onStagePointerUp}
+          onPointerCancel={onStagePointerCancel}
+        >
+        <section
+          className={`glass${isToday ? '' : ' is-past'}${limitBounce ? ' is-bounce-limit' : ''}`}
+          aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'}
+          data-date={activeDateKey}
+          data-past={isToday ? undefined : '1'}
+          ref={glassRef}
+        >
           {renderLine(1)}
           {renderLine(2)}
           {renderLine(
@@ -428,6 +651,7 @@ export default function DiaryView() {
             id="caretFirefly"
           />
         </section>
+        </div>
       </div>
 
       <div className="past">

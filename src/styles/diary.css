@@ -180,6 +180,10 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-stage.
   letter-spacing: .02em;
   color: var(--ink);}
 :is([data-view="diary"],[data-view="past"]) .today {margin-top: 10px;}
+/* PR #24: 3D 플립 스와이프 무대 — perspective 안에서 .glass 가 rotateY 로 뒤집힌다 */
+:is([data-view="diary"],[data-view="past"]) .glass-stage {perspective: 1200px;
+  perspective-origin: 50% 45%;
+  touch-action: pan-y;}
 :is([data-view="diary"],[data-view="past"]) .glass {position: relative;
   padding: 20px 22px 18px;
   background: var(--glass);
@@ -187,7 +191,49 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-stage.
   backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid var(--glass-border);
   border-radius: 24px;
-  box-shadow: var(--glass-shadow);}
+  box-shadow: var(--glass-shadow);
+  touch-action: pan-y;
+  transform-style: preserve-3d;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: background .32s ease, border-color .32s ease, box-shadow .32s ease;}
+/* PR #24: 과거 날짜(!isToday) 카드 — 은은한 웜 페이퍼(크림/양피지) 톤 · 미세한 앰버/골드 테두리 (오늘 카드는 기존 화이트 유리 유지) */
+:is([data-view="diary"],[data-view="past"]) .glass.is-past {background: linear-gradient(155deg, rgba(255, 249, 236, .88), rgba(248, 238, 218, .80));
+  border-color: rgba(222, 184, 116, .58);
+  box-shadow: 0 18px 42px rgba(128, 92, 28, .12), inset 0 1px 0 rgba(255, 253, 244, .96);}
+:is([data-view="diary"],[data-view="past"]) .glass.is-past .line {border-bottom-color: rgba(186, 150, 92, .34);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .glass.is-past {background: linear-gradient(155deg, rgba(36, 34, 48, .88), rgba(28, 27, 38, .82));
+  border-color: rgba(214, 170, 96, .34);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 232, 178, .08);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .glass.is-past .line {border-bottom-color: rgba(214, 176, 108, .22);}
+/* PR #24: 3D 카드 플립 — out(0 → ±90deg) 230ms · in(∓90 → 0deg) 230ms = 총 460ms
+ *  → 오른쪽 스와이프(prev): 0 → +90(out) → -90 → 0(in) · ← 왼쪽 스와이프(next): 0 → -90(out) → +90 → 0(in)
+ *  ±90deg 지점에서 setActiveDate(target) 후 반대쪽 -90/+90 에서 출발해 정면으로 착지한다 — 글자가 좌우 반전되지 않는다. */
+:is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping.is-flip-prev.is-flip-out .glass {animation: glassFlipOutPrev 230ms cubic-bezier(.42, 0, .58, 1) both;}
+:is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping.is-flip-prev.is-flip-in .glass {animation: glassFlipInPrev 230ms cubic-bezier(.42, 0, .58, 1) both;}
+:is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping.is-flip-next.is-flip-out .glass {animation: glassFlipOutNext 230ms cubic-bezier(.42, 0, .58, 1) both;}
+:is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping.is-flip-next.is-flip-in .glass {animation: glassFlipInNext 230ms cubic-bezier(.42, 0, .58, 1) both;}
+@keyframes glassFlipOutPrev {0% { transform: rotateY(0deg) scale(1); opacity: 1; }
+  100% { transform: rotateY(90deg) scale(.94); opacity: .28; }}
+@keyframes glassFlipInPrev {0% { transform: rotateY(-90deg) scale(.94); opacity: .28; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }}
+@keyframes glassFlipOutNext {0% { transform: rotateY(0deg) scale(1); opacity: 1; }
+  100% { transform: rotateY(-90deg) scale(.94); opacity: .28; }}
+@keyframes glassFlipInNext {0% { transform: rotateY(90deg) scale(.94); opacity: .28; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }}
+/* PR #24: 오늘 상한에서 ← 스와이프 — 날짜를 넘기지 않고 가벼운 탄성 바운스만 */
+:is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit {animation: glassBounceLimit 380ms cubic-bezier(.34, 1.4, .64, 1) both;}
+@keyframes glassBounceLimit {0% { transform: translateX(0) rotateY(0deg); }
+  30% { transform: translateX(-10px) rotateY(-6deg); }
+  62% { transform: translateX(5px) rotateY(3deg); }
+  100% { transform: translateX(0) rotateY(0deg); }}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping .glass {animation: none;}
+  :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit {animation: none;}
+  :is([data-view="diary"],[data-view="past"]) .glass {transition: background .12s linear, border-color .12s linear;}
+}
 :is([data-view="diary"],[data-view="past"]) .line {display: block;
   width: 100%;
   margin: 0;
