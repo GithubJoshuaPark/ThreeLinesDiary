@@ -45,7 +45,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
   // 공통 유리 버튼(.prj-btn) 향상 — 한 번만 초기화(내부 MutationObserver 가 새 버튼도 따라간다)
   useEffect(() => {
     PrjBtnStyle.init({
-      selector: 'button, a.prj-btn',
+      // 더보기 시트의 카드 행(.app-more-item · .app-more-close · .app-more-logout)은
+      // iOS풍 둥근 카드로 직접 그리므로 prj-btn 유리 사각형을 입히지 않는다 (PR #7).
+      selector: 'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,
@@ -66,7 +68,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     <>
       <button
         type="button"
-        className="app-more-item prj-btn"
+        className="app-more-item"
         id="fontSelectBtn"
         data-testid="more-font"
         onClick={onOpenFontSelect}

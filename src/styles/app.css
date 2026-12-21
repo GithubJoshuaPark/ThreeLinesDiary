@@ -259,75 +259,167 @@ html[data-theme="dark"] .pwa-splash-title {
 
 
 /* ─────────────────────────────────────────────────────────────────────
- * 2) 공통 MoreSheet 1벌 — `.app-more-*` (세 뷰 공용 · 뷰 스코프 CSS 와 충돌하지 않는 자체 클래스)
+ * 2) 공통 MoreSheet 1벌 — `.app-more-*` (세 뷰 공용 · iOS 스타일 둥근 카드 시트 · PR #7)
+ *    - 시트: 그랩 핸들(36×4) · 좌우 정렬 헤더(더보기 ↔ 닫기) · 내용 높이에 맞춘 바텀 시트
+ *    - 목록: 둥근 반투명 카드(18px · 1px solid var(--line)) — 항목(.app-more-item) ·
+ *            글자 크기(.app-more-row) · 계정(.app-more-account) 모두 같은 카드 결
+ *    - 카드 행은 prj-btn 을 두르지 않는다(AppLayout 의 PrjBtnStyle selector 에서 제외) —
+ *      각진 유리 사각형 · 3D 그림자가 다시 그려지지 않는다
+ *    - 라이트/다크 각각 유리 질감·대비를 맞춘다
  * ───────────────────────────────────────────────────────────────────── */
 .app-more-backdrop {
   z-index: 10003;
 }
-.app-shell .app-more-sheet {
-  padding: 10px 20px max(24px, env(safe-area-inset-bottom));
+/* 시트 — 뷰 공통 롱 시트(min-height:76dvh)를 덮어 내용 높이만큼만 올라온다 */
+html body .app-shell[data-view] .app-more-backdrop .app-more-sheet {
+  position: relative;
+  min-height: 0;
+  max-height: 92dvh;
+  padding: 8px 16px max(18px, env(safe-area-inset-bottom));
   overflow-x: hidden;
+  border-radius: 28px 28px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(250, 253, 251, 0.96) 0%, rgba(240, 247, 243, 0.93) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: 0 -14px 44px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+}
+html[data-theme="dark"] .app-shell[data-view] .app-more-backdrop .app-more-sheet {
+  border-color: rgba(255, 255, 255, 0.12);
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(24, 30, 39, 0.96) 0%, rgba(15, 19, 26, 0.95) 100%);
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+/* 그랩 핸들 36×4 */
+.app-more-sheet::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 2px auto 12px;
+  border-radius: 999px;
+  background: rgba(22, 26, 34, 0.18);
+}
+html[data-theme="dark"] .app-more-sheet::before {
+  background: rgba(255, 255, 255, 0.26);
 }
 .app-more-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 0 4px;
+  gap: 12px;
+  padding: 0 0 8px 2px;
 }
 .app-more-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
   color: var(--ink);
 }
+/* 컴팩트 닫기 버튼 — 그림자·배경 없이 글자만, 터치 영역은 44px 유지 */
 .app-more-close {
   appearance: none;
   -webkit-appearance: none;
-  border: 1px solid transparent;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: var(--soft);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 999px;
+  line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.app-more-close:active {
+  background: var(--press);
+  color: var(--ink);
+  transform: scale(0.96);
 }
 .app-more-list {
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
-.app-more-item {
+.app-more-step4 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* 둥근 반투명 카드 행 — .app-more-item(버튼/계정) · .app-more-row(글자 크기) 공통 결 */
+.app-more-item,
+.app-more-row {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
   width: 100%;
-  min-height: 56px;
+  min-height: 60px;
   margin: 0;
-  padding: 10px 2px;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.05);
   color: var(--ink);
   font-family: inherit;
   text-align: left;
   text-decoration: none;
-  cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
-.app-more-item:last-child {
-  border-bottom: 0;
+html[data-theme="dark"] .app-more-item,
+html[data-theme="dark"] .app-more-row {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.22);
+  color: var(--ink);
 }
-.app-more-item:active {
+.app-more-item {
+  cursor: pointer;
+}
+.app-more-row {
+  cursor: default;
+}
+@media (hover: hover) {
+  button.app-more-item:hover {
+    background: rgba(255, 255, 255, 0.97);
+    border-color: rgba(22, 26, 34, 0.18);
+  }
+  html[data-theme="dark"] button.app-more-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+}
+button.app-more-item:active {
+  transform: scale(0.985);
   background: var(--press);
+  border-color: rgba(11, 143, 122, 0.35);
+}
+html[data-theme="dark"] button.app-more-item:active {
+  background: var(--press);
+  border-color: rgba(62, 201, 174, 0.42);
 }
 .app-more-main {
   display: flex;
@@ -343,8 +435,8 @@ html[data-theme="dark"] .pwa-splash-title {
   color: var(--ink);
 }
 .app-more-desc {
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: var(--soft);
   overflow-wrap: anywhere;
 }
@@ -358,6 +450,7 @@ html[data-theme="dark"] .pwa-splash-title {
 .app-more-chev {
   flex-shrink: 0;
   color: var(--soft);
+  opacity: 0.7;
   font-size: 20px;
   font-weight: 400;
   line-height: 1;
@@ -365,38 +458,51 @@ html[data-theme="dark"] .pwa-splash-title {
 .app-more-account {
   cursor: default;
 }
-.app-more-account:active {
-  background: transparent;
-}
 .app-more-email {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
 }
+/* 로그아웃 — 3D 그림자 없는 깔끔한 필 버튼 */
 .app-more-logout {
   appearance: none;
   -webkit-appearance: none;
   flex-shrink: 0;
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0 16px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--btn-bg);
+  box-shadow: none;
   color: var(--soft);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
-.app-more-step4 {
-  display: flex;
-  flex-direction: column;
+html[data-theme="dark"] .app-more-logout {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--line);
+  color: var(--soft);
+}
+.app-more-logout:active {
+  transform: scale(0.96);
+  background: var(--press);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+html[data-theme="dark"] .app-more-logout:active {
+  background: var(--press);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -904,7 +1010,10 @@ html[data-theme="dark"] [data-view="diary"] .status-cycle-btn.is-carry {
 @media (prefers-reduced-motion: reduce) {
   .pk-toast,
   .fs-sheet,
-  .app-more-item {
+  .app-more-item,
+  .app-more-row,
+  .app-more-close,
+  .app-more-logout {
     transition-duration: 0.01ms;
   }
 }

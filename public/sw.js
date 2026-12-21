@@ -1,4 +1,4 @@
-/* 세 줄 일기 — Service Worker (React + Vite 단일 SPA · tld-v43)
+/* 세 줄 일기 — Service Worker (React + Vite 단일 SPA · tld-v44)
  *
  *  - 프리캐시: 앱 셸(index.html) · public 정적 자산 · 설치 시 index.html 에서 읽은 Vite 해시 번들(/assets/index-*.js|css)
  *  - 네비게이션(HTML 문서): Network-First → 오프라인/실패 시 캐시된 앱 셸(index.html) SPA 폴백
@@ -6,9 +6,9 @@
  *  - 해시 번들·정적 자산: Cache-First (+ 첫 요청 시 캐시 저장 · 해시 파일이라 내용 불변)
  *  - data/*.json: Network-First(최신 글 우선) → 캐시 폴백
  *  - 같은 오리진 GET 만 처리 — Firestore · Firebase Auth(gstatic) · 웹폰트 같은 외부 요청은 가로채지 않는다.
- *  - activate 에서 현재 CACHE_NAME 외 모든 캐시(이전 tld-v42 포함)를 삭제한다.
+ *  - activate 에서 현재 CACHE_NAME 외 모든 캐시(이전 tld-v43 포함)를 삭제한다.
  */
-const CACHE_NAME = 'tld-v43';
+const CACHE_NAME = 'tld-v44';
 const SCOPE = self.registration.scope; // 예: https://githubjoshuapark.github.io/ThreeLinesDiary/
 const INDEX_URL = new URL('./index.html', SCOPE).href;
 
