@@ -6,7 +6,7 @@
 - **라이브 URL**: https://githubjoshuapark.github.io/ThreeLinesDiary/
 - **저장소**: https://github.com/GithubJoshuaPark/ThreeLinesDiary
 
-> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`tld-v45`, 2026-12-21 PR #8), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
+> **2026-12-20 Step 5 — React + Vite 단일 SPA 라이브 전환**: 앱은 이제 `index.html` → `src/main.tsx`(React 19 + Vite 6 + TypeScript 5.7) 단일 SPA 이다. 아래 기능 설명에 남은 `assets/*.js`·`js/*.js`·`css/*.css` 모듈은 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 로 이관됐고, `blog.html`·`write.html` 은 같은 SPA 의 `?view=blog`·`?view=write` 뷰다. 옛 공유 링크(`blog.html?post={id}` · `blog.html#/post/{id}` · `write.html?edit={id}`)는 `public/blog.html`·`public/write.html` 호환 페이지가 `./?view=blog&post={id}`·`./?view=write&edit={id}` 로 즉시 리다이렉트한다. Service Worker 는 `public/sw.js`(`tld-v46`, 2026-12-21 PR #9), 빌드 산출물 `dist/` 는 `.github/workflows/deploy-pages.yml` 이 GitHub Pages 로 배포한다.
 
 ## 목적과 핵심 기능
 
