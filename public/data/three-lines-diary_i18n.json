@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 7,
-  "updatedAt": "2026-12-21T17:44:02+09:00",
+  "version": 8,
+  "updatedAt": "2026-12-21T18:02:50+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -108,7 +108,10 @@
       "priorityToastDoing": "어제 우선순위 · ● 진행중으로 바꿨어요",
       "priorityToastCarry": "어제 우선순위 · → 오늘로 이월했어요",
       "priorityToastCancel": "어제 우선순위 · × 취소로 표시했어요",
-      "priorityToastReset": "어제 우선순위 · ○ 기본으로 되돌렸어요"
+      "priorityToastReset": "어제 우선순위 · ○ 기본으로 되돌렸어요",
+      "rankToastA": "우선순위 등급 · A (오늘 최우선)",
+      "rankToastB": "우선순위 등급 · B (중요한 일)",
+      "rankToastC": "우선순위 등급 · C (여유 있을 때)"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -209,7 +212,10 @@
       "priorityToastDoing": "Yesterday's priority · ● In progress",
       "priorityToastCarry": "Yesterday's priority · → Carried to today",
       "priorityToastCancel": "Yesterday's priority · Marked × Cancelled",
-      "priorityToastReset": "Yesterday's priority · Reset to ○"
+      "priorityToastReset": "Yesterday's priority · Reset to ○",
+      "rankToastA": "Priority A · Top priority today",
+      "rankToastB": "Priority B · Important task",
+      "rankToastC": "Priority C · Nice to have"
     },
     "ja": {
       "appTitle": "三行",
@@ -310,7 +316,10 @@
       "priorityToastDoing": "昨日の優先順位 · ● 進行中にしました",
       "priorityToastCarry": "昨日の優先順位 · → 今日へ繰り越しました",
       "priorityToastCancel": "昨日の優先順位 · × キャンセルにしました",
-      "priorityToastReset": "昨日の優先順位 · ○ 基本に戻しました"
+      "priorityToastReset": "昨日の優先順位 · ○ 基本に戻しました",
+      "rankToastA": "優先順位 · A（今日の最優先）",
+      "rankToastB": "優先順位 · B（重要なこと）",
+      "rankToastC": "優先順位 · C（余裕がある時）"
     }
   }
 }
