@@ -400,7 +400,7 @@ export default function DiaryView() {
                   {yText}
                 </span>
               </span>
-              <span className="pc-rank" id="priorityChipRank" aria-hidden="true">
+              <span className={`pc-rank is-${yRank.toLowerCase()}`} id="priorityChipRank" aria-hidden="true">
                 {yRank}
               </span>
             </button>
@@ -427,7 +427,10 @@ export default function DiaryView() {
               data-testid="rank-cycle"
               onClick={(event) => {
                 event.stopPropagation();
-                cycleRank();
+                const next = cycleRank();
+                if (next === 'A') showToast(t('rankToastA') || '우선순위 등급 · A (오늘 최우선)', { type: 'success' });
+                else if (next === 'B') showToast(t('rankToastB') || '우선순위 등급 · B (중요한 일)', { type: 'info' });
+                else showToast(t('rankToastC') || '우선순위 등급 · C (여유 있을 때)', { type: 'info' });
               }}
             >
               {rank}
