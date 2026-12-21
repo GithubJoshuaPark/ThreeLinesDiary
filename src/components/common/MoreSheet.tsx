@@ -12,6 +12,7 @@ import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
  *   1) `📤 공유하기`     — 현재 화면이 제공할 때만(moreShare) — 일기 공유 카드 · 공개 글 공유 카드
  *   2) (Step 4 슬롯)     — 글씨체 · 글자 크기 자리는 `step4Slot` prop 으로 준비만 해 둔다 (지금은 비어 있음)
  *   3) `☀️ / 🌙 테마 전환` — 라이트 ↔ 다크 (tld_theme 공유)
+ *   3b) `✨ 타이핑 리액션` — 입력 시 반딧불이·아바타·계이름 효과 on/off (PR #17 · tld_typing_fx_v1)
  *   4) `🌐 UI 언어`       — 한국어 → English → 日本語 순환 (ko → en → ja)
  *   5) `🧹 로컬캐시 초기화` — flush → CacheStorage · SW 만 비움 (일기 · 설정 · 글 · IndexedDB 보존)
  *   6) `👤 계정`          — 로그아웃이면 '로그인'(AuthModal 열기), 로그인이면 이메일 + '로그아웃'
@@ -42,6 +43,8 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     goPast,
     openExport,
     goBlogList,
+    typingFxEnabled,
+    toggleTypingFx,
   } = useApp();
   const auth = useAuthContext();
   const diary = useDiaryContext();
@@ -197,6 +200,26 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
             </span>
             <span className="app-more-state" data-testid="more-theme-state">
               {isDark ? '🌙 다크' : '☀️ 라이트'}
+            </span>
+          </button>
+
+          {/* PR #17 — ✨ 타이핑 리액션(반딧불이·아바타·계이름 효과) on/off 토글 */}
+          <button
+            type="button"
+            className="app-more-item"
+            data-testid="more-typing-fx"
+            aria-pressed={typingFxEnabled}
+            aria-label={t('moreTypingFx') || '✨ 타이핑 리액션'}
+            onClick={() => toggleTypingFx()}
+          >
+            <span className="app-more-main">
+              <span className="app-more-label">{t('moreTypingFx') || '✨ 타이핑 리액션'}</span>
+              <span className="app-more-desc">
+                {t('moreTypingFxDesc') || '입력 시 반딧불이·아바타·계이름 효과'}
+              </span>
+            </span>
+            <span className="app-more-state" data-testid="more-typing-fx-state">
+              {typingFxEnabled ? t('typingFxOn') || '켜짐' : t('typingFxOff') || '꺼짐'}
             </span>
           </button>
 

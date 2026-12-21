@@ -8,7 +8,9 @@ import EmojiPopup from '../components/common/EmojiPopup';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
+import { useCaretFirefly } from '../hooks/useCaretFirefly';
 import ShareCard from '../lib/shareCard';
+import { disposeFaceReaction, ensureTypingAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
   dateFromKey,
@@ -38,6 +40,9 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
  *    지난 일기는 별도 라우트 페이지(PastView · ?view=past)로 옮겼다(PR #16). 내보내기 시트(ExportSheet)는 AppLayout 1곳에서 연다.
  *  · 공유 카드 — 1080×1350 PNG (src/lib/shareCard.js ← assets/share-card.js 이관, MoreSheet 📤 공유하기)
+ *  · 타이핑 리액션(PR #17 · 더보기 `✨ 타이핑 리액션` 토글) — 입력 시 도-레-미-파-솔-파-미-레 계이름 톤 +
+ *    `#faceStage` 금빛 후광(is-glowing 520ms) · 이중 파동(.face-ripple / is-echo) · 머리 까딱(is-nodding),
+ *    커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이(.caret-firefly · 1600ms 유휴 시 페이드아웃)
  */
 export default function DiaryView() {
   const {
@@ -46,6 +51,7 @@ export default function DiaryView() {
     openMore,
     isMoreOpen,
     setMoreShare,
+    typingFxEnabled,
   } = useApp();
   const diary = useDiaryContext();
   const font = useFontContext();
@@ -74,6 +80,34 @@ export default function DiaryView() {
 
   const lineRefs = useRef<Array<HTMLTextAreaElement | null>>([null, null, null]);
   const lastFocusedLineRef = useRef<HTMLTextAreaElement | null>(null);
+
+  /* ── 타이핑 리액션 (PR #17) — `#faceStage` 아바타 반응 · `.glass` 위 커서 반딧불이 ── */
+  const faceStageRef = useRef<HTMLDivElement | null>(null);
+  const glassRef = useRef<HTMLElement | null>(null);
+  const fireflyRef = useRef<HTMLSpanElement | null>(null);
+  const mirrorRef = useRef<HTMLDivElement | null>(null);
+  const { syncCaret, hideCaret } = useCaretFirefly({
+    enabled: typingFxEnabled,
+    glassRef,
+    fireflyRef,
+    mirrorRef,
+  });
+
+  /* ── 타이핑 계이름 AudioContext 잠금 해제 — 첫 포인터 제스처에서 준비(iOS 대응) ── */
+  useEffect(() => {
+    const unlock = () => {
+      ensureTypingAudio();
+    };
+    document.addEventListener('pointerdown', unlock, { passive: true, once: true });
+    return () => document.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  /* ── ✨ 타이핑 리액션 토글을 끄면 열려 있던 후광·파동·까딱·반딧불이를 즉시 정리 ── */
+  useEffect(() => {
+    if (typingFxEnabled) return;
+    disposeFaceReaction(faceStageRef.current);
+    hideCaret();
+  }, [typingFxEnabled, hideCaret]);
 
   const isToday = activeDateKey === today;
   const dateLabel = labelOfDate(dateFromKey(activeDateKey));
@@ -226,7 +260,21 @@ export default function DiaryView() {
           const el = event.currentTarget;
           setLine(n, el.value);
           autoGrow(el);
+          // PR #17: 사용자 타이핑(신뢰된 입력 · 삭제 제외)에만 계이름 톤 + 아바타 후광/파동/까딱
+          if (typingFxEnabled) {
+            const native = event.nativeEvent as InputEvent;
+            const inputType = native?.inputType || '';
+            if (native?.isTrusted && !inputType.startsWith('delete')) {
+              triggerTypingPulse(faceStageRef.current);
+            }
+          }
+          syncCaret(el, { pulse: true });
         }}
+        onSelect={(event) => {
+          // 커서 이동(방향키 · 탭)에도 반딧불이가 따라온다 (펄스 없음)
+          syncCaret(event.currentTarget, { pulse: false });
+        }}
+        onBlur={() => hideCaret()}
       />
     );
     return (
@@ -250,7 +298,7 @@ export default function DiaryView() {
     <>
       <header className="head">
         <div className="head-left">
-          <div className="face-stage" id="faceStage">
+          <div className="face-stage" id="faceStage" ref={faceStageRef}>
             <span className="face-backlight" aria-hidden="true" />
             <button
               className="face-btn prj-btn"
@@ -338,7 +386,7 @@ export default function DiaryView() {
           </button>
         ) : null}
 
-        <section className="glass" aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'}>
+        <section className="glass" aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'} ref={glassRef}>
           {renderLine(1)}
           {renderLine(2)}
           {renderLine(
@@ -393,6 +441,15 @@ export default function DiaryView() {
               <span aria-hidden="true">✨</span>
             </button>
           </div>
+          {/* PR #17: 커서 측정용 hidden mirror · 커서 좌측 상단(-30px,-30px)을 따라다니는 금빛 반딧불이 */}
+          <div className="caret-mirror" ref={mirrorRef} aria-hidden="true" />
+          <span
+            className="caret-firefly"
+            id="caretFirefly"
+            data-testid="caret-firefly"
+            ref={fireflyRef}
+            aria-hidden="true"
+          />
         </section>
       </div>
 

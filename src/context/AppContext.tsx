@@ -39,6 +39,8 @@ import type {
  *                  공통 내보내기 시트(📦) — AppLayout 1곳에서 열고, 더보기 메뉴에서 어느 뷰에서든 연다
  *  - isAuthOpen / authForced / openAuth({forced})
  *                  공통 로그인 모달(Firebase Auth). forced:true 는 글쓰기 필수 로그인 가드(닫기 불가)
+ *  - typingFxEnabled / toggleTypingFx   ✨ 타이핑 리액션(반딧불이·아바타 후광/파동/까딱·계이름 톤) on/off
+ *                  (PR #17 · 기본 true · localStorage `tld_typing_fx_v1` — '0' 일 때만 꺼짐)
  *  - toast         공통 유리 토스트(PickleToast 결) — text · type · duration
  */
 
@@ -47,6 +49,9 @@ export { THEME_STORAGE_KEY } from '../lib/diaryStorage';
 
 /** 토스트 자동 닫힘 기본(ms). */
 export const TOAST_DURATION_MS = 2400;
+
+/** ✨ 타이핑 리액션 on/off 저장 키 (PR #17) — '0' 이면 꺼짐, 그 외(기본 null)는 켜짐 */
+export const TYPING_FX_STORAGE_KEY = 'tld_typing_fx_v1';
 
 export interface I18nState {
   lang: UiLang;
@@ -117,6 +122,10 @@ export interface AppContextValue {
   openAuth: (opts?: OpenAuthOptions) => void;
   closeAuth: (force?: boolean) => void;
 
+  // ✨ 타이핑 리액션 (PR #17 — 반딧불이 · 아바타 후광/파동/까딱 · 계이름 톤)
+  typingFxEnabled: boolean;
+  toggleTypingFx: () => boolean;
+
   // 공통 토스트
   toast: ToastMessage | null;
   showToast: (text: string, opts?: { type?: ToastType; duration?: number }) => void;
@@ -178,6 +187,28 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const [authForced, setAuthForced] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<AuthModalMode>('login');
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  // ✨ 타이핑 리액션 on/off — 기본 켜짐, localStorage '0' 일 때만 꺼짐 (PR #17)
+  const [typingFxEnabled, setTypingFxEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(TYPING_FX_STORAGE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const typingFxRef = useRef(typingFxEnabled);
+  typingFxRef.current = typingFxEnabled;
+  const toggleTypingFx = useCallback((): boolean => {
+    const next = !typingFxRef.current;
+    typingFxRef.current = next;
+    setTypingFxEnabled(next);
+    try {
+      window.localStorage.setItem(TYPING_FX_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      /* 저장 실패해도 이번 세션 상태는 반영한다 */
+    }
+    return next;
+  }, []);
 
   const toastSeq = useRef(0);
   const toastTimer = useRef<number | null>(null);
@@ -365,6 +396,8 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       authInitialMode,
       openAuth,
       closeAuth,
+      typingFxEnabled,
+      toggleTypingFx,
       toast,
       showToast,
       dismissToast,
@@ -400,6 +433,8 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       authInitialMode,
       openAuth,
       closeAuth,
+      typingFxEnabled,
+      toggleTypingFx,
       toast,
       showToast,
       dismissToast,

@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v53)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v54)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v53 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v54 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v53) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v54) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v53`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v53`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v54`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v54`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v53`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v54`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -531,3 +531,22 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 150 | 경로 · 호환 · SW | `/past` 직접 진입 → PastView · `← 일기` → `./` · `blog.html`→`?view=blog` · `write.html`→`?view=write` · `#/post/{id}`→`?post={id}` · `?view=past` 직접 진입 5건 · `caches.keys()` `['tld-v53']` · `public/sw.js` `tld-v53` · `public/404.html` |
 
 - 대표 스크린샷: `downloads/tld-diary-clean-390.png` · `downloads/tld-more-nav-390.png` · `downloads/tld-past-page-390.png` (+ 다크 `downloads/tld-pr16-past-dark-390.png` · `downloads/tld-pr16-blog-dark-390.png` · 日 `downloads/tld-pr16-past-ja-dark-390.png`).
+
+## 22. 🔥 커서 반딧불이(-30,-30) · 아바타 리액션·계이름 · ✨ 타이핑 리액션 토글 · 간격 검증 (2026-12-21 · PR #17 · tld-v54)
+
+`vite preview` 390×844 새 컨텍스트에서 어제(`j|yesterday|3`)를 심어 `#priorityChip` 을 띄우고, `AudioContext.prototype.createOscillator` 를 감싸 계이름 주파수를 기록하며, 커서는 textarea 폰트를 복사한 probe 로, 반딧불이는 `getBoundingClientRect()` 중심으로 측정한다(콘솔/pageerror 0 · 4xx 0 · 가로 넘침 0px 공통).
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 151 | 간격 균형 | `.head` 하단 ↔ `.priority-row` 상단 = `.priority-row` 하단 ↔ `.glass` 상단 = **10px**(`abs(diff) ≤ 1px`) · `.today` `margin-top: 10px` = `.priority-row` `margin-bottom: 10px` |
+| 152 | 계이름 톤 | line 1 에 8글자 입력 → `AudioContext` oscillator 로그 triangle `[523.25, 587.33, 659.25, 698.46, 783.99, 698.46, 659.25, 587.33]` · sine 2배음 `[1046.5, 1174.66, 1318.5, 1396.92, 1567.98, 1396.92, 1318.5, 1174.66]` · 35ms 쿨다운 · 에러 0 |
+| 153 | 아바타 후광·이중 파동·까딱 | 입력 직후 `#faceStage.is-glowing.is-nodding` · `.face-btn` `animationName: faceNod` 0.42s · `.face-ripple` 1~6개(최대 6 유지) · 180ms 뒤 `.face-ripple.is-echo` ≥1 · 1.45s 뒤 class/ripple 0 |
+| 154 | 반딧불이 등장·좌표 | `.caret-firefly` 8px 코어 · `pointer-events: none` · `z-index: 5` · `::before` 28px 후광 · transition `transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s` · 입력 후 `is-visible`+`is-pulsing` · 중심 = 커서 `(-30, -30)` ±2px |
+| 155 | 클램핑·멀티라인 추적 | line 1 맨 앞 커서 → center x = 10 (`left 6 + half 4`) · line 2 3줄 입력 → Y 가 `+2 × lineHeight`(40.74px × 2) 만큼 하강 · `ArrowUp` → `-lineHeight` · 항상 `.glass` 안 · 390px 넘침 0 |
+| 156 | 유휴·blur 페이드아웃 | 펄스 0.46s 뒤 `is-pulsing` 해제 · 1.6s+ 유휴 → `is-visible` 제거 · opacity 0 · 다시 입력 → 즉시 `is-visible` · blur → 즉시 숨김 · opacity 0 |
+| 157 | 다크 모드 | `html[data-theme="dark"]` · background `rgb(255, 226, 122)`/`rgb(255, 214, 72)` · box-shadow `rgba(255, 226, 122, .82)` · `::before` `rgba(255, 232, 148, .74)` · 중심 (-30,-30) 유지 |
+| 158 | ✨ 타이핑 리액션 토글 | 더보기 `[data-testid="more-typing-fx"]` — `✨ 타이핑 리액션` · `입력 시 반딧불이·아바타·계이름 효과` · `.app-more-item` 18px·높이 62px · 기본 `켜짐`/`aria-pressed=true` → 탭 `꺼짐`/`false`/`localStorage['tld_typing_fx_v1']='0'` · 새로고침 후 유지 · 꺼짐에서 입력 시 후광/파동 0 · 반딧불이 opacity 0 · oscillator 0(입력 저장은 정상) · 다시 켜면 즉시 동작 |
+| 159 | 즉시 정리 | 입력 직후 후광+반딧불이 활성 상태에서 토글을 끄면 `is-glowing`/`is-nodding`/`.face-ripple` 0 · `.caret-firefly` not visible → opacity 0 |
+| 160 | i18n · reduced-motion · SW | ko `✨ 타이핑 리액션`/`켜짐`/`꺼짐` → en `✨ Typing reactions`/`On`/`Off` → ja `✨ タイピングリアクション`/`オン`/`オフ` · `reduced_motion='reduce'` 에서 `faceNod`·`::after`·`::before` animation `none` · ripple 0 · 반딧불이는 따라옴 · `caches.keys()` `['tld-v54']` · `public/sw.js`·`ci-vite.yml` `tld-v54` |
+
+- 대표 스크린샷: `downloads/tld-firefly-light-390.png`(라이트 · 어제 우선순위 10px 균형 · 아바타 금빛 후광 · 반딧불이), `downloads/tld-firefly-dark-390.png`(다크 · 반딧불이 발광).
