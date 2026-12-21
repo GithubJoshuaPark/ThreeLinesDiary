@@ -1,15 +1,17 @@
 /**
- * URL 호환 라우팅 — 세 줄 일기 SPA (Step 3)
+ * URL 호환 라우팅 — 세 줄 일기 SPA (Step 3 · PR #16 react-router-dom)
  *
  *  지원하는 진입 URL (라이브 바닐라 앱·공유 링크와 100% 호환):
  *   - `?post={id}` · `#/post/{id}`           → blog 뷰 + 그 글 상세
  *   - `?edit={id}` · `?view=write`           → write 뷰(수정 / 새 글)
  *   - `?view=blog` · pathname 끝 `/blog.html`  → blog 뷰(목록)
+ *   - `?view=past` · pathname 끝 `/past`       → past 뷰(지난 일기 전용 페이지)
  *   - pathname 끝 `/write.html`               → write 뷰
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
- *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(pushState / replaceState):
- *   - diary : `index.html` (또는 루트 `./`)
+ *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
+ *   - diary : `index.html` (또는 루트 `./`) — 쿼리 없음
+ *   - past  : `?view=past`  (GitHub Pages 새로고침·공유 링크가 깨지지 않는 쿼리 라우트)
  *   - blog  : `?view=blog` (목록) · `?post={id}` (상세)
  *   - write : `?view=write` (새 글) · `?edit={id}` (수정)
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
@@ -25,8 +27,13 @@ function safeDecode(v: string): string {
 }
 
 function viewOfParam(v: string | null): AppView | null {
-  if (v === 'diary' || v === 'blog' || v === 'write') return v;
+  if (v === 'diary' || v === 'past' || v === 'blog' || v === 'write') return v;
   return null;
+}
+
+/** pathname 이 지난 일기 별도 페이지(`/past` · `/past/` · `/ThreeLinesDiary/past`)인지 */
+function isPastPath(pathname: string): boolean {
+  return /(^|\/)past\/?$/i.test(pathname || '');
 }
 
 /** 현재 `location`(pathname · search · hash)에서 라우트를 읽는다. */
@@ -62,8 +69,11 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   const view = viewOfParam(params.get('view'));
   if (view) return { view, postId: null, editId: null };
 
-  // 3) pathname 호환 — /blog.html · /write.html
+  // 3) pathname 호환 — /blog.html · /write.html · /past
   const path = String(location.pathname || '');
+  if (isPastPath(path)) {
+    return { view: 'past', postId: null, editId: null };
+  }
   if (/\/write\.html$/i.test(path) || /^write\.html$/i.test(path)) {
     return { view: 'write', postId: null, editId: null };
   }
@@ -74,6 +84,9 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   return { view: 'diary', postId: null, editId: null };
 }
 
+/** `/index.html` · `/blog.html` · `/write.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
+const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|past\.html|past))\/?$/i;
+
 /** 라우트를 깔끔한 URL 로 직렬화한다(현재 pathname·무관한 쿼리 보존 · 해시 제거). */
 export function buildRouteUrl(
   location: Pick<Location, 'pathname' | 'search'>,
@@ -82,7 +95,9 @@ export function buildRouteUrl(
   const params = new URLSearchParams(String(location.search || ''));
   ['view', 'post', 'edit'].forEach((k) => params.delete(k));
 
-  if (route.view === 'blog') {
+  if (route.view === 'past') {
+    params.set('view', 'past');
+  } else if (route.view === 'blog') {
     if (route.postId) params.set('post', route.postId);
     else params.set('view', 'blog');
   } else if (route.view === 'write') {
@@ -92,7 +107,8 @@ export function buildRouteUrl(
   // diary — 쿼리 파라미터 없음
 
   const qs = params.toString();
-  const pathname = String(location.pathname || '/');
+  let pathname = String(location.pathname || '/');
+  if (LEGACY_PATH_RE.test(pathname)) pathname = pathname.replace(LEGACY_PATH_RE, '/');
   return pathname + (qs ? '?' + qs : '');
 }
 

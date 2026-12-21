@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
-import ExportSheet from '../components/diary/ExportSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
 import MissionSheet from '../components/diary/MissionSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
@@ -13,8 +12,6 @@ import ShareCard from '../lib/shareCard';
 import {
   addDaysKey,
   dateFromKey,
-  diaryTextOf,
-  formatPastDate,
   getRank,
   getStatus,
   labelOfDate,
@@ -30,24 +27,16 @@ import {
 } from '../lib/diaryStorage';
 import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
 
-const LINE_INDEXES: readonly DiaryLineIndex[] = [1, 2, 3];
-const SIM_TOP_K = 2;
-const SIM_MIN_SCORE = 0.15;
-
-function shortDateKey(dk: string): string {
-  return dk && dk.length === 10 ? dk.slice(2).replace(/-/g, '.') : String(dk || '');
-}
-
 /**
- * 📔 일기 뷰 — 세 줄 일기 본체 (Step 3 · 라이브 index.html 마크업/동작 이관)
+ * 📔 일기 뷰 — 세 줄 일기 본체 (Step 3 · 라이브 index.html 마크업/동작 이관 · PR #16 더보기 메뉴 통합)
  *
  *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 줄 위 작은 회색 타이틀 .line-title(PR #15) · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
  *  · 어제의 우선순위 단일 배너(#priorityChip) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionSheet) · 얼굴 바꾸기(FaceSheet)
- *  · 내보내기(copy/txt/json/내일 캘린더 .ics · Google 캘린더)(ExportSheet)
- *  · 지난 일기 — 20건씩 점진 로딩(센티넬 + 더 보기) · 키워드/날짜 검색 · 오늘/지난 기록 닮은 칩
+ *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
+ *    지난 일기는 별도 라우트 페이지(PastView · ?view=past)로 옮겼다(PR #16). 내보내기 시트(ExportSheet)는 AppLayout 1곳에서 연다.
  *  · 공유 카드 — 1080×1350 PNG (src/lib/shareCard.js ← assets/share-card.js 이관, MoreSheet 📤 공유하기)
  */
 export default function DiaryView() {
@@ -57,7 +46,6 @@ export default function DiaryView() {
     openMore,
     isMoreOpen,
     setMoreShare,
-    goBlogList,
   } = useApp();
   const diary = useDiaryContext();
   const font = useFontContext();
@@ -74,36 +62,21 @@ export default function DiaryView() {
     cycleStatus,
     dayMarks,
     revision,
-    entryCount,
-    searchQuery,
-    setSearchQuery,
-    pastVisibleItems,
-    pastFilteredItems,
-    pastShown,
-    pastHasMore,
-    loadMorePast,
-    similarToday,
-    findSimilar,
   } = diary;
 
   const [faceSrc, setFaceSrc] = useState<string>(() => readItem(FACE_KEY) || DEFAULT_FACE);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const [faceOpen, setFaceOpen] = useState(false);
   const [missionOpen, setMissionOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [pastOpen, setPastOpen] = useState(false);
   /** 달력 하단 `✨ 이 달 회고 카드` 로 연 달 (null 이면 닫힘) */
   const [monthlyReview, setMonthlyReview] = useState<{ y: number; m: number } | null>(null);
 
   const lineRefs = useRef<Array<HTMLTextAreaElement | null>>([null, null, null]);
   const lastFocusedLineRef = useRef<HTMLTextAreaElement | null>(null);
-  const pastListRef = useRef<HTMLOListElement | null>(null);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const isToday = activeDateKey === today;
   const dateLabel = labelOfDate(dateFromKey(activeDateKey));
-  const trimmedQuery = searchQuery.trim();
 
   /* ── autoGrow: 입력 줄 동적 세로 확장 (PR #14) — 3줄 상한·내부 스크롤 없이 내용만큼 늘어난다 ── */
   const autoGrow = useCallback((el: HTMLTextAreaElement | null) => {
@@ -176,83 +149,6 @@ export default function DiaryView() {
     diary.reload();
   };
 
-  /* ── 지난 일기 ─────────────────────────────────────────────────────── */
-  const togglePast = () => {
-    if (pastOpen) {
-      setPastOpen(false);
-      setSearchQuery('');
-    } else {
-      flush();
-      setPastOpen(true);
-    }
-  };
-
-  // 센티넬 — 지난 일기 목록 하단이 보이면 20건 더 붙인다(IntersectionObserver · root=pastList)
-  useEffect(() => {
-    if (!pastOpen || !pastHasMore) return undefined;
-    const sentinel = sentinelRef.current;
-    const root = pastListRef.current;
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            loadMorePast();
-            break;
-          }
-        }
-      },
-      { root, rootMargin: '0px 0px 120px 0px', threshold: 0.01 },
-    );
-    obs.observe(sentinel);
-    return () => obs.disconnect();
-  }, [pastOpen, pastHasMore, pastShown, loadMorePast]);
-
-  const openDiaryDate = (dk: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dk || '')) return;
-    setActiveDate(dk);
-    if (pastOpen) {
-      setPastOpen(false);
-      setSearchQuery('');
-    }
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      window.scrollTo(0, 0);
-    }
-    showToast(formatPastDate(dk) + ' 일기를 열었어요', { type: 'info' });
-  };
-
-  const similarChipsFor = (dk: string) => {
-    const sims = findSimilar(dk, { topK: SIM_TOP_K, minScore: SIM_MIN_SCORE });
-    return sims.filter((s) => s.id !== dk && s.id < today && !!diaryTextOf(s.id)).slice(0, SIM_TOP_K);
-  };
-
-  const renderSimChip = (dk: string) => {
-    const text = [readItem(storageKey(dk, 1)), readItem(storageKey(dk, 2)), readItem(storageKey(dk, 3))]
-      .filter((v) => v && v.trim())
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const snippet = text.length > 12 ? text.slice(0, 12) + '…' : text;
-    return (
-      <button
-        key={dk}
-        type="button"
-        className="sim-chip"
-        data-date={dk}
-        aria-label={`${t('pastSimilarOpen') || '닮은 일기 열기'}: ${formatPastDate(dk)}`}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          openDiaryDate(dk);
-        }}
-      >
-        🔗 {shortDateKey(dk)} · {snippet}
-      </button>
-    );
-  };
-
   /* ── 이모지 꾸미기 대상 (마지막 포커스 줄 · 없으면 1번 줄) ─────────────── */
   const getEmojiTarget = () => lastFocusedLineRef.current || lineRefs.current[0];
 
@@ -286,11 +182,6 @@ export default function DiaryView() {
     setMissionOpen(false);
   };
 
-  const visibleSimilar = useMemo(
-    () => similarToday.filter((s) => s.id < today),
-    [similarToday, today],
-  );
-
   const openCalendar = () => {
     flush();
     setCalendarOpen(true);
@@ -304,8 +195,6 @@ export default function DiaryView() {
   ]
     .filter(Boolean)
     .join(' ');
-
-  const pastEmpty = pastOpen && pastVisibleItems.length === 0;
 
   /* ── 줄 입력 필드 (PR #15) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
         <textarea> 의 placeholder 는 제거해 빈 칸에서 타이틀과 중복되지 않게 한다(aria-label 유지 ·
@@ -508,155 +397,7 @@ export default function DiaryView() {
       </div>
 
       <div className="past">
-        <div className="bottom-links">
-          <button
-            className="tap past-toggle prj-btn"
-            id="pastToggle"
-            type="button"
-            aria-expanded={pastOpen}
-            aria-controls="pastList"
-            data-testid="past-toggle"
-            onClick={togglePast}
-          >
-            {t('pastDiary') || '지난 일기'}
-          </button>
-          <span className="bottom-dot" aria-hidden="true">
-            ·
-          </span>
-          <button
-            className="tap past-toggle prj-btn"
-            id="exportOpenBtn"
-            type="button"
-            data-testid="export-open"
-            onClick={() => {
-              flush();
-              setExportOpen(true);
-            }}
-          >
-            {t('exportBtn') || '내보내기'}
-          </button>
-          <span className="bottom-dot" aria-hidden="true">
-            ·
-          </span>
-          <a
-            className="tap past-toggle prj-btn"
-            id="blogLinkBtn"
-            href="?view=blog"
-            data-testid="blog-link"
-            onClick={(event) => {
-              event.preventDefault();
-              goBlogList();
-            }}
-          >
-            {t('blogLink') || '긴 글'}
-          </a>
-        </div>
         <p className="privacy-footer">{t('privacyFooter') || '*사용자 기기에만 보관되어요'}</p>
-
-        {pastOpen ? (
-          <button
-            className="tap cal-open-btn prj-btn"
-            id="calOpenBtn"
-            type="button"
-            data-testid="cal-open"
-            onClick={() => {
-              setPastOpen(false);
-              setSearchQuery('');
-              openCalendar();
-            }}
-          >
-            📅 달력
-          </button>
-        ) : null}
-
-        {pastOpen ? (
-          <div className="past-search" id="pastSearchWrap">
-            <span className="past-search-ico" aria-hidden="true">
-              🔍
-            </span>
-            <input
-              className="past-search-input"
-              id="pastSearchInput"
-              type="search"
-              inputMode="search"
-              placeholder={t('pastSearchPh') || '키워드·날짜 검색'}
-              aria-label={t('pastSearchAria') || '지난 일기 검색'}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              enterKeyHint="search"
-              data-testid="past-search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  event.currentTarget.blur();
-                } else if (event.key === 'Escape' && searchQuery) {
-                  event.preventDefault();
-                  setSearchQuery('');
-                }
-              }}
-            />
-            {searchQuery ? (
-              <button
-                className="past-search-clear"
-                id="pastSearchClear"
-                type="button"
-                aria-label={t('pastSearchClear') || '검색어 지우기'}
-                onClick={() => setSearchQuery('')}
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {pastOpen && !trimmedQuery && visibleSimilar.length ? (
-          <div className="past-sim-today" id="pastSimToday" data-testid="sim-today">
-            <span className="past-sim-today-label">{t('pastSimilarToday') || '오늘과 닮은 지난 기록'}</span>
-            <span className="past-sim-today-chips">{visibleSimilar.map((s) => renderSimChip(s.id))}</span>
-          </div>
-        ) : null}
-
-        {pastOpen ? (
-          <ol className="past-list" id="pastList" ref={pastListRef} data-testid="past-list">
-            {pastEmpty ? (
-              <li className="past-empty">{trimmedQuery ? t('pastNoResult') || '검색 결과가 없어요.' : '아직 지난 일기가 없어요.'}</li>
-            ) : (
-              pastVisibleItems.map((item) => {
-                const sims = similarChipsFor(item.date);
-                return (
-                  <li className="past-item" key={item.date} data-date={item.date}>
-                    <p className="past-date">{formatPastDate(item.date)}</p>
-                    {LINE_INDEXES.map((n) =>
-                      item.lines[n] && String(item.lines[n]).trim() ? (
-                        <p className="past-line" key={n}>
-                          {item.lines[n]}
-                        </p>
-                      ) : null,
-                    )}
-                    {sims.length ? <div className="past-sim-row">{sims.map((s) => renderSimChip(s.id))}</div> : null}
-                  </li>
-                );
-              })
-            )}
-            {pastHasMore ? <div className="past-sentinel" id="pastSentinel" aria-hidden="true" ref={sentinelRef} /> : null}
-          </ol>
-        ) : null}
-
-        {pastOpen && pastHasMore ? (
-          <button className="past-more prj-btn" id="pastMoreBtn" type="button" data-testid="past-more" onClick={loadMorePast}>
-            {t('pastMore') || '더 보기'}
-          </button>
-        ) : null}
-
-        {pastOpen && (pastShown > 0 || trimmedQuery) ? (
-          <p className="past-count" aria-live="polite" data-testid="past-count">
-            지난 일기 {pastShown}/{pastFilteredItems.length}건 · 저장된 일기 {entryCount}일
-          </p>
-        ) : null}
       </div>
 
       {/* ── 시트 ─────────────────────────────────────────────────────── */}
@@ -690,15 +431,6 @@ export default function DiaryView() {
         year={monthlyReview?.y ?? 0}
         month={monthlyReview?.m ?? 0}
         onClose={() => setMonthlyReview(null)}
-      />
-
-      <ExportSheet
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        activeDateKey={activeDateKey}
-        today={today}
-        lines={lines}
-        flush={flush}
       />
 
       <FaceSheet

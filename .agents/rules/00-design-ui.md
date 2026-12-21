@@ -4,13 +4,13 @@
 > 화면 구조·DOM ID·저장소 키·스키마 같은 **사실**은 [`../../AGENTS.md`](../../AGENTS.md), 실행 순서는 `.agents/skills/`를 본다.
 > 적용 시점: `index.html`·`src/**`(views · components · hooks · lib · styles)·`public/**`(호환 페이지 · `sw.js` · 아이콘 · OG)·공유 카드·문구를 만들거나 고칠 때 **항상**.
 >
-> **2026-12-20 Step 5 현행 구조**: React 19 + Vite 6 + TypeScript 5.7 단일 SPA. 아래의 `blog.html`·`write.html`·`index.html` 은 같은 SPA 의 blog 뷰(`?view=blog`)·write 뷰(`?view=write`)·diary 뷰(`?view` 없음)를 뜻하고(옛 주소는 `public/blog.html`·`public/write.html` 호환 리다이렉트), `assets/*.js`·`js/*.js`·`css/*.css` 는 각각 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 모듈을 뜻한다. Service Worker 는 `public/sw.js`(현재 `tld-v52`).
+> **2026-12-20 Step 5 현행 구조**: React 19 + Vite 6 + TypeScript 5.7 단일 SPA. 아래의 `blog.html`·`write.html`·`index.html` 은 같은 SPA 의 blog 뷰(`?view=blog`)·write 뷰(`?view=write`)·diary 뷰(`?view` 없음)를 뜻하고(옛 주소는 `public/blog.html`·`public/write.html` 호환 리다이렉트), `assets/*.js`·`js/*.js`·`css/*.css` 는 각각 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 모듈을 뜻한다. Service Worker 는 `public/sw.js`(현재 `tld-v53`).
 
 ---
 
 ## 1. 최상위 디자인 원칙 (2026-12-19 확정 — 전 프로젝트 공통)
 
-- [ ] **극단적 UI를 추구한다.** 첫 화면은 `날짜 + 유리판 카드(세 줄) + 하단 3버튼(지난 일기·내보내기·긴 글)`뿐이다. 보조 기능은 `···` 더보기 시트와 각 시트 안으로 접는다. 불필요한 메뉴·배지·아이콘 타일을 추가하지 않는다.
+- [ ] **극단적 UI를 추구한다.** 첫 화면은 `날짜 + 유리판 카드(세 줄)` 와 아래 `*사용자 기기에만 보관되어요`(`.privacy-footer`)뿐이다(PR #16). 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴와 각 시트 안으로 접는다. 불필요한 메뉴·배지·아이콘 타일을 추가하지 않는다.
 - [ ] **중복·반복을 지양한다.** 같은 목적지·같은 기능을 두 곳에 두지 않는다 — 예: `blog.html` 더보기 시트에 `《세 줄 일기》 열기` 링크를 두지 않는다(`←`가 복귀). 본체 더보기 시트에 `여백의 기록` 링크를 두지 않는다(하단 `긴 글`이 담당). 얼굴·테마·글씨체 등 같은 설정을 두 시트에 중복 배치하지 않는다.
 - [ ] **모든 요소에 명확한 존재·기능의 이유와 설명력이 있어야 한다.** 왜 이 버튼/필드가 이 화면에 있는지 한 문장으로 못 답하면 넣지 않는다. 새 항목은 기존 시트의 `.more-list` 안 `.more-item`(`.fs-item`) 형태로 이어 붙인다.
 - [ ] **심미적 아름다움도 함께 추구한다.** 투명 유리(`backdrop-filter: blur(20px)`), 느린 빛망울, 부드러운 시트 전환은 유지하되 정보의 층을 걷어낸다.
@@ -20,11 +20,11 @@
 
 ## 2. 화면 구조 불변식
 
-- [ ] **본체 더보기 시트는 6항목**만: `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
+- [ ] **본체 더보기 시트는 이동 메뉴 3항목(PR #16) + 기존 6항목**만: `📖 지난 일기` · `📦 내보내기` · `✍️ 긴 글`(이동 메뉴 — past 뷰에서는 `지난 일기`, blog/write 뷰에서는 `긴 글`을 숨김) + `📤 공유하기` · `✍🏻 글씨체 고르기` · `🔠 글자 크기` · `☀️/🌙 테마 전환` · `📊 월간 비교 · 연간 회고` · `🧹 로컬캐시 초기화`. 더 늘리지 않는다.
 - [ ] **차일드 `blog.html` 더보기 시트는 기본 4항목**만: `가 글씨체` · `Aa 글자 크기` · `☀️ 테마` · `🧹 캐시 초기화`(2026-12-19 `tld-v31` 극단적 단순화 — 시트 1장 + 상자 없는 플랫 1줄 목록 · 1px 헤어라인 구분 · 부연설명 없음 · 행 `min-height: 48px` · 오른쪽 값/화살표). 여기에 `🌐 모두보기` 공개 글(기본 글 포함) 상세에서만 **`📤 공유하기`(`#sharePostBtn`) 1줄**이 더 보이고(누르면 더보기 시트를 닫고 `#shareBackdrop` 공유 카드를 연다), 목록·`🔒 나만보기` 글 상세에서는 숨긴다. 목록 헤더는 `←`(`#homeBtn`, `href="./"`) · `여백의 기록` · `✍️ 글쓰기`(`#writeBtn`, `href="?view=write"`, 44px) · `···`(`#moreBtn`)만. 읽기 화면 헤더는 `←`(`#backBtn`) · `···`(`#moreBtnPost`).
 - [ ] **`write.html` 더보기 시트도 4항목**: 글씨체 · 글자 크기 · 테마 · 🧹 로컬캐시 초기화. 헤더는 `← 목록`(`#backLink`, `href="?view=blog"`) · 제목(`#writeTitle`) · `···`(`#moreBtn`). 공개 범위는 순환토글 `#visToggle` 하나(`🔒 나만보기` ↔ `🌐 모두보기`), 수정 모드 비밀번호 변경도 순환토글 `#newPinToggle` 하나.
 - [ ] **본인 글에만 공개 전환·수정·삭제**: 읽기 화면 `#ownerActions`는 로그인한 본인 글 — `post.authorUid === authUser.uid` 일 때만 보인다(기본 글 `posts.json`·타인 글·로그아웃은 `hidden`). 한 줄 3버튼 — `#toggleVisBtn`(`🌐 공개로`/`🔒 비공개로` **원탭** · PIN 모달 없음) · `#editBtn` `✏️ 수정`(`?view=write&edit={id}`) · `#deleteBtn` `🗑 삭제`(두 번 눌러 확인). 글쓰기·수정·삭제·전환은 Firebase Auth 로그인(`emailVerified`)이 필수이고 `write.html` 은 미로그인 시 `#authOverlay` 강제 모달을 닫을 수 없다. 인앱 브라우저면 모달 상단에 `InAppBrowserGuard` 배너. 390px에서 한 줄 · 가로 넘침 0px · 터치 44px 이상.
-- [ ] **하단 링크(`.bottom-links`)**는 `지난 일기 · 내보내기 · 긴 글` 한 줄(`white-space: nowrap`, 390px 넘침 0). `#blogLinkBtn`은 `href="?view=blog"`인 `<a class="tap past-toggle prj-btn">`.
+- [ ] **일기 화면 하단(PR #16)**: `.bottom-links`(`지난 일기 · 내보내기 · 긴 글`)와 인라인 `.past-list` · 검색 · `📅 달력` 토글은 없다 — `.privacy-footer`(`*사용자 기기에만 보관되어요`)만 남긴다. 세 링크는 더보기 메뉴(`more-past` · `more-export` · `more-blog`)가 담당하고, 지난 일기는 별도 페이지 `PastView`(`data-view="past"` · `?view=past` / `/past`)다 — 헤더 `← 일기` · `지난 일기` · `📅 달력` · `···`, 검색 · 카드 탭 → `selectPastDate` 후 `goDiary()`. `ExportSheet` 는 `AppLayout` 1곳(`isExportOpen`/`closeExport`).
 - [ ] **선택지는 순환토글 우선**: ① 어제 우선순위 단일 배너(`#priorityChip`) ○ → ✓ done → ● doing → → carry → × cancel → ○ (탭마다 상태가 바뀌고 **모든 5개 상태**에 하단 토스트 — 별도 작은 상태 버튼을 두지 않는다) ② 테마 ☀️↔🌙 ③ 글자 크기 `Aa` 4단계(`기본/+2/+4/+6`) ④ A/B/C 등급(`#rankBtn` — 탭마다 등급 색·하단 토스트, 배너 `.pc-rank` 와 같은 등급 색) ⑤ 기간 필터(달력 ‹ ›) ⑥ 글씨체는 시트에서 1개 선택. 버튼을 나열하지 않는다.
 - [ ] **선택지를 한 번에 나열해 고르게 하지 않는다** — 버튼 하나를 먼저 두고, 누른 뒤에 갈래를 보여 준다.
 - [ ] `#dateLabel`은 항상 한 줄(`white-space: nowrap`). 날짜가 두 줄로 내려가면 결함이다.
@@ -94,16 +94,16 @@
 ## 10. UI 변경 커밋 전 체크리스트 (복사해 사용)
 
 ```text
-- [ ] 1. 첫 화면이 날짜 + 유리판 세 줄 + 하단 3버튼인가? 새 요소가 더보기/시트로 접혔는가?
+- [ ] 1. 첫 화면이 날짜 + 유리판 세 줄 + `.privacy-footer` 뿐인가(하단 3링크는 더보기 메뉴로)? 새 요소가 더보기/시트로 접혔는가?
 - [ ] 2. 새 요소의 존재 이유를 한 문장으로 설명할 수 있는가? 두 페이지·두 시트 사이 중복 링크/설정이 없는가?
-- [ ] 3. 본체 더보기 6항목 · blog 더보기 4항목을 유지했는가?
+- [ ] 3. 본체 더보기(이동 메뉴 3 + 기존 6) · blog 더보기 4항목을 유지했는가?
 - [ ] 4. 선택지가 3개 이상이면 순환토글로 접었는가?
 - [ ] 5. 390×844 라이트·다크에서 가로 넘침 0px · #dateLabel 한 줄 · 모든 시트 넘침 0인가?
 - [ ] 6. 모든 버튼이 PrjBtnStyle(.prj-btn)이고 새 button/input/a/textarea가 --app-font(font-family: inherit)를 상속하는가?
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상(프리캐시 목록 · index.html · public/*)이 바뀌었으면 public/sw.js CACHE_NAME을 tld-v52+로 올렸는가?
+- [ ] 10. cache 대상(프리캐시 목록 · index.html · public/*)이 바뀌었으면 public/sw.js CACHE_NAME을 tld-v53+로 올렸는가?
 - [ ] 11. verify-mobile-390 스킬(vite preview 390×844 — diary + ?view=blog + ?view=write, 404 0 · 콘솔 에러 0 · 넘침 0)을 통과했는가?
 - [ ] 12. 🔒 나만보기 글(`visibility:'private'` · `authorUid`)이 보안 규칙상 로그인한 작성자 본인에게만 보이고(목록·직링크), 공유 카드에서 QR·직링크를 뺐는가? `pinHash`·`salt`·비밀번호 입력 같은 예전 PIN 흔적이 새 코드·문서에 없고, `user_profile/{uid}` 는 본인만 읽는가?
 - [ ] 13. 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 같은 문서의 `visibility` 만 바꾸고 중복 0건이며, `🧹 로컬캐시 초기화`가 IndexedDB(`tld_share_bg_db`)와 localStorage(예전 `tld_private_essays_v1`·i18n 캐시 포함)를 보존하는가?
@@ -120,6 +120,7 @@
 - [ ] 25. 🎨 상태별 토스트 배경·폰트 동적 색상(PR #13 · tld-v50) — `.pk-toast-success`(에메랄드/민트) · `.pk-toast-info`(인디고/스카이) · `.pk-toast-warning`(앰버/골드) · `.pk-toast-error`(로즈/레드)가 라이트/다크 모두 은은한 유리 그라디언트 배경·선명한 테두리·고대비 폰트·아이콘 색으로 바뀌고(라이트 폰트 `#065f46`·`#312e81`·`#78350f`·`#7f1d1d`, 다크 `#a7f3d0`·`#c7d2fe`·`#fde68a`·`#fecaca`), `#rankBtn` 순환 토스트 A=`success`·B=`info`·C=`warning` · `#priorityChip` 5단 토스트 done=`success`·doing/carry/open=`info`·cancel=`error` 이며 390px 넘침 0px인가?
 - [ ] 26. 📏 세 줄 동적 세로 확장 — 3줄 제한 없음(PR #14 · tld-v51) — `.line` 1·2·3번째 줄이 3줄 상한(`max = lh*3+pad`)·내부 스크롤(`overflowY: auto`) 없이 입력한 만큼 세로로 늘어나고(`overflowY: hidden` · `scrollHeight === clientHeight`), 유리판 카드(`.glass`)가 함께 커지는가? 3번째 줄 여러 줄 입력에서 `#rankBtn` 과 겹침 없음(`padding-right: 44px`), 글자 크기 변경(+2→+6)·글씨체 변경·웹폰트 로드 후 높이 재계산, 내용을 지우면 1줄 높이로 축소, 라이트/다크 · 390px 넘침 0px · 콘솔 에러 0 · SW `tld-v51` 인가?
 - [ ] 27. 🏷️ 각 줄 위 작은 회색 타이틀(PR #15 · tld-v52) — 각 줄이 `.line-field` 로 감싸지고 위에 `<label class="line-title" for="diaryLineN">`(작은 회색 `var(--soft)` · 라이트 `#5c6575` / 다크 `#9aa3b2`)이 상시 표시되는가? `<textarea id="diaryLineN">` 에 `placeholder` 속성이 없고(빈 칸 중복 0) `aria-label` 은 유지되며, 라벨 클릭 시 해당 칸에 포커스가 가는가? 3번째 줄 `.line-title` 과 `#rankBtn` 이 겹치지 않고(타이틀은 `.line3-wrap` 밖 위 · `#rankBtn` top 6px), 한/En/日 전환 시 타이틀이 즉시 바뀌며, PR #14 동적 세로 확장(`scrollHeight === clientHeight`)과 다크 모드 · 390px 넘침 0px · 콘솔 에러 0 · SW `tld-v52` 인가?
+- [ ] 28. 🧭 더보기 메뉴 통합 & 지난 일기 별도 페이지(PR #16 · tld-v53) — 일기 화면 하단에 `.bottom-links`·`#pastToggle`·`#exportOpenBtn`·`#blogLinkBtn` 이 없고 `.privacy-footer` 만 남았는가? 더보기 시트에 `📖 지난 일기`(`more-past`) · `📦 내보내기`(`more-export`) · `✍️ 긴 글`(`more-blog`)이 기존 `.app-more-item` 둥근 카드(`border-radius:18px`)로 보이며, `지난 일기` → `?view=past` `PastView`(헤더 `← 일기` · `지난 일기` · `📅 달력` · `···` · 검색 · 20건 점진 로딩 · 빈 상태 · 카드 탭 → 해당 날짜 일기 복귀 + 토스트), `내보내기` → `ExportSheet`(diary·past 어느 뷰에서든), `긴 글` → `BlogView` 로 가는가? `react-router-dom` `BrowserRouter`/`Routes`/`Route` + `AppContext`(`useLocation`·`useNavigate`·`goPast`·`isExportOpen`/`openExport`/`closeExport`) + `DiaryContext`(`selectPastDate`) 이고, `?view=past`·`/past`·`?view=blog`·`?view=write`·`?post=`·`?edit=`·`#/post/`·`blog.html`·`write.html` 호환 · 브라우저 뒤로/앞으로 · ko/En/日 · 라이트/다크 · 390px 넘침 0px · 콘솔 에러 0 · SW `tld-v53` 인가?
 - [ ] 16. ⚡ 1,000건+ 지난 일기(tld-v39) — `지난 일기`가 열렸을 때만 검색 1줄(`#pastSearchWrap`)이 보이고 닫히면 화면 변화 0인가 · 초기 `li.past-item` 20건 + 센티넬(`div.past-sentinel`, `<li>` 아님) + `더 보기`로 20건씩 이어 붙이는가 · 검색은 `PickleTextSimilarity.search()` 즉시 필터(0건 빈 상태) · 저장 시 그 날짜 1건만 `upsert()` · 닮은 기록 칩은 유사도 ≥0.15 최대 2건(없으면 숨김 · 탭 시 해당 날짜 일기로 이동) · 《여백의 기록》 `이어서 읽기 · 비슷한 여백`은 `relatedIds` 우선 → 온디맨드 코사인 유사도 최대 2편(없으면 섹션 숨김)인가?
 ```
 
@@ -133,6 +134,6 @@ UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 �
 - [ ] React 컴포넌트는 `const { t } = useApp()` 의 `t('key')` 로 문구를 읽는다(엔진 `src/hooks/useRtdbI18n.ts` → `src/lib/rtdbI18n.ts`). 정본 JSON 은 `import` 로 빌드에 직접 내장된다 — 별도 `const I18N_BUILTIN` 내장 사본 파일은 없다(`js/tld-i18n-boot.js` 는 Step 5 삭제). `index.html` 의 `data-i18n*` 속성·`tldT('key')` 도 검증기가 함께 스캔한다.
 - [ ] 키를 추가·수정·삭제했으면 `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` 로 `version` +1 · `updatedAt`(KST) 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인. (`--embed` 는 Step 5 부터 대상 없음.)
 - [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-- [ ] `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v52`) 후 PR·배포. 기기 캐시 `three-lines-diary_i18n_v1` 는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
+- [ ] `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v53`) 후 PR·배포. 기기 캐시 `three-lines-diary_i18n_v1` 는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
 - [ ] 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`). 스크립트는 `Path(__file__)` 기준 상대경로 — 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 - [ ] RTDB `/i18n` 규칙은 `.read: true` · `.write: false` · `.validate: "false"`(공개 읽기 전용) — 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만 바꾼다.
