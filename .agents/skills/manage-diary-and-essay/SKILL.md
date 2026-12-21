@@ -1,6 +1,6 @@
 ---
 name: manage-diary-and-essay
-description: 세 줄 일기·여백의 기록(?view=blog)·긴 글 쓰기(?view=write)의 React + Vite 단일 SPA 구조를 지키며 data/posts.json에 긴 글(trackId simpleEssay)을 원문 그대로 추가하고, Firebase Auth 로그인 강제(src/lib/firebaseAuth.ts·AuthModal.tsx)·authorUid 소유권·Firestore essays(🌐 visibility public / 🔒 private 본인만)·예전 localStorage tld_private_essays_v1 하위 호환·원탭 🌐↔🔒 전환(toggleVisibility)·인앱 브라우저 가드(src/lib/inAppBrowserGuard.ts)·공유 카드(src/lib/shareCard.js·blogShareCard.js)·세 뷰 설정 공유·✨ 이모지 데코레이터(src/lib/emoji-decorator.js, tld-v40)·Vite 해시 번들·public/sw.js 캐시(tld-v46→v46+)를 확인하고 PR·배포·검증·대시보드 동기화까지 끝내는 레시피.
+description: 세 줄 일기·여백의 기록(?view=blog)·긴 글 쓰기(?view=write)의 React + Vite 단일 SPA 구조를 지키며 data/posts.json에 긴 글(trackId simpleEssay)을 원문 그대로 추가하고, Firebase Auth 로그인 강제(src/lib/firebaseAuth.ts·AuthModal.tsx)·authorUid 소유권·Firestore essays(🌐 visibility public / 🔒 private 본인만)·예전 localStorage tld_private_essays_v1 하위 호환·원탭 🌐↔🔒 전환(toggleVisibility)·인앱 브라우저 가드(src/lib/inAppBrowserGuard.ts)·공유 카드(src/lib/shareCard.js·blogShareCard.js)·세 뷰 설정 공유·✨ 이모지 데코레이터(src/lib/emoji-decorator.js, tld-v40)·Vite 해시 번들·public/sw.js 캐시(tld-v47→v47+)를 확인하고 PR·배포·검증·대시보드 동기화까지 끝내는 레시피.
 ---
 
 # manage-diary-and-essay — 일기·긴 글·공유 카드 관리 레시피
@@ -13,7 +13,7 @@ description: 세 줄 일기·여백의 기록(?view=blog)·긴 글 쓰기(?view=
 - `id`는 바꾸지 않는다(직링크 `?post={id}`·`#/post/{id}` 둘 다 `id`로 글을 찾는다).
 - 허용 `trackId`는 정확히 **`"threeLineDiary"` | `"simpleEssay"`** 둘뿐이다. 《SimpleLife》 같은 옛 이름을 쓰지 않는다.
 - `src/lib/shareCard.js`(《세 줄 일기》)와 `src/lib/blogShareCard.js`(《여백의 기록》)는 **서로 덮어쓰지 않는다.**
-- 캐시 대상(프리캐시 목록·`index.html`·`public/*`)이 바뀌면 `public/sw.js` `CACHE_NAME`을 올린다(현재 `tld-v46` → `tld-v47` 이상).
+- 캐시 대상(프리캐시 목록·`index.html`·`public/*`)이 바뀌면 `public/sw.js` `CACHE_NAME`을 올린다(현재 `tld-v47` → `tld-v48` 이상).
 - **긴 글 인증은 Firebase Auth 하나다(2026-12-19)**: `src/lib/firebaseAuth.ts`(`TldFirebaseAuth`)·`src/components/common/AuthModal.tsx`·`src/context/AuthContext.tsx` 를 쓰고, write 뷰는 로그인 + `emailVerified` 전에는 `#authOverlay` 강제 모달로 막는다. PIN 비밀번호·SHA-256 해시·기기 프로필(`tld_author_db`)·`user_profile` 작성자 문서를 다시 넣지 않는다.
 - **글의 주인은 `authorUid === user.uid`**: 🌐 `visibility:'public'` · 🔒 `visibility:'private'` 모두 Firestore `essays/{id}` 에 저장한다. 🔒 는 보안 규칙상 로그인한 작성자 본인만 목록·상세에서 본다(공개 읽기는 `visibility != 'private'`). 본인 글만 원탭 `toggleVisibility(id)`(같은 문서 `visibility` 변경) · `updateEssay` · `removeEssay` 가 된다. 예전 `localStorage` `tld_private_essays_v1` 🔒 글은 하위 호환으로 읽히고 첫 로그인에 `authorUid` 가 채워지며 수정·전환 시 Firestore 로 올라간다.
 - **인앱 브라우저 가드**: 로그인 모달이 열릴 때 인앱(KAKAOTALK·NAVER·Instagram·Facebook·Line·Android WebView)이면 `src/lib/inAppBrowserGuard.ts`(`InAppBrowserGuard`)·`InAppGuard.tsx` 배너(외부 브라우저 열기 · 링크 복사)를 띄우고 Google 버튼은 안내 토스트로 막는다.
@@ -33,7 +33,7 @@ print('version', d.get('version'), 'tracks', d.get('tracks'), 'posts', len(d.get
 for p in d.get('posts', []):
     print(' -', p.get('id'), '|', p.get('trackId'), '|', p.get('date'), '|', p.get('title'), '| body', len(p.get('body','')), 'chars')
 PY
-grep -n "CACHE_NAME" public/sw.js       # 현재 tld-v46
+grep -n "CACHE_NAME" public/sw.js       # 현재 tld-v47
 ```
 
 ## 2. 긴 글 추가 (trackId `"simpleEssay"`)
@@ -118,14 +118,14 @@ python3 -m json.tool data/posts.json > /dev/null && echo "JSON OK"
 - **닮은 일기 · 비슷한 여백 (tld-v39 · 2026-12-20)**: `src/lib/textSimilarity.ts`(이관 원본 `assets/text-similarity.js` · Dashboard 사본과 동일 로직) — 토큰화(한국어 조사·어미 경량 정리 + 2글자 바이그램) · 역인덱스 검색(키워드+날짜) · TF-IDF 코사인. 일기 `flush()`/디바운스 저장은 그 날짜 1건만 `upsert()`, 지난 일기 카드·오늘 기록 위 칩은 `findSimilar(id, {topK:2, minScore:0.15})`(없으면 숨김 · 탭 시 해당 날짜 열기). 《여백의 기록》 `#postRelated`는 `relatedIds` 우선, 없으면 공개 목록 대상 `findSimilar` 상위 최대 2편(없으면 숨김).
 - **✨ 이모지 꾸미기 (tld-v40 · 2026-12-20)**: `src/lib/emoji-decorator.js` + `src/lib/emojiDecorator.ts`(원본 Dashboard 사본과 동일 사전 · 의존성 0) — 한/영/일 키워드 1,579개 · 중복 방지 · `EmojiPopup` 극단적 단순 팝업. 일기 유리판 카드 `#emojiDecoBtn`(`✨`, 마지막 포커스 줄/1번 줄), write 뷰 `.fw-photo-bar`의 `#emojiDecoBtn`(`✨ 이모지`, 본문 textarea). i18n 키 `emojiDecoBtn`·`emojiDecoAria`·`emojiDecoTitle`.
 
-## 4. `public/sw.js` 캐시 버전 상향 (tld-v46 Vite SPA)
+## 4. `public/sw.js` 캐시 버전 상향 (tld-v47 Vite SPA)
 
 ```bash
-sed -n 9,12p public/sw.js     # const CACHE_NAME = 'tld-v46';
+sed -n 9,12p public/sw.js     # const CACHE_NAME = 'tld-v47';
 ```
-- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v46` → `tld-v47`** (예: `sed -i "s/tld-v46/tld-v47/" public/sw.js`).
+- `CACHE_NAME`을 다음 번호로 올린다: **`tld-v47` → `tld-v48`** (예: `sed -i "s/tld-v47/tld-v48/" public/sw.js`).
 - `CORE_ASSETS` = `./`, `./index.html`, `./blog.html`, `./write.html`, `./manifest.webmanifest`, `./data/posts.json`, `./data/three-lines-diary_i18n.json`, 아이콘 4종(`apple-touch-icon.png`·`icon-192.png`·`icon-512.png`·`favicon-32.png`), `og-image.png`. 새 핵심 정적 자산(`public/` 루트 파일)을 추가하면 여기에도 넣는다. Vite 해시 번들(`/assets/index-*.js|css`)은 설치 시 `index.html` 을 파싱해 자동으로 프리캐시하므로 목록에 적지 않는다.
-- `fetch`: 같은 오리진 GET 만 다루고 외부 오리진(Firestore · Firebase Auth/gstatic · 웹폰트)은 `return` 으로 통과시킨다 — 이 가드를 빼면 외부 요청을 가로챈다. 네비게이션(`req.mode === 'navigate'`)은 Network-First + 캐시된 `index.html` SPA 셸 폴백, `/data/` 는 Network-First, 해시 번들·정적 자산은 Cache-First. `activate` 는 현재 `CACHE_NAME` 이외 캐시(이전 `tld-v44` 포함)를 삭제한다.
+- `fetch`: 같은 오리진 GET 만 다루고 외부 오리진(Firestore · Firebase Auth/gstatic · 웹폰트)은 `return` 으로 통과시킨다 — 이 가드를 빼면 외부 요청을 가로챈다. 네비게이션(`req.mode === 'navigate'`)은 Network-First + 캐시된 `index.html` SPA 셸 폴백, `/data/` 는 Network-First, 해시 번들·정적 자산은 Cache-First. `activate` 는 현재 `CACHE_NAME` 이외 캐시(이전 `tld-v46` 포함)를 삭제한다.
 - 등록은 `src/main.tsx` 가 프로덕션 빌드(`import.meta.env.PROD`)에서만 `navigator.serviceWorker.register(BASE_URL + 'sw.js')` 로 한다.
 - `og-image.png`를 교체하면 `index.html` meta의 `?v=4` 도 올린다.
 
@@ -166,7 +166,7 @@ sed -n 9,12p public/sw.js     # const CACHE_NAME = 'tld-v46';
 - [ ] 공개↔비공개 전환 후 같은 id 중복 0건 · 실패 시 롤백
 
 [배포 — dev → main PR]
-- [ ] public/sw.js CACHE_NAME을 tld-v46+로 상향, 새 핵심 정적 자산은 CORE_ASSETS에 추가(현재 tld-v46)
+- [ ] public/sw.js CACHE_NAME을 tld-v47+로 상향, 새 핵심 정적 자산은 CORE_ASSETS에 추가(현재 tld-v47)
 - [ ] 클린 npm ci → npm run typecheck → npm run build → vite preview 390×844: diary + ?view=blog + ?view=write, 라이트/다크, 404 0 · 콘솔 에러 0 · 가로 넘침 0px · URL 호환 리다이렉트
 - [ ] dev 푸시 → dev → main PR → CI 초록불 → 소유자 머지 후 Actions Deploy to GitHub Pages 확인
 - [ ] raw HTTP 200 + MD5 일치 → 라이브 HTTP 200 + sw.js 새 CACHE_NAME + 라이브 Playwright
@@ -183,7 +183,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (`--embed` 는 정본 JSON 을 빌드가 직접 import 하므로 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v46`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v47`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 ---
