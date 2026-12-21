@@ -1,0 +1,387 @@
+/* pwa-install.css — 📲 앱 설치(홈 화면 추가) 안내 공용 바텀시트 (PwaInstallSheet · PR #19)
+ *
+ *  PwaInstallSheet.tsx 와 이 파일 한 쌍을 복사하면 다른 프로젝트에서도 그대로 동작한다.
+ *   - `.fs-backdrop` / `.fs-sheet` 톤 위에 얹는 iOS풍 둥근 카드 바텀시트 (라이트/다크)
+ *   - 상단 배지(standalone) · 원클릭 설치 버튼(beforeinstallprompt) · 2세그먼트 탭(iOS ↔ Android)
+ *   - 브라우저별 안내 카드 · 하단 `🔗 현재 주소 복사` 버튼
+ *   - 앱 셸(`.app-shell[data-view]`)이 있으면 뷰별 롱 바텀시트 규칙보다 우선해 내용 높이만큼 올라온다
+ */
+
+.pwa-backdrop {
+  z-index: 10005;
+}
+
+/* 앱 셸 안에서는 화면 맨 아래에 밀착한 롱 바텀시트 (뷰 스코프 `.fs-backdrop .fs-sheet` 규칙을 덮는다) */
+html body .app-shell[data-view] .pwa-backdrop {
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  transition: opacity 0.28s ease;
+}
+
+html body .app-shell[data-view] .pwa-backdrop .pwa-sheet,
+.pwa-backdrop .pwa-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  min-height: 0;
+  max-height: 92dvh;
+  margin: 0;
+  padding: 14px 16px max(20px, env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(250, 253, 251, 0.97) 0%, rgba(240, 247, 243, 0.95) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: 0 -14px 44px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: var(--ink, #161a22);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  transform: translateY(100%);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html body .app-shell[data-view] .pwa-backdrop.open .pwa-sheet,
+.pwa-backdrop.open .pwa-sheet {
+  transform: translateY(0);
+}
+
+html[data-theme="dark"] .app-shell[data-view] .pwa-backdrop .pwa-sheet,
+html[data-theme="dark"] .pwa-backdrop .pwa-sheet {
+  border-color: rgba(255, 255, 255, 0.12);
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(24, 30, 39, 0.97) 0%, rgba(15, 19, 26, 0.96) 100%);
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--ink, #eef1f6);
+}
+
+/* ── 헤더 ─────────────────────────────────────────────────────────────── */
+.pwa-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 10px;
+}
+
+.pwa-head-text {
+  min-width: 0;
+}
+
+.pwa-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ink, #161a22);
+  overflow-wrap: anywhere;
+}
+
+.pwa-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--soft, #5c6575);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.pwa-close {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  margin: -4px -4px 0 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--soft, #5c6575);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pwa-close:active {
+  background: var(--press, rgba(11, 143, 122, 0.1));
+  color: var(--ink, #161a22);
+}
+
+/* ── 상단 배지 · 원클릭 설치 버튼 ─────────────────────────────────────── */
+.pwa-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pwa-badge-standalone {
+  border: 1px solid rgba(11, 143, 122, 0.35);
+  background: rgba(16, 185, 129, 0.14);
+  color: #065f46;
+}
+
+html[data-theme="dark"] .pwa-badge-standalone {
+  border-color: rgba(62, 201, 174, 0.4);
+  background: rgba(62, 201, 174, 0.16);
+  color: #a7f3d0;
+}
+
+.pwa-native-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(11, 143, 122, 0.45);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(16, 168, 144, 0.28) 0%, rgba(11, 143, 122, 0.16) 100%);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.72), 0 5px 14px rgba(11, 143, 122, 0.14);
+  color: #064e43;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.16s ease;
+}
+
+html[data-theme="dark"] .pwa-native-btn {
+  border-color: rgba(62, 201, 174, 0.48);
+  background: linear-gradient(135deg, rgba(62, 201, 174, 0.26) 0%, rgba(44, 176, 150, 0.14) 100%);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.24), 0 5px 16px rgba(0, 0, 0, 0.28);
+  color: #a7f3d0;
+}
+
+/* ── 2세그먼트 탭 🍎 iOS ↔ 🤖 Android ──────────────────────────────────── */
+.pwa-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  margin: 0 0 10px;
+  border: 1px solid var(--line, rgba(22, 26, 34, 0.12));
+  border-radius: 16px;
+  background: rgba(22, 26, 34, 0.06);
+}
+
+html[data-theme="dark"] .pwa-tabs {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pwa-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--soft, #5c6575);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pwa-tab.active {
+  background: #ffffff;
+  color: var(--ink, #161a22);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="dark"] .pwa-tab.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.36);
+}
+
+/* ── 브라우저별 안내 카드 ─────────────────────────────────────────────── */
+.pwa-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pwa-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(22, 26, 34, 0.12));
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="dark"] .pwa-card {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.pwa-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink, #161a22);
+  overflow-wrap: anywhere;
+}
+
+.pwa-rec {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(11, 143, 122, 0.14);
+  color: var(--accent, #0b8f7a);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .pwa-rec {
+  background: rgba(62, 201, 174, 0.2);
+  color: #8ff5df;
+}
+
+.pwa-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pwa-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink, #161a22);
+  overflow-wrap: anywhere;
+}
+
+.pwa-step-num {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 143, 122, 0.14);
+  color: var(--accent, #0b8f7a);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+html[data-theme="dark"] .pwa-step-num {
+  background: rgba(62, 201, 174, 0.2);
+  color: #8ff5df;
+}
+
+.pwa-step-text {
+  min-width: 0;
+}
+
+/* ── 하단 유틸리티 🔗 현재 주소 복사 ──────────────────────────────────── */
+.pwa-copy-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line, rgba(22, 26, 34, 0.12));
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.05);
+  color: var(--ink, #161a22);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.16s ease;
+}
+
+html[data-theme="dark"] .pwa-copy-btn {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.pwa-native-btn:active,
+.pwa-copy-btn:active,
+.pwa-tab:active {
+  transform: scale(0.985);
+}
+
+.pwa-status {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--soft, #5c6575);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .app-shell[data-view] .pwa-backdrop {
+    transition: opacity 0.18s linear;
+  }
+  html body .app-shell[data-view] .pwa-backdrop .pwa-sheet,
+  .pwa-backdrop .pwa-sheet {
+    transition: transform 0.18s ease-out;
+  }
+  .pwa-tab,
+  .pwa-native-btn,
+  .pwa-copy-btn {
+    transition: none;
+  }
+}

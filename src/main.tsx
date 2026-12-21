@@ -11,6 +11,7 @@ import './styles/write.css';
 import './styles/app.css';
 import './styles/font-size.css';
 import './styles/font-select.css';
+import './styles/pwa-install.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -23,7 +24,7 @@ createRoot(rootElement).render(
   </StrictMode>,
 );
 
-// Service Worker 등록 — 프로덕션 빌드(dist/)에서만. public/sw.js (tld-v55) 가 해시 번들·앱 셸을 프리캐시한다.
+// Service Worker 등록 — 프로덕션 빌드(dist/)에서만. public/sw.js (tld-v56) 가 해시 번들·앱 셸을 프리캐시한다.
 // 개발 서버(HMR)에서는 캐시 간섭을 막기 위해 등록하지 않는다.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
