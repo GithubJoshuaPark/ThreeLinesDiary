@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import ExportSheet from '../components/diary/ExportSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
@@ -40,7 +41,7 @@ function shortDateKey(dk: string): string {
 /**
  * 📔 일기 뷰 — 세 줄 일기 본체 (Step 3 · 라이브 index.html 마크업/동작 이관)
  *
- *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
+ *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 줄 위 작은 회색 타이틀 .line-title(PR #15) · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
  *  · 어제의 우선순위 단일 배너(#priorityChip) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
@@ -306,33 +307,55 @@ export default function DiaryView() {
 
   const pastEmpty = pastOpen && pastVisibleItems.length === 0;
 
-  const renderLine = (n: DiaryLineIndex) => (
-    <textarea
-      key={n}
-      ref={(el) => {
-        lineRefs.current[n - 1] = el;
-      }}
-      className="line"
-      data-line={n}
-      data-testid={`diary-line-${n}`}
-      rows={1}
-      value={lines[n - 1]}
-      placeholder={t(`phLine${n}`) || ['오늘 마음에 남은 것', '감사한 것 하나', '내일의 우선순위 하나'][n - 1]}
-      aria-label={t(`phLine${n}`) || ['오늘 마음에 남은 것', '감사한 것 하나', '내일의 우선순위 하나'][n - 1]}
-      autoComplete="off"
-      autoCapitalize="off"
-      spellCheck={false}
-      enterKeyHint={n === 3 ? 'done' : 'next'}
-      onFocus={(event) => {
-        lastFocusedLineRef.current = event.currentTarget;
-      }}
-      onChange={(event) => {
-        const el = event.currentTarget;
-        setLine(n, el.value);
-        autoGrow(el);
-      }}
-    />
-  );
+  /* ── 줄 입력 필드 (PR #15) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
+        <textarea> 의 placeholder 는 제거해 빈 칸에서 타이틀과 중복되지 않게 한다(aria-label 유지 ·
+        라벨 클릭 시 htmlFor → 해당 textarea 포커스). 3번째 줄은 .line3-wrap 이 textarea 와 #rankBtn 만
+        감싸 타이틀이 등급 버튼과 겹치지 않는다. ── */
+  const renderLine = (n: DiaryLineIndex, extra?: ReactNode) => {
+    const title = t(`phLine${n}`) || ['오늘 마음에 남은 것', '감사한 것 하나', '내일의 우선순위 하나'][n - 1];
+    const textarea = (
+      <textarea
+        key={n}
+        id={`diaryLine${n}`}
+        ref={(el) => {
+          lineRefs.current[n - 1] = el;
+        }}
+        className="line"
+        data-line={n}
+        data-testid={`diary-line-${n}`}
+        rows={1}
+        value={lines[n - 1]}
+        aria-label={title}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        enterKeyHint={n === 3 ? 'done' : 'next'}
+        onFocus={(event) => {
+          lastFocusedLineRef.current = event.currentTarget;
+        }}
+        onChange={(event) => {
+          const el = event.currentTarget;
+          setLine(n, el.value);
+          autoGrow(el);
+        }}
+      />
+    );
+    return (
+      <div className="line-field" key={n}>
+        <label className="line-title" htmlFor={`diaryLine${n}`}>
+          {title}
+        </label>
+        {extra ? (
+          <div className="line3-wrap">
+            {textarea}
+            {extra}
+          </div>
+        ) : (
+          textarea
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -429,8 +452,8 @@ export default function DiaryView() {
         <section className="glass" aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'}>
           {renderLine(1)}
           {renderLine(2)}
-          <div className="line3-wrap">
-            {renderLine(3)}
+          {renderLine(
+            3,
             <button
               id="rankBtn"
               type="button"
@@ -447,8 +470,8 @@ export default function DiaryView() {
               }}
             >
               {rank}
-            </button>
-          </div>
+            </button>,
+          )}
           <div className="emoji-deco-row">
             <button
               type="button"

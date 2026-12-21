@@ -1,6 +1,6 @@
 ---
 name: verify-mobile-390
-description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v51)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
+description: 세 줄 일기 React + Vite 단일 SPA(index.html · ?view=blog · ?view=write · public/sw.js tld-v52)를 Node 22 `npm run build` + `vite preview`(또는 라이브)에서 390×844 Playwright로 열어 일기 저장·새로고침 유지, 라이트/다크, 더보기 시트, 공유 카드(1080×1350), 연간 회고, 세 뷰 설정 공유, 긴 글(로그인 강제·Firestore·🔒 나만보기·원탭 전환), 🧹 로컬캐시 초기화의 사용자 데이터 보존, URL 호환 리다이렉트, 404 0 · 콘솔 에러 0건, 가로 넘침 0px을 확인하는 실화면 검증 레시피.
 ---
 
 # verify-mobile-390 — 390×844 실화면 검증 레시피 (세 줄 일기)
@@ -28,11 +28,11 @@ npm ci
 npm run typecheck                                  # 0 errors
 npm run build                                      # typecheck + vite build → dist/
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
-# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v51 는 프로덕션 빌드에서만 등록)
+# → http://127.0.0.1:4173/ThreeLinesDiary/   (SW public/sw.js tld-v52 는 프로덕션 빌드에서만 등록)
 ```
 
 - `python3 -m http.server` 로 루트를 여는 방식은 더 이상 동작하지 않는다(Vite 엔트리·`/src/main.tsx`·`public/` 복사는 빌드/프리뷰가 담당).
-- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v51) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
+- 현재 구조 체크: `dist/index.html`(Vite 엔트리) · `dist/assets/index-<hash>.js|css` · `dist/sw.js`(tld-v52) · `dist/blog.html`·`dist/write.html`(호환 리다이렉트) · `dist/data/*` · `dist/assets/splash/*`.
 
 ## 2. 검증 스크립트 템플릿
 
@@ -233,8 +233,8 @@ python3 /tmp/verify390-tld/verify_tld_390.py https://githubjoshuapark.github.io/
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v51`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
-2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v51`) 확인.
+1. 같은 스크립트에 라이브 URL을 넘긴다. `public/sw.js`(`tld-v52`)는 **네비게이션 Network-First** 로 앱 셸을 새로 받지만, 오프라인 캐시·이전 `tld-v41` 정리를 확인하려면 새 컨텍스트로 연다.
+2. `curl -s https://githubjoshuapark.github.io/ThreeLinesDiary/sw.js | head -3` 로 새 `CACHE_NAME`(현재 `tld-v52`) 확인.
 3. 응답 HTML이 로컬 `dist/index.html` 과 일치하는지(해시 번들 이름·메타) 확인하고, `?view=blog`·`?view=write`·호환 `blog.html?post=`·`write.html?edit=` 가 정상 동작하는지 확인한다(→ `../../rules/01-deploy-and-verify.md` E).
 4. 실사용자 안내: 재배포 후 옛 화면이면 `··· → 🧹 로컬캐시 초기화` 또는 홈 화면 앱을 완전히 닫고 다시 열기.
 
@@ -320,7 +320,7 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 1. `data/three-lines-diary_i18n.json`의 `strings.ko`에 키를 추가·수정한다(빈 값 금지). `public/data/three-lines-diary_i18n.json` 사본도 같게 맞춘다. React 컴포넌트에서 `t('key')`(또는 `tldT('key')`)로 참조한다.
 2. `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` → 변경 시 `version` +1·`updatedAt` 갱신 → RTDB `/i18n/three-lines-diary` 반영 → 공개 GET 확인. (정본 JSON 은 Vite 빌드가 직접 import 하므로 `--embed` 대상 없음.)
 3. `python3 scripts/validate_i18n.py --all` PASS(exit 0): 스키마·`src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v51`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
+4. `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v52`) 후 PR·배포. 라이브 390×844에서 `localStorage['three-lines-diary_i18n_v1']` 기록·RTDB `version.json` HTTP 200을 확인한다.
 5. 인증 키·토큰은 저장소에 넣지 않는다. 스크립트 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 
 
@@ -493,3 +493,20 @@ UI 문구·라벨을 추가·수정하면 같은 작업에서 반드시 함께 �
 | 131 | i18n · SW | i18n 변경 없음(`version 8` · ko/en/ja 각 102키) · `public/sw.js` `CACHE_NAME = 'tld-v51'` · `caches.keys()` `['tld-v51']` · `.github/workflows/ci-vite.yml` `tld-v51` |
 
 - 대표 스크린샷: `downloads/tld-autogrow-390.png`(390×844 @3x full-page · 라이트 ko · 글자 크기 +2 · 세 줄 모두 5줄 이상 확장 · 3번째 줄 `#rankBtn` A).
+
+## 20. 🏷️ 각 줄 위 작은 회색 타이틀 표시 검증 (2026-12-21 · PR #15 · tld-v52)
+
+`vite preview` 390×844 새 컨텍스트에서 `.glass .line-title` 3개와 `.glass .line` 3개의 텍스트 · 연결(`for` ↔ `id`) · `placeholder` 속성 부재 · 계산 스타일 · 위치(`label.bottom <= textarea.top`) · 색 대비를 잰다(콘솔/pageerror 0 · 4xx 0 · 가로 넘침 0px 공통).
+
+| # | 확인 | 합격 기준 |
+|---|---|---|
+| 132 | 초기 구조 (ko · 라이트 · 빈 칸) | `.glass .line-field` 3개 · 각 위 `<label class="line-title">` 3개(`오늘 마음에 남은 것` / `감사한 것 하나` / `내일의 우선순위 하나`) · `for=diaryLine1~3` ↔ `textarea id=diaryLine1~3` · `placeholder` 속성 null · `aria-label` 동일 문구 유지 · 빈 칸에서 `.glass` 안 문구 중복 각 1회 · 타이틀 하단→입력칸 상단 간격 3px · 좌측 +2px 정렬 · `.line-field` 간 12px |
+| 133 | 타이틀 스타일 · 대비 (라이트) | `display: block` · `font-weight: 500` · `color: rgb(92, 101, 117)`(`--soft` `#5c6575`) · `font-size: 14.42px`(기본 12.42px = 11.5px×1.08 + 기본 +2px) · `cursor: text` · `user-select: none` · `margin: 0 0 3px 2px` · 유리판 위 대비 5.77 이상 |
+| 134 | 3번째 줄 `#rankBtn` | 타이틀 하단 363.95 ≤ `.line3-wrap` 상단 366.95 · `#rankBtn` wrap 기준 top 6px(372.95) · 타이틀과 비겹침 · `.line` `padding-right: 44px`(콘텐츠 오른쪽 301 ≤ 버튼 왼쪽 313) · 클릭 순환 A→B→C→A + `우선순위 등급` 토스트 · 클릭 후에도 비겹침 |
+| 135 | 라벨 클릭 포커스 | `.line-title` 1·2·3 클릭 → `document.activeElement.id` 가 `diaryLine1`·`diaryLine2`·`diaryLine3` · 줄 확장 후에도 동일 |
+| 136 | 다국어 전환 | 더보기 → `[data-testid="more-lang"]` 순환 ko→en(`What stayed with me today` / `One thing I am thankful for` / `Tomorrow's top priority`)→ja(`今日心に残ったこと` / `感謝していること一つ` / `明日の優先順位一つ`)→ko 즉시 갱신 · `aria-label` 도 동일 · `placeholder` 속성 null 유지 |
+| 137 | PR #14 동적 세로 확장과 조화 | 1·3번째 줄에 5줄 이상 입력 → 높이 459 / 500px · `scrollHeight === clientHeight`(458 / 499) · `overflowY: hidden` · `.glass` 카드 331→1186px · 타이틀은 각 입력칸 위 3px 유지 · `#rankBtn` 타이틀 비겹침 · 글자 크기 +6 → 타이틀 18.42px · 줄 높이 639 / 688px 재계산 · 줄 비우면 52px 복귀 |
+| 138 | 다크 모드 | `html[data-theme="dark"]` · 타이틀 `color: rgb(154, 163, 178)`(`--soft` `#9aa3b2`) · 유리판 위 대비 6.76 이상 · 세 줄(133 / 52 / 92px) 모두 `scrollHeight === clientHeight` · `#rankBtn` 비겹침 · 가로 넘침 0px |
+| 139 | i18n · SW | i18n 키 변경 없음(`version 8` · ko/en/ja 각 102키) · `public/sw.js` `CACHE_NAME = 'tld-v52'` · `caches.keys()` `['tld-v52']` · `.github/workflows/ci-vite.yml` `tld-v52` |
+
+- 대표 스크린샷: `downloads/tld-line-titles-390.png`(라이트 · 1번째 줄 문장 · 2번째 줄 빈 칸에 타이틀만 · 3번째 줄 2줄 + `#rankBtn` A), `downloads/tld-line-titles-dark-390.png`(다크 · 세 줄 입력 + 타이틀 3개).

@@ -193,8 +193,17 @@ html[data-theme="dark"] [data-view="diary"] .face-stage.is-glowing .face-btn {bo
   appearance: none;
   -webkit-appearance: none;
   transition: border-color .2s ease;}
-[data-view="diary"] .line + .line {margin-top: 12px;}
-[data-view="diary"] .line::placeholder {color: var(--hint); opacity: 1;}
+[data-view="diary"] .line-field + .line-field {margin-top: 12px;}
+[data-view="diary"] .line-title {display: block;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: .01em;
+  color: var(--soft);
+  margin: 0 0 3px 2px;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;}
 [data-view="diary"] .line:focus {border-bottom-color: var(--accent);}
 [data-view="diary"] .tap {display: inline-flex;
   align-items: center;
@@ -544,7 +553,7 @@ html[data-theme="dark"] [data-view="diary"] #priorityChip.is-cancel {background:
   font-size: 13px;}
 [data-view="diary"] #priorityChip.priority-banner .pc-text {flex: 1 1 auto;
   min-width: 0;}
-[data-view="diary"] .line3-wrap {position: relative; margin-top: 12px;}
+[data-view="diary"] .line3-wrap {position: relative;}
 [data-view="diary"] .line3-wrap .line {padding-right: 44px;}
 [data-view="diary"] #rankBtn {position: absolute;
   right: 2px;
