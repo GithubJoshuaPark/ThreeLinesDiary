@@ -8,7 +8,7 @@ import { useFontSize, type FontSizeBadgeState } from '../hooks/useFontSize';
  *
  * AppLayout 아래 3개 뷰(Diary · Blog · Write)가 같은 `tld_font` · `tld_font_size_step` 설정을 공유한다.
  *  - 글씨체 7종 (`tld_font` · `--app-font` · `--font-scale`) — MoreSheet `✍🏻 글씨체 고르기` → FontSelectModal 1벌
- *  - 글자 크기 4단계 (`tld_font_size_step` · 0/+2/+4/+6px) — MoreSheet `🔠 글자 크기` → FontSizeToggle 1벌 + 배지
+ *  - 글자 크기 4단계 (`tld_font_size_step` · 0/+2/+4/+6px · 저장 값 없으면 기본 step 1 = +2px) — MoreSheet `🔠 글자 크기` → FontSizeToggle 1벌 + 배지
  *  - 글씨체를 바꾸면 라이브 `FontSelect.onChange` 와 같이 `rebase()` 후 `fontRevision` 을 올려 뷰가 높이를 다시 맞춘다.
  */
 
