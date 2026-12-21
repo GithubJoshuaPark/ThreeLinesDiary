@@ -10,6 +10,8 @@
  *           `uploadEssayImage` (asia-northeast3 · 서버가 `essays/{uid}/{postId}/{fileName}` 강제 저장)
  *           → 기기 IndexedDB 캐시 PickleImageCache(db `tld_image_cache_v1` · store `images`)
  *  - 사진 삭제 : Callable `deleteEssayImages` (작성자 소유 경로만 서버에서 일괄 삭제 + IndexedDB 캐시 정리)
+ *  - 사진 공개 범위 : Callable `updateEssayImageVisibility` (작성자 소유 사진의 customMetadata.visibility 를
+ *           서버에서 일괄 갱신 · 20개씩 청크 · Step 4-b PR #22 — 클라이언트 Storage SDK updateMetadata 제거)
  *  - 인라인 토큰 : 본문의 `![사진](local://${localId}#w=70)` 를 저장 시 `![사진](storage://${path}#w=70)` 로 치환
  *  문서 필드: id, trackId:"simpleEssay", title, body, excerpt, author, authorUid, date, locationLine,
  *            visibility, createdAt, updatedAt, tags, keywords, embedding, relatedIds, images[]
@@ -45,10 +47,12 @@ type AnyRecord = Record<string, any>;
 export const COLLECTION = 'essays';
 export const TRACK = 'simpleEssay';
 export const STATIC_URL = 'data/posts.json';
-/** Firebase Functions 리전 — `uploadEssayImage` · `deleteEssayImages` Callable (§functions/index.js) */
+/** Firebase Functions 리전 — `uploadEssayImage` · `deleteEssayImages` · `updateEssayImageVisibility` Callable (§functions/index.js) */
 export const FIREBASE_REGION = 'asia-northeast3';
 const FN_UPLOAD_IMAGE = 'uploadEssayImage';
 const FN_DELETE_IMAGES = 'deleteEssayImages';
+const FN_UPDATE_VISIBILITY = 'updateEssayImageVisibility';
+const VISIBILITY_BATCH_MAX = 20; /* Callable `updateEssayImageVisibility` 한 번에 최대 20개 경로 */
 
 export const PRIVATE_KEY = 'tld_private_essays_v1'; /* 예전 🔒 나만보기 글 배열 (JSON) — 하위 호환으로 읽기만 */
 export const AUTHOR_KEY = 'tld_essay_author_v1'; /* 마지막으로 쓴 닉네임 (편의용) */
@@ -60,7 +64,6 @@ const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
 export const IMAGE_CACHE_DB = 'tld_image_cache_v1';
 export const IMAGE_CACHE_STORE = 'images';
 const IMAGE_CACHE_MAX = 80;
-const IMAGE_STORAGE_PREFIX = 'essays';
 
 PickleImageCache.configure({ dbName: IMAGE_CACHE_DB, storeName: IMAGE_CACHE_STORE, maxEntries: IMAGE_CACHE_MAX });
 
@@ -749,7 +752,9 @@ export function deleteEssayImages(
     });
 }
 
-/* 이미지 customMetadata.visibility 를 글의 공개 범위와 동기화 — 🌐 공개: 익명 read 200 / 🔒 비공개: 403 */
+/* Function `updateEssayImageVisibility({ paths, visibility })` — 작성자 소유 사진의 customMetadata.visibility 를
+ * 서버에서 일괄 갱신(🌐 공개: 익명 read 200 / 🔒 비공개: 403). 한 번에 최대 20개 — 초과 시 20개씩 나눠 호출한다.
+ * 반환: { updated:[path], failed:[{path, code, message}] } (Callable 응답 { ok, updated, failed } → 기존 형태로 변환) */
 export function updateEssayImageVisibility(
   paths: string[],
   visibility: EssayVisibility,
@@ -757,36 +762,42 @@ export function updateEssayImageVisibility(
   const list = (Array.isArray(paths) ? paths : []).filter(Boolean).map(String);
   const targetVis: EssayVisibility = visibility === 'public' ? 'public' : 'private';
   if (!list.length) return Promise.resolve({ updated: [], failed: [] });
-  return loadFirebase().then((fb) => {
-    const S = fb.sts;
-    const updated: string[] = [];
-    const failed: Array<{ path: string; code: string; message: string }> = [];
-    let chain: Promise<void> = Promise.resolve();
-    list.forEach((path) => {
-      chain = chain.then(() => {
-        const parts = path.split('/');
-        const meta: Record<string, string> = { visibility: targetVis };
-        if (parts.length >= 4 && parts[0] === IMAGE_STORAGE_PREFIX) {
-          meta.uid = parts[1];
-          meta.postId = parts[2];
-        }
-        return withTimeout(S.updateMetadata(S.ref(fb.storage, path), { customMetadata: meta }), FS_TIMEOUT_MS).then(
-          () => {
-            updated.push(path);
-          },
-          (err: { code?: string; message?: string }) => {
-            const code = String((err && err.code) || '');
-            if (code.indexOf('object-not-found') >= 0) {
-              updated.push(path);
-              return;
-            }
-            failed.push({ path, code, message: String((err && err.message) || err) });
-          },
+  const chunks: string[][] = [];
+  for (let i = 0; i < list.length; i += VISIBILITY_BATCH_MAX) chunks.push(list.slice(i, i + VISIBILITY_BATCH_MAX));
+  return loadFirebase()
+    .then((fb) => {
+      const callable = fb.fn.httpsCallable(fb.functions, FN_UPDATE_VISIBILITY);
+      const updated: string[] = [];
+      const failed: Array<{ path: string; code: string; message: string }> = [];
+      let chain: Promise<void> = Promise.resolve();
+      chunks.forEach((chunk) => {
+        chain = chain.then(() =>
+          withTimeout(Promise.resolve(callable({ paths: chunk, visibility: targetVis })), FS_TIMEOUT_MS).then(
+            (res: { data?: { updated?: string[]; failed?: Array<{ path?: string; code?: string; message?: string }> } }) => {
+              const data = (res && res.data) || {};
+              const chunkFailed = (Array.isArray(data.failed) ? data.failed : []).map((f) => ({
+                path: String((f && f.path) || ''),
+                code: String((f && f.code) || ''),
+                message: String((f && f.message) || ''),
+              }));
+              const failedPaths: Record<string, boolean> = {};
+              chunkFailed.forEach((f) => {
+                if (f.path) failedPaths[f.path] = true;
+              });
+              const chunkUpdated = Array.isArray(data.updated)
+                ? data.updated.map(String)
+                : chunk.filter((p) => !failedPaths[p]);
+              chunkUpdated.forEach((p) => updated.push(p));
+              chunkFailed.forEach((f) => failed.push(f));
+            },
+          ),
         );
       });
+      return chain.then(() => ({ updated, failed }));
+    })
+    .catch((err) => {
+      throw mapCallableError(err);
     });
-    return chain.then(() => ({ updated, failed }));
-  });
 }
 
 function fetchPublicImageBlob(image: Partial<EssayImage> | null | undefined): Promise<Blob> {
