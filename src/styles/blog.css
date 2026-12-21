@@ -253,20 +253,25 @@ html[data-theme="dark"] [data-view="blog"] .vis-badge.vis-public {border-color: 
   letter-spacing: -.003em;
   color: var(--ink);}
 [data-view="blog"] .post-body .para + .para {margin-top: 1.5em;}
-/* Step 3 — 본문 인라인 사진 토큰 `![alt](storage://{path}#w={pct})` — 폭은 인라인 style(width: {pct}%) */
+/* Step 3 — 본문 인라인 사진 토큰 `![alt](storage://{path}#w={pct})` — 폭은 인라인 style(width: {pct}%)
+   PR #22 — 사방 가장자리 페더링: 가로·세로 교차 mask-image 로 모서리가 배경에 은은하게 녹아든다(라이트·다크 공통).
+   회색 바탕(--line)과 그림자가 투명 페더 가장자리에 비치지 않도록 background transparent · box-shadow none. */
 [data-view="blog"] .post-body .post-inline-img {display: block;
   max-width: 100%;
   height: auto;
   margin: 16px 0;
   border-radius: 18px;
-  background: var(--line);
-  box-shadow: 0 14px 34px rgba(22, 26, 34, .14);
+  background: transparent;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-composite: intersect;
   cursor: zoom-in;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition: transform .18s ease;}
 [data-view="blog"] .post-body .post-inline-img:active {transform: scale(.985);}
-html[data-theme="dark"] [data-view="blog"] .post-body .post-inline-img {box-shadow: 0 16px 38px rgba(0, 0, 0, .55);}
 [data-view="blog"] .post-body .post-inline-skeleton {display: block;
   max-width: 100%;
   aspect-ratio: 4 / 3;
