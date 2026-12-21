@@ -5,7 +5,7 @@ import type { UiLang } from '../types/diary';
  * PickleFontSize — 공통 4단계 글자 크기 순환토글 훅 (라이브 `assets/font-size-toggle.js` 이관, Step 4)
  *
  *  라이브와 같은 것:
- *   - `localStorage` 키 `tld_font_size_step` · 단계 [0, +2, +4, +6]px (index · blog · write 공유)
+ *   - `localStorage` 키 `tld_font_size_step` · 단계 [0, +2, +4, +6]px (index · blog · write 공유 · 저장 값이 없으면 첫 방문 기본 step 1 = +2px)
  *   - `html` 의 `--fs-delta` 변수 · `data-fs-step` 속성 · DOM 텍스트 요소(텍스트 있는 요소 + textarea/input) 스케일
  *   - 제외 선택자 `.pkl-fs-btn`, `.pkl-fs-badge`, `[data-fs-lock]` + 세 페이지 라이브 exclude 목록
  *     (본체 상단·달력·더보기 등 / blog `.head`·`.post-actions` 등 / write `.fw-*`·`.vis-desc` 등)
@@ -16,6 +16,8 @@ import type { UiLang } from '../types/diary';
  */
 
 export const FONT_SIZE_STEPS = [0, 2, 4, 6] as const;
+/** 저장된 값이 없을 때의 첫 방문 기본 step — 1(+2px), 노안 사용자 배려 (2026-12-21 사용자 지시) */
+export const FONT_SIZE_DEFAULT_STEP = 1;
 export const FONT_SIZE_STORAGE_KEY = 'tld_font_size_step';
 export const FONT_SIZE_BASE_EXCLUDE = ['.pkl-fs-btn', '.pkl-fs-badge', '[data-fs-lock]'];
 
@@ -183,12 +185,14 @@ export function fontSizeBadgeText(delta: number, lang: string): string {
 
 function readStoredStep(storageKey: string): number {
   try {
-    const saved = parseInt(localStorage.getItem(storageKey) || '0', 10);
+    const raw = localStorage.getItem(storageKey);
+    if (raw === null || raw === '') return FONT_SIZE_DEFAULT_STEP;
+    const saved = parseInt(raw, 10);
     if (saved >= 0 && saved < FONT_SIZE_STEPS.length) return saved;
   } catch {
-    /* 저장소 사용 불가 → 0단계 */
+    /* 저장소 사용 불가 → 기본 단계 */
   }
-  return 0;
+  return FONT_SIZE_DEFAULT_STEP;
 }
 
 export interface UseFontSizeOptions {

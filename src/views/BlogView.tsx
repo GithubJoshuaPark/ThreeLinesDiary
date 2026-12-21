@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
 import BlogShareCard from '../lib/blogShareCard';
+import { useBlogSearch } from '../hooks/useBlogSearch';
 import { shortDate, storageOf } from '../lib/essayStore';
 import { PickleImageCache } from '../lib/imageCache';
 import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../types/diary';
@@ -13,6 +14,7 @@ import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../
  * 📖 여백의 기록 — 긴 글 목록 · 글 읽기 (Step 3 · 라이브 blog.html + js/blog-app.js 이관)
  *
  *  · 목록 — 공개 🌐 글 + 로그인한 본인의 🔒 글 + 기본 글 (EssayContext: Firestore `essays` · 정적 posts.json)
+ *  · 검색 — 목록 상단 유리 검색바(.blog-search) · PickleTextSimilarity 역인덱스 토큰 검색 + 날짜/작성자/제목 보조 매칭
  *  · 읽기 — `?post={id}` · `#/post/{id}` 호환 라우팅 · 본문 문단 · WebP 갤러리(IndexedDB 캐시 히트 우선 · 라이트박스)
  *  · 이어서 읽기 · 비슷한 여백 — relatedIds 우선, 없으면 PickleTextSimilarity 코사인 유사도 상위 최대 2편
  *  · 작성자 전용 — 공개↔비공개 원탭 전환 · ✏️ 수정(→ ?edit=) · 🗑 삭제(두 번 눌러 확인)
@@ -124,6 +126,9 @@ export default function BlogView() {
   const user = auth.user;
   const uid = user?.uid || null;
 
+  const [blogQuery, setBlogQuery] = useState('');
+  const blogSearch = useBlogSearch(posts, blogQuery);
+  const visiblePosts = blogSearch.results;
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [toggling, setToggling] = useState(false);
@@ -407,8 +412,59 @@ export default function BlogView() {
               {listStatus}
             </p>
           ) : null}
+          {posts.length ? (
+            <div className="blog-search" id="blogSearchWrap" data-testid="blog-search-wrap">
+              <span className="blog-search-ico" aria-hidden="true">
+                🔍
+              </span>
+              <input
+                className="blog-search-input"
+                id="blogSearchInput"
+                type="search"
+                inputMode="search"
+                placeholder={t('blogSearchPh') || '제목·내용·작성자 검색'}
+                aria-label={t('blogSearchAria') || '여백의 기록 검색'}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                data-testid="blog-search"
+                value={blogQuery}
+                onChange={(event) => setBlogQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  } else if (event.key === 'Escape' && blogQuery) {
+                    event.preventDefault();
+                    setBlogQuery('');
+                  }
+                }}
+              />
+              {blogQuery ? (
+                <button
+                  className="blog-search-clear"
+                  id="blogSearchClear"
+                  type="button"
+                  aria-label={t('blogSearchClear') || '검색어 지우기'}
+                  data-testid="blog-search-clear"
+                  onClick={() => setBlogQuery('')}
+                >
+                  ×
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {blogSearch.active ? (
+            <p className="blog-search-note" id="blogSearchNote" role="status" aria-live="polite" data-testid="blog-search-note">
+              {visiblePosts.length
+                ? t('blogSearchCount', { count: visiblePosts.length }) || `검색 결과 ${visiblePosts.length}건`
+                : t('blogSearchEmpty', { q: blogSearch.query }) || `"${blogSearch.query}"에 맞는 글이 없어요.`}
+            </p>
+          ) : null}
           <ol className="post-list" id="postList" data-testid="post-list">
-            {posts.map((post, i) => {
+            {visiblePosts.map((post, i) => {
               const bi = visBadge(post);
               return (
                 <li className="post-li" key={post.id} style={{ ['--d' as string]: i * 70 + 'ms' }}>

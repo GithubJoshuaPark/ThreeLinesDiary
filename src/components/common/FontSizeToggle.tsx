@@ -9,7 +9,7 @@ export interface FontSizeToggleProps {
 /**
  * 🔠 글자 크기 4단계 순환토글 버튼 — 라이브 `PickleFontSize.mount(...)` 가 만들던 DOM
  * (`.pkl-fs-btn.pkl-fs-compact > .pkl-fs-label + .pkl-fs-dots`)과 같다.
- * 클릭할 때마다 기본(0) → +2 → +4 → +6 → 기본 순환. MoreSheet `step4Slot` 1곳에만 둔다.
+ * 클릭할 때마다 0 → +2 → +4 → +6 → 0 순환(첫 방문 기본값은 step 1 = +2px, `FONT_SIZE_DEFAULT_STEP`). MoreSheet `step4Slot` 1곳에만 둔다.
  */
 export default function FontSizeToggle({ step, label, onCycle }: FontSizeToggleProps) {
   return (

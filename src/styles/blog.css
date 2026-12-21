@@ -96,10 +96,76 @@ html[data-boot="post"] [data-view="blog"] #postView {display: none !important;}
 html[data-boot="post"] [data-view="blog"] #postLoading {display: block !important;}
 [data-view="blog"] .post-list {list-style: none;
   margin: 0;
-  padding: clamp(38px, 8vh, 76px) 0 0;
+  padding: clamp(18px, 3.6vh, 34px) 0 0;
   display: flex;
   flex-direction: column;
   gap: 18px;}
+/* ── 여백의 기록 검색 — 목록 상단 유리 검색바 (PR #8 · tld-v45) ───────────────────────── */
+[data-view="blog"] .blog-search {display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 0 4px 0 14px;
+  min-height: 48px;
+  background: var(--past-bg);
+  border: 1px solid var(--past-border);
+  border-radius: 18px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  transition: border-color .16s ease, box-shadow .16s ease;}
+[data-view="blog"] .blog-search:focus-within {border-color: var(--accent); box-shadow: 0 0 0 3px var(--press);}
+[data-view="blog"] .blog-search-ico {flex: 0 0 auto;
+  font-size: 15px;
+  line-height: 1;
+  opacity: .82;
+  margin-right: 8px;
+  -webkit-user-select: none;
+  user-select: none;}
+[data-view="blog"] .blog-search-input {flex: 1 1 auto;
+  min-width: 0;
+  height: 46px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(16px * var(--font-scale, 1));
+  line-height: 1.4;
+  padding: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+  -webkit-user-select: text;
+  user-select: text;}
+[data-view="blog"] .blog-search-input::placeholder {color: var(--hint); opacity: .85;}
+[data-view="blog"] .blog-search-input::-webkit-search-cancel-button,
+[data-view="blog"] .blog-search-input::-webkit-search-decoration {-webkit-appearance: none; appearance: none; display: none;}
+[data-view="blog"] .blog-search-clear {appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--soft);
+  font-family: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;}
+[data-view="blog"] .blog-search-clear:active {background: var(--press);}
+[data-view="blog"] .blog-search-clear:focus-visible {outline: 2px solid var(--accent); outline-offset: -2px;}
+[data-view="blog"] .blog-search-note {margin: 12px 4px 0;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: .01em;
+  color: var(--soft);
+  overflow-wrap: anywhere;}
 [data-view="blog"] .post-li {animation: rise .55s cubic-bezier(.22, 1, .36, 1) both; animation-delay: var(--d, 0ms);}
 @keyframes rise {from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }}
