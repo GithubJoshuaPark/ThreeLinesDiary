@@ -5,10 +5,10 @@ import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../compone
 import MissionSheet from '../components/diary/MissionSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import EmojiPopup from '../components/common/EmojiPopup';
+import FireflyCursor from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
-import { useCaretFirefly } from '../hooks/useCaretFirefly';
 import ShareCard from '../lib/shareCard';
 import { disposeFaceReaction, ensureTypingAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
@@ -42,7 +42,7 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 공유 카드 — 1080×1350 PNG (src/lib/shareCard.js ← assets/share-card.js 이관, MoreSheet 📤 공유하기)
  *  · 타이핑 리액션(PR #17 · 더보기 `✨ 타이핑 리액션` 토글) — 입력 시 도-레-미-파-솔-파-미-레 계이름 톤 +
  *    `#faceStage` 금빛 후광(is-glowing 520ms) · 이중 파동(.face-ripple / is-echo) · 머리 까딱(is-nodding),
- *    커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이(.caret-firefly · 1600ms 유휴 시 페이드아웃)
+ *    커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이(`FireflyCursor` 공용 컴포넌트 · PR #18 추출 · `.caret-firefly` · 1600ms 유휴 시 페이드아웃)
  */
 export default function DiaryView() {
   const {
@@ -81,17 +81,9 @@ export default function DiaryView() {
   const lineRefs = useRef<Array<HTMLTextAreaElement | null>>([null, null, null]);
   const lastFocusedLineRef = useRef<HTMLTextAreaElement | null>(null);
 
-  /* ── 타이핑 리액션 (PR #17) — `#faceStage` 아바타 반응 · `.glass` 위 커서 반딧불이 ── */
+  /* ── 타이핑 리액션 (PR #17 · PR #18 공용 FireflyCursor) — `#faceStage` 아바타 반응 · `.glass` 위 커서 반딧불이 ── */
   const faceStageRef = useRef<HTMLDivElement | null>(null);
   const glassRef = useRef<HTMLElement | null>(null);
-  const fireflyRef = useRef<HTMLSpanElement | null>(null);
-  const mirrorRef = useRef<HTMLDivElement | null>(null);
-  const { syncCaret, hideCaret } = useCaretFirefly({
-    enabled: typingFxEnabled,
-    glassRef,
-    fireflyRef,
-    mirrorRef,
-  });
 
   /* ── 타이핑 계이름 AudioContext 잠금 해제 — 첫 포인터 제스처에서 준비(iOS 대응) ── */
   useEffect(() => {
@@ -102,12 +94,11 @@ export default function DiaryView() {
     return () => document.removeEventListener('pointerdown', unlock);
   }, []);
 
-  /* ── ✨ 타이핑 리액션 토글을 끄면 열려 있던 후광·파동·까딱·반딧불이를 즉시 정리 ── */
+  /* ── ✨ 타이핑 리액션 토글을 끄면 열려 있던 후광·파동·까딱을 즉시 정리 (반딧불이는 FireflyCursor 가 스스로 숨김) ── */
   useEffect(() => {
     if (typingFxEnabled) return;
     disposeFaceReaction(faceStageRef.current);
-    hideCaret();
-  }, [typingFxEnabled, hideCaret]);
+  }, [typingFxEnabled]);
 
   const isToday = activeDateKey === today;
   const dateLabel = labelOfDate(dateFromKey(activeDateKey));
@@ -260,21 +251,8 @@ export default function DiaryView() {
           const el = event.currentTarget;
           setLine(n, el.value);
           autoGrow(el);
-          // PR #17: 사용자 타이핑(신뢰된 입력 · 삭제 제외)에만 계이름 톤 + 아바타 후광/파동/까딱
-          if (typingFxEnabled) {
-            const native = event.nativeEvent as InputEvent;
-            const inputType = native?.inputType || '';
-            if (native?.isTrusted && !inputType.startsWith('delete')) {
-              triggerTypingPulse(faceStageRef.current);
-            }
-          }
-          syncCaret(el, { pulse: true });
+          // PR #18: 계이름·아바타 리액션(onPulse)과 반딧불이 추적은 FireflyCursor 가 위임 리스너로 처리한다
         }}
-        onSelect={(event) => {
-          // 커서 이동(방향키 · 탭)에도 반딧불이가 따라온다 (펄스 없음)
-          syncCaret(event.currentTarget, { pulse: false });
-        }}
-        onBlur={() => hideCaret()}
       />
     );
     return (
@@ -441,14 +419,13 @@ export default function DiaryView() {
               <span aria-hidden="true">✨</span>
             </button>
           </div>
-          {/* PR #17: 커서 측정용 hidden mirror · 커서 좌측 상단(-30px,-30px)을 따라다니는 금빛 반딧불이 */}
-          <div className="caret-mirror" ref={mirrorRef} aria-hidden="true" />
-          <span
-            className="caret-firefly"
+          {/* PR #18: 공용 FireflyCursor — hidden mirror 로 커서를 재고 좌측 상단(-30,-30)을 따라다니며
+              input · keyup · click · focusout 을 스스로 리스닝한다 (계이름·아바타는 onPulse 로 연결) */}
+          <FireflyCursor
+            containerRef={glassRef}
+            enabled={typingFxEnabled}
+            onPulse={() => triggerTypingPulse(faceStageRef.current)}
             id="caretFirefly"
-            data-testid="caret-firefly"
-            ref={fireflyRef}
-            aria-hidden="true"
           />
         </section>
       </div>
