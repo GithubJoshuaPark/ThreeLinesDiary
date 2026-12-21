@@ -547,7 +547,7 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   text-decoration: line-through;
   text-decoration-thickness: 1.2px;
   opacity: .78;}
-/* 어제의 우선순위 단일 배너 — 오른쪽 작은 상태 버튼 없이 #priorityChip 하나가 390px 전체 폭을 쓴다 */
+/* 오늘의 우선순위 단일 배너 — 오른쪽 작은 상태 버튼 없이 #priorityChip 하나가 390px 전체 폭을 쓴다 */
 :is([data-view="diary"],[data-view="past"]) .priority-row {display: flex;
   align-items: stretch;
   width: 100%;

@@ -34,7 +34,7 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *
  *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 줄 위 작은 회색 타이틀 .line-title(PR #15) · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
- *  · 어제의 우선순위 단일 배너(#priorityChip) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
+ *  · 오늘의 우선순위 단일 배너(#priorityChip · 전날 3번째 줄에서 이어짐) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionSheet) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -141,7 +141,7 @@ export default function DiaryView() {
     return () => setMoreShare(null);
   }, [setMoreShare]);
 
-  /* ── 어제의 우선순위 칩 (오늘 날짜일 때만) ──────────────────────────── */
+  /* ── 오늘의 우선순위 배너 (오늘 날짜일 때만 — 전날 3번째 줄에서 이어짐) ──────────────── */
   const yKey = addDaysKey(today, -1);
   const yText = (readItem(storageKey(yKey, 3)) || '').trim();
   const yStatus = getStatus(yKey);
@@ -155,7 +155,7 @@ export default function DiaryView() {
     const next: DiaryStatus = nextStatus(yStatus);
     setStatusStorage(yKey, next);
     if (next === 'carry') {
-      // → 이월: 어제 우선순위 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
+      // → 이월: 오늘 우선순위(전날 3번째 줄) 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
       const curToday = readItem(storageKey(today, 3)) || '';
       const existing = curToday.trim();
       let newVal = curToday;
@@ -166,11 +166,11 @@ export default function DiaryView() {
       if (newVal !== curToday) writeItem(storageKey(today, 3), newVal);
     }
     // 단일 배너 — 모든 5개 상태 전환마다 명확한 하단 토스트 (한/En/日 i18n)
-    if (next === 'done') showToast(t('priorityToastDone') || '어제 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
-    else if (next === 'doing') showToast(t('priorityToastDoing') || '어제 우선순위 · ● 진행중으로 바꿨어요', { type: 'info' });
-    else if (next === 'carry') showToast(t('priorityToastCarry') || '어제 우선순위 · → 오늘로 이월했어요', { type: 'info' });
-    else if (next === 'cancel') showToast(t('priorityToastCancel') || '어제 우선순위 · × 취소로 표시했어요', { type: 'error' });
-    else showToast(t('priorityToastReset') || '어제 우선순위 · ○ 기본으로 되돌렸어요', { type: 'info' });
+    if (next === 'done') showToast(t('priorityToastDone') || '오늘 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
+    else if (next === 'doing') showToast(t('priorityToastDoing') || '오늘 우선순위 · ● 진행중으로 바꿨어요', { type: 'info' });
+    else if (next === 'carry') showToast(t('priorityToastCarry') || '오늘 우선순위 · → 내일로 이월했어요', { type: 'info' });
+    else if (next === 'cancel') showToast(t('priorityToastCancel') || '오늘 우선순위 · × 취소로 표시했어요', { type: 'error' });
+    else showToast(t('priorityToastReset') || '오늘 우선순위 · ○ 기본으로 되돌렸어요', { type: 'info' });
     diary.reload();
   };
 
@@ -335,7 +335,7 @@ export default function DiaryView() {
               aria-pressed={yStatus === 'done'}
               aria-label={
                 t('priorityChipAria', { glyph: yGlyph }) ||
-                '어제의 우선순위 상태 바꾸기 — 현재 ' + yGlyph + ' · 탭해서 바꾸기'
+                '오늘의 우선순위 상태 바꾸기 — 현재 ' + yGlyph + ' · 탭해서 바꾸기'
               }
               data-date={yKey}
               data-status={yStatus}
@@ -346,7 +346,7 @@ export default function DiaryView() {
                 {yGlyph}
               </span>
               <span className="pc-body">
-                <span className="pc-label">{t('yesterdayPriority') || '어제의 우선순위'}</span>
+                <span className="pc-label">{t('yesterdayPriority') || '오늘의 우선순위'}</span>
                 <span className="pc-text" id="priorityChipText">
                   {yText}
                 </span>
