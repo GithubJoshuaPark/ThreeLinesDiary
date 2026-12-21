@@ -42,7 +42,8 @@ function shortDateKey(dk: string): string {
  *
  *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 최대 3줄 높이 autoGrow · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
- *  · 어제의 우선순위 단일 배너(#priorityChip) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트 · → 이월 시 오늘 3번째 줄로
+ *  · 어제의 우선순위 단일 배너(#priorityChip) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
+ *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionSheet) · 얼굴 바꾸기(FaceSheet)
  *  · 내보내기(copy/txt/json/내일 캘린더 .ics · Google 캘린더)(ExportSheet)
  *  · 지난 일기 — 20건씩 점진 로딩(센티넬 + 더 보기) · 키워드/날짜 검색 · 오늘/지난 기록 닮은 칩
@@ -157,7 +158,7 @@ export default function DiaryView() {
     if (next === 'done') showToast(t('priorityToastDone') || '어제 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
     else if (next === 'doing') showToast(t('priorityToastDoing') || '어제 우선순위 · ● 진행중으로 바꿨어요', { type: 'info' });
     else if (next === 'carry') showToast(t('priorityToastCarry') || '어제 우선순위 · → 오늘로 이월했어요', { type: 'info' });
-    else if (next === 'cancel') showToast(t('priorityToastCancel') || '어제 우선순위 · × 취소로 표시했어요', { type: 'info' });
+    else if (next === 'cancel') showToast(t('priorityToastCancel') || '어제 우선순위 · × 취소로 표시했어요', { type: 'error' });
     else showToast(t('priorityToastReset') || '어제 우선순위 · ○ 기본으로 되돌렸어요', { type: 'info' });
     diary.reload();
   };
@@ -430,7 +431,7 @@ export default function DiaryView() {
                 const next = cycleRank();
                 if (next === 'A') showToast(t('rankToastA') || '우선순위 등급 · A (오늘 최우선)', { type: 'success' });
                 else if (next === 'B') showToast(t('rankToastB') || '우선순위 등급 · B (중요한 일)', { type: 'info' });
-                else showToast(t('rankToastC') || '우선순위 등급 · C (여유 있을 때)', { type: 'info' });
+                else showToast(t('rankToastC') || '우선순위 등급 · C (여유 있을 때)', { type: 'warning' });
               }}
             >
               {rank}

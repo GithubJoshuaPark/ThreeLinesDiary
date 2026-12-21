@@ -4,7 +4,7 @@
 > 화면 구조·DOM ID·저장소 키·스키마 같은 **사실**은 [`../../AGENTS.md`](../../AGENTS.md), 실행 순서는 `.agents/skills/`를 본다.
 > 적용 시점: `index.html`·`src/**`(views · components · hooks · lib · styles)·`public/**`(호환 페이지 · `sw.js` · 아이콘 · OG)·공유 카드·문구를 만들거나 고칠 때 **항상**.
 >
-> **2026-12-20 Step 5 현행 구조**: React 19 + Vite 6 + TypeScript 5.7 단일 SPA. 아래의 `blog.html`·`write.html`·`index.html` 은 같은 SPA 의 blog 뷰(`?view=blog`)·write 뷰(`?view=write`)·diary 뷰(`?view` 없음)를 뜻하고(옛 주소는 `public/blog.html`·`public/write.html` 호환 리다이렉트), `assets/*.js`·`js/*.js`·`css/*.css` 는 각각 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 모듈을 뜻한다. Service Worker 는 `public/sw.js`(현재 `tld-v49`).
+> **2026-12-20 Step 5 현행 구조**: React 19 + Vite 6 + TypeScript 5.7 단일 SPA. 아래의 `blog.html`·`write.html`·`index.html` 은 같은 SPA 의 blog 뷰(`?view=blog`)·write 뷰(`?view=write`)·diary 뷰(`?view` 없음)를 뜻하고(옛 주소는 `public/blog.html`·`public/write.html` 호환 리다이렉트), `assets/*.js`·`js/*.js`·`css/*.css` 는 각각 `src/lib/`·`src/hooks/`·`src/views/`·`src/components/`·`src/styles/` 모듈을 뜻한다. Service Worker 는 `public/sw.js`(현재 `tld-v50`).
 
 ---
 
@@ -103,7 +103,7 @@
 - [ ] 7. FontSelect(tld_font)·PickleFontSize(tld_font_size_step)가 두 페이지에서 공유되는가?
 - [ ] 8. 공유 카드(본체·차일드)가 각 모듈을 유지하고 1080×1350 PNG·파일명·워터마크가 맞는가?
 - [ ] 9. 🧹 로컬캐시 초기화가 j|* 일기·tld_* 설정·IndexedDB 배경을 지우지 않는가?
-- [ ] 10. cache 대상(프리캐시 목록 · index.html · public/*)이 바뀌었으면 public/sw.js CACHE_NAME을 tld-v49+로 올렸는가?
+- [ ] 10. cache 대상(프리캐시 목록 · index.html · public/*)이 바뀌었으면 public/sw.js CACHE_NAME을 tld-v50+로 올렸는가?
 - [ ] 11. verify-mobile-390 스킬(vite preview 390×844 — diary + ?view=blog + ?view=write, 404 0 · 콘솔 에러 0 · 넘침 0)을 통과했는가?
 - [ ] 12. 🔒 나만보기 글(`visibility:'private'` · `authorUid`)이 보안 규칙상 로그인한 작성자 본인에게만 보이고(목록·직링크), 공유 카드에서 QR·직링크를 뺐는가? `pinHash`·`salt`·비밀번호 입력 같은 예전 PIN 흔적이 새 코드·문서에 없고, `user_profile/{uid}` 는 본인만 읽는가?
 - [ ] 13. 공개↔비공개 원탭 전환(`#toggleVisBtn` · `toggleVisibility`)이 같은 문서의 `visibility` 만 바꾸고 중복 0건이며, `🧹 로컬캐시 초기화`가 IndexedDB(`tld_share_bg_db`)와 localStorage(예전 `tld_private_essays_v1`·i18n 캐시 포함)를 보존하는가?
@@ -117,6 +117,7 @@
 - [ ] 22. 🔠 글자 크기 현재 값(PR #10 · tld-v47) — 더보기 시트 글자 크기 행 라벨 옆에 현재 delta가 ` · +0`/` · +2`/` · +4`/` · +6` 형태로 `var(--accent)`·700 강조 표시되고(`[data-testid="more-fontsize-val"]`), 클릭 순환마다 즉시 갱신되는가? (ko/en/ja · 390px 한 줄 · 첫 방문 기본 ` · +2`)
 - [ ] 23. 🎯 어제의 우선순위 단일 배너(PR #11 · tld-v48) — `#priorityStatusBtn`(`data-testid="priority-status"`)·`toggleYesterdayDone` 이 제거되어 0개, `#priorityChip`(`data-testid="priority-chip"`) 1개만 남고, 탭마다 `○→✓→●→→→×→○` 순환하며 **매 상태마다** ko/en/ja 하단 토스트(`priorityToastDone`·`priorityToastDoing`·`priorityToastCarry`·`priorityToastCancel`·`priorityToastReset`)가 뜨는가? `→ 이월` 시 오늘 3번째 줄 복사·덧붙임과 등급 복사가 유지되고, 배너 `statusClasses`(`is-done`·`is-doing`·`is-carry`·`is-cancel`)·`aria-label`·390px 전체 폭(가로 넘침 0px · 라이트/다크)인가?
 - [ ] 24. 🎨 우선순위 A/B/C 시인성 · #rankBtn 토스트 안내(PR #12 · tld-v49) — `#rankBtn`(`data-testid="rank-cycle"`) 탭마다 `A→B→C→A` 색상·클래스(`is-a`/`is-b`/`is-c`)가 바뀌고 등급별 ko/en/ja 하단 토스트(`rankToastA`·`rankToastB`·`rankToastC`)가 뜨며 `j\|YYYY-MM-DD\|rank` 에 저장되는가? `opacity: 1` · `font-weight: 800` · 라이트/다크 A 에메랄드/민트 · B 인디고 블루 · C 앰버 골드 + 은은한 틴트이고, 배너 `.pc-rank` 도 `is-a`/`is-b`/`is-c` 로 같은 등급 색(상태 탭 후에도 유지)이며 390px 넘침 0px인가?
+- [ ] 25. 🎨 상태별 토스트 배경·폰트 동적 색상(PR #13 · tld-v50) — `.pk-toast-success`(에메랄드/민트) · `.pk-toast-info`(인디고/스카이) · `.pk-toast-warning`(앰버/골드) · `.pk-toast-error`(로즈/레드)가 라이트/다크 모두 은은한 유리 그라디언트 배경·선명한 테두리·고대비 폰트·아이콘 색으로 바뀌고(라이트 폰트 `#065f46`·`#312e81`·`#78350f`·`#7f1d1d`, 다크 `#a7f3d0`·`#c7d2fe`·`#fde68a`·`#fecaca`), `#rankBtn` 순환 토스트 A=`success`·B=`info`·C=`warning` · `#priorityChip` 5단 토스트 done=`success`·doing/carry/open=`info`·cancel=`error` 이며 390px 넘침 0px인가?
 - [ ] 16. ⚡ 1,000건+ 지난 일기(tld-v39) — `지난 일기`가 열렸을 때만 검색 1줄(`#pastSearchWrap`)이 보이고 닫히면 화면 변화 0인가 · 초기 `li.past-item` 20건 + 센티넬(`div.past-sentinel`, `<li>` 아님) + `더 보기`로 20건씩 이어 붙이는가 · 검색은 `PickleTextSimilarity.search()` 즉시 필터(0건 빈 상태) · 저장 시 그 날짜 1건만 `upsert()` · 닮은 기록 칩은 유사도 ≥0.15 최대 2건(없으면 숨김 · 탭 시 해당 날짜 일기로 이동) · 《여백의 기록》 `이어서 읽기 · 비슷한 여백`은 `relatedIds` 우선 → 온디맨드 코사인 유사도 최대 2편(없으면 섹션 숨김)인가?
 ```
 
@@ -130,6 +131,6 @@ UI 문구·라벨·토스트·aria 문구를 **추가·수정할 때는 같은 �
 - [ ] React 컴포넌트는 `const { t } = useApp()` 의 `t('key')` 로 문구를 읽는다(엔진 `src/hooks/useRtdbI18n.ts` → `src/lib/rtdbI18n.ts`). 정본 JSON 은 `import` 로 빌드에 직접 내장된다 — 별도 `const I18N_BUILTIN` 내장 사본 파일은 없다(`js/tld-i18n-boot.js` 는 Step 5 삭제). `index.html` 의 `data-i18n*` 속성·`tldT('key')` 도 검증기가 함께 스캔한다.
 - [ ] 키를 추가·수정·삭제했으면 `python3 scripts/sync_rtdb_i18n.py --project three-lines-diary --bump --deploy --verify` 로 `version` +1 · `updatedAt`(KST) 갱신 → RTDB `/i18n/three-lines-diary` PUT → 공개 GET HTTP 200·version·본문 일치 확인. (`--embed` 는 Step 5 부터 대상 없음.)
 - [ ] `python3 scripts/validate_i18n.py --all` → `[PASS]`(exit 0): 스키마 · 언어 정합성 · `{placeholder}` · `src/**/*.{ts,tsx}` 의 미등록 `t('key')` 참조 검사.
-- [ ] `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v49`) 후 PR·배포. 기기 캐시 `three-lines-diary_i18n_v1` 는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
+- [ ] `public/sw.js` `CACHE_NAME` 상향(현재 `tld-v50`) 후 PR·배포. 기기 캐시 `three-lines-diary_i18n_v1` 는 RTDB 버전 비교로 자동 최신화되고, `🧹 로컬캐시 초기화`는 이 키를 지우지 않는다.
 - [ ] 인증 키(`joshua-24f46-adminsdk.json`)·토큰은 저장소에 절대 넣지 않는다(`GOOGLE_APPLICATION_CREDENTIALS` → `~/.config/firebase/joshua-24f46-adminsdk.json`). 스크립트는 `Path(__file__)` 기준 상대경로 — 정본은 `pickle-prjs-dash-board/scripts/`, 이 저장소 `scripts/` 사본과 동일하게 유지한다.
 - [ ] RTDB `/i18n` 규칙은 `.read: true` · `.write: false` · `.validate: "false"`(공개 읽기 전용) — 대시보드 `scripts/firebase_rtdb_rules.py --deploy --yes`로만 바꾼다.
