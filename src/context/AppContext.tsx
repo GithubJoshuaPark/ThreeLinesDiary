@@ -37,6 +37,11 @@ import type {
  *  - isMoreOpen    공통 더보기 시트(···) 열림 — 4개 뷰(일기 · 지난 일기 · 여백의 기록 · 글쓰기)가 같은 MoreSheet 1벌을 쓴다
  *  - isExportOpen / openExport / closeExport
  *                  공통 내보내기 시트(📦) — AppLayout 1곳에서 열고, 더보기 메뉴에서 어느 뷰에서든 연다
+ *  - isPwaInstallOpen / openPwaInstall / closePwaInstall
+ *                  공통 📲 앱 설치(홈 화면 추가) 안내 시트(PwaInstallSheet) — AppLayout 1곳에서 렌더 · 뷰 이동 시 닫힘
+ *  - canNativeInstall / deferredPrompt / promptNativeInstall
+ *                  전역 `beforeinstallprompt` 캡처 — Chromium 계열 브라우저가 원클릭 설치를 제안하면 저장해 두고
+ *                  원클릭 설치 버튼에서 prompt() 를 실행한다(PR #19 · `appinstalled` 시 초기화)
  *  - isAuthOpen / authForced / openAuth({forced})
  *                  공통 로그인 모달(Firebase Auth). forced:true 는 글쓰기 필수 로그인 가드(닫기 불가)
  *  - typingFxEnabled / toggleTypingFx   ✨ 타이핑 리액션(반딧불이·아바타 후광/파동/까딱·계이름 톤) on/off
@@ -46,6 +51,15 @@ import type {
 
 export type { AppView, Theme, UiLang, ToastMessage, ToastType, AppRoute, AuthModalMode };
 export { THEME_STORAGE_KEY } from '../lib/diaryStorage';
+
+/** `beforeinstallprompt` 이벤트 — 표준 TS DOM 타입에 없어 직접 정의한다 (PR #19). */
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice?: Promise<{ outcome: 'accepted' | 'dismissed'; platform?: string }>;
+}
+
+/** 원클릭 설치(`promptNativeInstall`) 결과. */
+export type PwaInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
 
 /** 토스트 자동 닫힘 기본(ms). */
 export const TOAST_DURATION_MS = 2400;
@@ -115,6 +129,16 @@ export interface AppContextValue {
   openExport: () => void;
   closeExport: () => void;
 
+  // 📲 앱 설치(홈 화면 추가) 안내 시트 (PR #19)
+  isPwaInstallOpen: boolean;
+  openPwaInstall: () => void;
+  closePwaInstall: () => void;
+  /** beforeinstallprompt 캡처됨 — 브라우저 원클릭 설치가 가능한 상태 */
+  canNativeInstall: boolean;
+  deferredPrompt: BeforeInstallPromptEvent | null;
+  /** 캡처한 beforeinstallprompt 를 실행 — 'accepted' | 'dismissed' | 'unavailable' */
+  promptNativeInstall: () => Promise<PwaInstallOutcome>;
+
   // 공통 로그인 모달
   isAuthOpen: boolean;
   authForced: boolean;
@@ -183,6 +207,11 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     setMoreShareState(() => fn);
   }, []);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  // 📲 앱 설치 안내 시트 + beforeinstallprompt 캡처 (PR #19)
+  const [isPwaInstallOpen, setIsPwaInstallOpen] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [canNativeInstall, setCanNativeInstall] = useState(false);
+  const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authForced, setAuthForced] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<AuthModalMode>('login');
@@ -217,12 +246,59 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const closeMore = useCallback(() => setIsMoreOpen(false), []);
   const openExport = useCallback(() => {
     setIsMoreOpen(false);
+    setIsPwaInstallOpen(false);
     setIsExportOpen(true);
   }, []);
   const closeExport = useCallback(() => setIsExportOpen(false), []);
 
+  // 📲 앱 설치 안내 시트 — 더보기 `📲 앱 설치 안내` 행에서 연다 (PR #19)
+  const openPwaInstall = useCallback(() => {
+    setIsMoreOpen(false);
+    setIsPwaInstallOpen(true);
+  }, []);
+  const closePwaInstall = useCallback(() => setIsPwaInstallOpen(false), []);
+
+  // 전역 beforeinstallprompt 캡처 — Chromium 계열이 원클릭 설치를 제안하면 저장해 둔다 (PR #19)
+  useEffect(() => {
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      const bip = event as BeforeInstallPromptEvent;
+      deferredPromptRef.current = bip;
+      setDeferredPrompt(bip);
+      setCanNativeInstall(true);
+    };
+    const onAppInstalled = () => {
+      deferredPromptRef.current = null;
+      setDeferredPrompt(null);
+      setCanNativeInstall(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const promptNativeInstall = useCallback(async (): Promise<PwaInstallOutcome> => {
+    const ev = deferredPromptRef.current;
+    if (!ev || typeof ev.prompt !== 'function') return 'unavailable';
+    try {
+      await ev.prompt();
+      const choice = ev.userChoice ? await ev.userChoice : null;
+      // beforeinstallprompt 이벤트는 한 번만 prompt() 할 수 있다 — 사용한 뒤 비운다.
+      deferredPromptRef.current = null;
+      setDeferredPrompt(null);
+      setCanNativeInstall(false);
+      return choice && choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
+    } catch {
+      return 'unavailable';
+    }
+  }, []);
+
   const openAuth = useCallback((opts?: OpenAuthOptions) => {
     setIsMoreOpen(false);
+    setIsPwaInstallOpen(false);
     setAuthForced(!!opts?.forced);
     setAuthInitialMode(opts?.mode || 'login');
     setIsAuthOpen(true);
@@ -271,6 +347,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       routerNavigate(toRouterPath(url), { replace: !!opts?.replace });
       setIsMoreOpen(false);
       setIsExportOpen(false);
+      setIsPwaInstallOpen(false);
       // 뷰를 떠나면 로그인 모달(강제 포함)을 닫는다.
       if (next.view !== cur.view) {
         setIsAuthOpen(false);
@@ -300,6 +377,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     prevRouteRef.current = route;
     if (!sameRoute(prev, route)) {
       setIsMoreOpen(false);
+      setIsPwaInstallOpen(false);
       setIsAuthOpen(false);
       setAuthForced(false);
       try {
@@ -391,6 +469,12 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       isExportOpen,
       openExport,
       closeExport,
+      isPwaInstallOpen,
+      openPwaInstall,
+      closePwaInstall,
+      canNativeInstall,
+      deferredPrompt,
+      promptNativeInstall,
       isAuthOpen,
       authForced,
       authInitialMode,
@@ -428,6 +512,12 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       isExportOpen,
       openExport,
       closeExport,
+      isPwaInstallOpen,
+      openPwaInstall,
+      closePwaInstall,
+      canNativeInstall,
+      deferredPrompt,
+      promptNativeInstall,
       isAuthOpen,
       authForced,
       authInitialMode,

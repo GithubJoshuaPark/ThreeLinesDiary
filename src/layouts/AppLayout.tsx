@@ -4,6 +4,7 @@ import AuthModal from '../components/common/AuthModal';
 import FontSelectModal from '../components/common/FontSelectModal';
 import FontSizeToggle, { FontSizeBadge } from '../components/common/FontSizeToggle';
 import MoreSheet from '../components/common/MoreSheet';
+import PwaInstallSheet from '../components/common/PwaInstallSheet';
 import PwaSplash from '../components/common/PwaSplash';
 import Toast from '../components/common/Toast';
 import ExportSheet from '../components/diary/ExportSheet';
@@ -22,6 +23,7 @@ import PrjBtnStyle from '../lib/prjBtnStyle';
  *                   Step 4 글씨체 · 글자 크기 슬롯 · 테마 · UI 언어 ·
  *                   월간 비교·연간 회고(diary·past) · 캐시 초기화 · 계정 · 공유) ·
  *                   ExportSheet(📦 내보내기 — AppContext isExportOpen/closeExport 로 어느 뷰에서든 열림 · PR #16) ·
+ *                   PwaInstallSheet(📲 앱 설치 안내 — isPwaInstallOpen/openPwaInstall/closePwaInstall · beforeinstallprompt 원클릭 설치 · PR #19) ·
  *                   FontSelectModal(글씨체 7종 — 4개 뷰가 같은 모달 1벌) · FontSizeBadge ·
  *                   AnnualReviewSheet(월간 비교·연간 회고) · AuthModal(로그인 — forced 가드 포함) · Toast
  *  · 글씨체·글자 크기는 FontContext 1벌(`tld_font` · `tld_font_size_step` 공유) — MoreSheet 의 step4Slot 으로 연결
@@ -36,7 +38,20 @@ export interface AppLayoutProps {
 }
 
 export default function AppLayout({ children }: AppLayoutProps) {
-  const { view, theme, closeMore, t, isExportOpen, closeExport } = useApp();
+  const {
+    view,
+    theme,
+    closeMore,
+    t,
+    lang,
+    isExportOpen,
+    closeExport,
+    isPwaInstallOpen,
+    closePwaInstall,
+    canNativeInstall,
+    promptNativeInstall,
+    showToast,
+  } = useApp();
   const diary = useDiaryContext();
   const font = useFontContext();
   const [annualOpen, setAnnualOpen] = useState(false);
@@ -52,7 +67,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
     PrjBtnStyle.init({
       // 더보기 시트의 카드 행(.app-more-item · .app-more-close · .app-more-logout)은
       // iOS풍 둥근 카드로 직접 그리므로 prj-btn 유리 사각형을 입히지 않는다 (PR #7).
-      selector: 'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout), a.prj-btn',
+      // 📲 앱 설치 안내 시트의 세그먼트 탭·버튼(.pwa-*)도 iOS풍 둥근 카드로 직접 그리므로 prj-btn 에서 제외한다 (PR #19).
+      selector:
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,
@@ -138,6 +155,21 @@ export default function AppLayout({ children }: AppLayoutProps) {
       />
       <FontSizeBadge badge={font.badge} />
       <AnnualReviewSheet open={annualOpen} onClose={() => setAnnualOpen(false)} />
+      <PwaInstallSheet
+        open={isPwaInstallOpen}
+        onClose={closePwaInstall}
+        t={t}
+        lang={lang}
+        canNativeInstall={canNativeInstall}
+        onNativeInstall={async () => {
+          const outcome = await promptNativeInstall();
+          if (outcome === 'accepted') {
+            showToast(t('pwaNativeInstallAccepted') || '홈 화면에 추가를 시작했어요', { type: 'success' });
+          }
+          return outcome;
+        }}
+        onToast={(text, type) => showToast(text, { type })}
+      />
       <AuthModal />
       <Toast />
     </div>
