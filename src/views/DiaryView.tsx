@@ -40,7 +40,7 @@ function shortDateKey(dk: string): string {
 /**
  * 📔 일기 뷰 — 세 줄 일기 본체 (Step 3 · 라이브 index.html 마크업/동작 이관)
  *
- *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 최대 3줄 높이 autoGrow · ✨ 이모지 꾸미기)
+ *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
  *  · 어제의 우선순위 단일 배너(#priorityChip) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
@@ -104,23 +104,35 @@ export default function DiaryView() {
   const dateLabel = labelOfDate(dateFromKey(activeDateKey));
   const trimmedQuery = searchQuery.trim();
 
-  /* ── autoGrow: 입력 줄 최대 3줄 높이, 넘치면 내부 스크롤 ───────────────── */
+  /* ── autoGrow: 입력 줄 동적 세로 확장 (PR #14) — 3줄 상한·내부 스크롤 없이 내용만큼 늘어난다 ── */
   const autoGrow = useCallback((el: HTMLTextAreaElement | null) => {
     if (!el) return;
     el.style.height = 'auto';
+    // box-sizing: border-box + border-bottom 1px 이라 scrollHeight(내용+패딩)에 테두리 두께를 더해
+    // scrollHeight === clientHeight 가 되게 한다(내부 스크롤 0).
     const cs = window.getComputedStyle(el);
-    const lh = parseFloat(cs.lineHeight) || 34.2;
-    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-    const max = Math.round(lh * 3 + pad);
-    const full = el.scrollHeight;
-    el.style.height = Math.min(full, max) + 'px';
-    el.style.overflowY = full > max ? 'auto' : 'hidden';
+    const border = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    el.style.height = el.scrollHeight + border + 'px';
+    el.style.overflowY = 'hidden';
   }, []);
 
   useEffect(() => {
     lineRefs.current.forEach((el) => autoGrow(el));
     // 글씨체·글자 크기가 바뀌면 줄 높이를 다시 맞춘다 (라이브 FontSelect.onChange · PickleFontSize.onChange)
   }, [lines, activeDateKey, autoGrow, font.fontRevision, font.step]);
+
+  /* ── 웹폰트 로드 후 높이 재계산 (PR #14) — 폰트가 늦게 로드되면 줄바꿈이 달라져 높이가 모자랄 수 있어
+        document.fonts.ready · loadingdone 에서 다시 펼친다 ── */
+  useEffect(() => {
+    const regrow = () => lineRefs.current.forEach((el) => autoGrow(el));
+    const fonts = document.fonts;
+    if (!fonts) return undefined;
+    fonts.ready.then(regrow).catch(() => {});
+    fonts.addEventListener('loadingdone', regrow);
+    return () => {
+      fonts.removeEventListener('loadingdone', regrow);
+    };
+  }, [autoGrow, font.fontRevision]);
 
   /* ── 공유하기(더보기 시트 📤) — 1080×1350 일기 공유 카드 ──────────────── */
   useEffect(() => {
