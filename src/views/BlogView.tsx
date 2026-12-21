@@ -6,8 +6,14 @@ import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
 import BlogShareCard from '../lib/blogShareCard';
 import { useBlogSearch } from '../hooks/useBlogSearch';
-import { shortDate, storageOf } from '../lib/essayStore';
+import { imagePublicUrl, shortDate, storageOf } from '../lib/essayStore';
 import { PickleImageCache } from '../lib/imageCache';
+import {
+  INLINE_IMAGE_DEFAULT_WIDTH,
+  clampImageWidth,
+  parseInlineBodyBlocks,
+  parseInlineImageTokens,
+} from '../lib/inlineImages';
 import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../types/diary';
 
 /**
@@ -15,7 +21,10 @@ import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../
  *
  *  · 목록 — 공개 🌐 글 + 로그인한 본인의 🔒 글 + 기본 글 (EssayContext: Firestore `essays` · 정적 posts.json)
  *  · 검색 — 목록 상단 유리 검색바(.blog-search) · PickleTextSimilarity 역인덱스 토큰 검색 + 날짜/작성자/제목 보조 매칭
- *  · 읽기 — `?post={id}` · `#/post/{id}` 호환 라우팅 · 본문 문단 · WebP 갤러리(IndexedDB 캐시 히트 우선 · 라이트박스)
+ *  · 읽기 — `?post={id}` · `#/post/{id}` 호환 라우팅 · 본문 문단 + 인라인 사진(Step 3) · WebP 갤러리(IndexedDB 캐시 히트 우선 · 라이트박스)
+ *      - 본문의 `![alt](storage://{path}#w={pct})` 토큰을 만나면 그 자리에 `width: {pct}%` · `max-width: 100%` · 둥근 모서리
+ *        `<img class="post-inline-img">` 를 렌더링하고 PickleImageCache(IndexedDB)를 먼저 조회해 표시한다. 탭 → 라이트박스.
+ *      - 본문 토큰으로 포함되지 않은 기존 `post.images[]` 만 하단 `PostGallery` 에 남긴다(하위 호환).
  *  · 이어서 읽기 · 비슷한 여백 — relatedIds 우선, 없으면 PickleTextSimilarity 코사인 유사도 상위 최대 2편
  *  · 작성자 전용 — 공개↔비공개 원탭 전환 · ✏️ 수정(→ ?edit=) · 🗑 삭제(두 번 눌러 확인)
  *  · 공유 카드 — 1080×1350 PNG + 글 직링크 QR (src/lib/blogShareCard.js ← assets/blog-share-card.js 이관)
@@ -23,7 +32,17 @@ import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../
  */
 
 type VisBadge = { cls: string; text: string };
-type GallerySrcs = Record<number, { url: string; fromCache: boolean }>;
+type ShotSrc = { url: string; fromCache: boolean };
+type ShotSrcs = Record<string, ShotSrc>;
+
+interface PostShot {
+  key: string;
+  kind: 'inline' | 'gallery';
+  path: string;
+  alt: string;
+}
+
+const EMPTY_IMAGES: EssayImage[] = [];
 
 function srcOf(post: EssayPost | null | undefined): EssaySource {
   return (post && post.source) || 'static';
@@ -54,15 +73,15 @@ function revokeDisplayUrl(url: string): void {
   }
 }
 
-/* ── 글 사진 갤러리 — 가로 스크롤은 컨테이너 안에서만 · 사진 탭 → 라이트박스 ── */
+/* ── 글 사진 갤러리 — 본문 토큰으로 포함되지 않은 기존 images[] (하위 호환) ── */
 function PostGallery({
   images,
   srcs,
   onOpen,
 }: {
   images: EssayImage[];
-  srcs: GallerySrcs;
-  onOpen: (index: number) => void;
+  srcs: ShotSrcs;
+  onOpen: (path: string) => void;
 }) {
   const { t } = useApp();
   if (!images.length) return null;
@@ -76,7 +95,7 @@ function PostGallery({
       data-testid="post-gallery"
     >
       {images.map((image, index) => {
-        const hit = srcs[index];
+        const hit = srcs[image.path];
         return (
           <button
             key={image.path || index}
@@ -86,7 +105,7 @@ function PostGallery({
             data-path={String(image.path || '')}
             data-cache={hit ? (hit.fromCache ? 'hit' : 'miss') : undefined}
             aria-label={`${t('galleryOpenAria') || '사진 크게 보기'} ${index + 1}`}
-            onClick={() => onOpen(index)}
+            onClick={() => onOpen(image.path)}
           >
             <span
               className="post-shot-aura"
@@ -132,7 +151,7 @@ export default function BlogView() {
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [toggling, setToggling] = useState(false);
-  const [gallerySrcs, setGallerySrcs] = useState<GallerySrcs>({});
+  const [shotSrcs, setShotSrcs] = useState<ShotSrcs>({});
   const shareRootRef = useRef<HTMLDivElement | null>(null);
   const missingToastRef = useRef<string | null>(null);
   const authCheckedRef = useRef(false);
@@ -183,16 +202,78 @@ export default function BlogView() {
   const showDetail = !!postId && !!currentPost;
   const showList = !showDetail && !waiting;
 
-  /* ── 갤러리 소스 해석 — IndexedDB 캐시 히트 우선(getImageDisplayUrl) ─────── */
-  const images = currentPost && Array.isArray(currentPost.images) ? currentPost.images : null;
+  /* ── 본문 인라인 사진(Step 3) · 하단 갤러리 소스 — IndexedDB 캐시 히트 우선 ───────
+   *  · `![alt](storage://{path}#w={pct})` 토큰은 본문 그 자리에 지정 폭으로 렌더링
+   *  · 토큰에 없는 기존 post.images[] 만 하단 PostGallery 에 남긴다(하위 호환) */
+  const postBody = currentPost ? String(currentPost.body || '') : '';
+  const inlineTokens = useMemo(
+    () => parseInlineImageTokens(postBody).filter((tk) => tk.kind === 'storage'),
+    [postBody],
+  );
+  const tokenPathSet = useMemo(() => new Set(inlineTokens.map((tk) => tk.ref)), [inlineTokens]);
+  const allImages = currentPost?.images ?? EMPTY_IMAGES;
+  const galleryImages = useMemo(
+    () => allImages.filter((img) => !!img && !!img.path && !tokenPathSet.has(img.path)),
+    [allImages, tokenPathSet],
+  );
+  const imageByPath = useMemo(() => {
+    const map = new Map<string, EssayImage>();
+    allImages.forEach((img) => {
+      if (img && img.path) map.set(img.path, img);
+    });
+    return map;
+  }, [allImages]);
+  /** 라이트박스 순서 — 본문 인라인 사진(등장 순) → 하단 갤러리 사진 */
+  const shots = useMemo<PostShot[]>(
+    () => [
+      ...inlineTokens.map((tk, i) => ({
+        key: 'inline-' + i,
+        kind: 'inline' as const,
+        path: tk.ref,
+        alt: tk.alt || t('photoAlt') || '사진',
+      })),
+      ...galleryImages.map((img, i) => ({
+        key: 'gallery-' + (img.path || i),
+        kind: 'gallery' as const,
+        path: img.path,
+        alt: `${t('photoAlt') || '글 사진'} ${i + 1}`,
+      })),
+    ],
+    [inlineTokens, galleryImages, t],
+  );
+  /** 인라인 토큰의 절대 시작 인덱스 → 라이트박스 인덱스 */
+  const inlineShotIndexByStart = useMemo(() => {
+    const map = new Map<number, number>();
+    inlineTokens.forEach((tk, i) => map.set(tk.start, i));
+    return map;
+  }, [inlineTokens]);
+  const bodyBlocks = useMemo(() => parseInlineBodyBlocks(postBody), [postBody]);
+  const galleryShotIndexByPath = useMemo(() => {
+    const map = new Map<string, number>();
+    shots.forEach((shot, i) => {
+      if (shot.kind === 'gallery' && !map.has(shot.path)) map.set(shot.path, i);
+    });
+    return map;
+  }, [shots]);
+
   useEffect(() => {
-    setGallerySrcs({});
-    if (!currentPost || !images || !images.length) return undefined;
+    setShotSrcs({});
+    if (!currentPost) return undefined;
+    const paths: string[] = [];
+    const seen = new Set<string>();
+    [...inlineTokens.map((tk) => tk.ref), ...galleryImages.map((img) => img.path)].forEach((path) => {
+      if (!path || seen.has(path)) return;
+      seen.add(path);
+      paths.push(path);
+    });
+    if (!paths.length) return undefined;
     let alive = true;
     const created: string[] = [];
-    images.forEach((image, index) => {
+    paths.forEach((path) => {
+      const meta: Partial<EssayImage> =
+        imageByPath.get(path) || { path, url: imagePublicUrl(path), width: 0, height: 0, sizeBytes: 0 };
       essay
-        .getImageDisplayUrl(currentPost, image)
+        .getImageDisplayUrl(currentPost, meta)
         .then((res: ImageCacheResolved | null) => {
           if (!res || !res.url) return;
           if (!alive) {
@@ -200,7 +281,7 @@ export default function BlogView() {
             return;
           }
           if (res.fromCache) created.push(res.url);
-          setGallerySrcs((prev) => ({ ...prev, [index]: { url: res.url, fromCache: res.fromCache } }));
+          setShotSrcs((prev) => ({ ...prev, [path]: { url: res.url, fromCache: res.fromCache } }));
         })
         .catch(() => undefined);
     });
@@ -208,7 +289,7 @@ export default function BlogView() {
       alive = false;
       created.forEach(revokeDisplayUrl);
     };
-  }, [essay, currentPost, images]);
+  }, [essay, currentPost, inlineTokens, galleryImages, imageByPath]);
 
   // 글을 찾지 못했을 때(로딩이 끝난 뒤) 한 번만 안내
   useEffect(() => {
@@ -343,7 +424,6 @@ export default function BlogView() {
           ? '글을 불러오는 중…'
           : '아직 남긴 긴 글은 없어요.';
 
-  const bodyParagraphs = currentPost ? String(currentPost.body || '').split(/\n{2,}/) : [];
   const badge = currentPost ? visBadge(currentPost) : null;
   const editable = !!currentPost && (srcOf(currentPost) === 'public' || srcOf(currentPost) === 'private') && isOwner(currentPost);
   const currentIsPrivate = currentPost ? srcOf(currentPost) === 'private' : false;
@@ -353,10 +433,10 @@ export default function BlogView() {
     currentPost.visibility !== 'private' &&
     srcOf(currentPost) === 'public' &&
     storageOf(currentPost) === 'cloud';
-  const lightboxUrl =
-    lightbox !== null && currentPost && currentPost.images[lightbox]
-      ? gallerySrcs[lightbox]?.url || currentPost.images[lightbox].url || undefined
-      : undefined;
+  const lightboxShot = lightbox !== null ? shots[lightbox] || null : null;
+  const lightboxUrl = lightboxShot
+    ? shotSrcs[lightboxShot.path]?.url || imageByPath.get(lightboxShot.path)?.url || imagePublicUrl(lightboxShot.path)
+    : undefined;
 
   return (
     <>
@@ -524,13 +604,67 @@ export default function BlogView() {
               </p>
             </div>
             <div className="post-body" id="postBody">
-              {bodyParagraphs.map((chunk, i) => (
-                <p className="para" key={i}>
-                  {chunk}
+              {bodyBlocks.map((block, bi) => (
+                <p className="para" key={bi}>
+                  {block.parts.map((part, pi) => {
+                    if (part.type === 'text') {
+                      return <span key={pi}>{part.text}</span>;
+                    }
+                    const token = part.token;
+                    const width = clampImageWidth(token.width || INLINE_IMAGE_DEFAULT_WIDTH);
+                    const src = shotSrcs[token.ref];
+                    const shotIdx = inlineShotIndexByStart.get(token.start);
+                    if (!src) {
+                      return (
+                        <span
+                          key={pi}
+                          className="post-inline-skeleton"
+                          style={{ width: width + '%', maxWidth: '100%' }}
+                          aria-hidden="true"
+                          data-path={token.ref}
+                          data-width={String(width)}
+                          data-testid="post-inline-skeleton"
+                        />
+                      );
+                    }
+                    return (
+                      <img
+                        key={pi}
+                        className="post-inline-img"
+                        src={src.url}
+                        alt={token.alt || t('photoAlt') || '사진'}
+                        decoding="async"
+                        data-path={token.ref}
+                        data-width={String(width)}
+                        data-cache={src.fromCache ? 'hit' : 'miss'}
+                        data-testid="post-inline-img"
+                        style={{ width: width + '%', maxWidth: '100%' }}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={t('galleryOpenAria') || '사진 크게 보기'}
+                        onClick={() => {
+                          if (shotIdx !== undefined) setLightbox(shotIdx);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            if (shotIdx !== undefined) setLightbox(shotIdx);
+                          }
+                        }}
+                      />
+                    );
+                  })}
                 </p>
               ))}
             </div>
-            <PostGallery images={currentPost.images || []} srcs={gallerySrcs} onOpen={(index) => setLightbox(index)} />
+            <PostGallery
+              images={galleryImages}
+              srcs={shotSrcs}
+              onOpen={(path) => {
+                const idx = galleryShotIndexByPath.get(path);
+                if (idx !== undefined) setLightbox(idx);
+              }}
+            />
             <div className="post-actions">
               <button
                 className="share-btn prj-btn prj-btn-primary"
@@ -669,13 +803,13 @@ export default function BlogView() {
             <img
               className="lb-img"
               id="lightboxImg"
-              alt={`${t('photoAlt') || '글 사진'} ${lightbox + 1}`}
+              alt={lightboxShot?.alt || `${t('photoAlt') || '글 사진'} ${lightbox + 1}`}
               decoding="async"
               src={lightboxUrl}
             />
           ) : null}
           <figcaption className="lb-count" id="lightboxCount">
-            {lightbox !== null && currentPost ? `${lightbox + 1} / ${currentPost.images.length}` : ''}
+            {lightbox !== null && shots.length ? `${lightbox + 1} / ${shots.length}` : ''}
           </figcaption>
         </figure>
       </div>

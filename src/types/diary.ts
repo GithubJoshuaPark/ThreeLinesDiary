@@ -288,6 +288,8 @@ export interface CompressedImage {
   originalBytes: number;
   compressedBytes: number;
   ratio: number;
+  /** Step 3 — 글쓰기 인라인 토큰 `local://${localId}` 와 업로드 결과를 연결하는 임시 id (Firestore 문서에는 저장하지 않는다) */
+  localId?: string;
 }
 
 export interface EssayImageInput {

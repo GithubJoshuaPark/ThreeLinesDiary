@@ -7,6 +7,7 @@
  *  · 후보가 없으면 빈 배열 → 섹션 자체를 숨긴다.
  */
 import { createIndex } from '../../lib/textSimilarity';
+import { stripInlineImageTokens } from '../../lib/inlineImages';
 import type { EssayPost, EssaySource } from '../../types/diary';
 
 export const RELATED_LIMIT = 2;
@@ -22,7 +23,7 @@ function relatedDocOf(p: EssayPost) {
   const text = [
     p.title || '',
     p.excerpt || '',
-    p.body || '',
+    stripInlineImageTokens(p.body || ''),
     Array.isArray(p.keywords) ? p.keywords.join(' ') : '',
     Array.isArray(p.tags) ? p.tags.join(' ') : '',
   ].join('\n');
