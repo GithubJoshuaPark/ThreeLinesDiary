@@ -1,7 +1,8 @@
 name: CI · Vite + React + TS
 
 # dev 푸시와 main 대상 PR마다 타입체크(tsc --noEmit)와 Vite 프로덕션 빌드를 검증하고
-# dist/index.html(Vite 엔트리) · dist/sw.js(tld-v64) · dist/blog.html · dist/write.html 존재를 확인한다.
+# dist/index.html(Vite 엔트리) · dist/sw.js(tld-YYYYMMDD-HHmmss-shortSha 자동 주입) · dist/blog.html · dist/write.html 존재를 확인한다.
+# SW 캐시 버전은 vite.config.ts 의 sw-cache-version 플러그인이 빌드 시 자동 주입한다 — 수동 범프 불필요.
 # 이 워크플로우는 검증만 한다 — 배포는 .github/workflows/deploy-pages.yml 이 맡는다.
 
 on:
@@ -48,6 +49,8 @@ jobs:
           test -f dist/sw.js
           test -f dist/blog.html
           test -f dist/write.html
-          grep -q "tld-v64" dist/sw.js
+          grep -Eq "const CACHE_NAME = 'tld-[0-9]{8}-[0-9]{6}-[0-9A-Za-z._-]+';" dist/sw.js
+          ! grep -q "const CACHE_NAME = 'tld-dev';" dist/sw.js
+          grep -n "const CACHE_NAME" dist/sw.js | head -1
           ls -la dist
           ls -la dist/assets

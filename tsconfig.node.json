@@ -13,7 +13,7 @@
     "skipLibCheck": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "types": []
+    "types": ["node"]
   },
   "include": ["vite.config.ts"]
 }
