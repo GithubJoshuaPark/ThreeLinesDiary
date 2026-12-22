@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 19,
-  "updatedAt": "2026-12-22T10:19:31+09:00",
+  "version": 20,
+  "updatedAt": "2026-12-22T11:02:39+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -184,7 +184,13 @@
       "swipeTodayLimit": "오늘이 가장 최근 날짜예요",
       "swipeFirstLimit": "가장 처음 날짜예요",
       "lineClearAria": "이 줄 지우기",
-      "lineCleared": "줄을 비웠어요"
+      "lineCleared": "줄을 비웠어요",
+      "flipSoundTitle": "카드 넘김 소리",
+      "flipSoundDesc": "탭해 변경 · 바로 미리 듣기",
+      "flipSoundDefault": "기본",
+      "flipSoundBook": "책 넘김",
+      "flipSoundBroom": "빗자루",
+      "flipSoundToast": "넘김 소리 · {{name}}"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -361,7 +367,13 @@
       "swipeTodayLimit": "Today is the latest day",
       "swipeFirstLimit": "This is the earliest day",
       "lineClearAria": "Clear this line",
-      "lineCleared": "Line cleared"
+      "lineCleared": "Line cleared",
+      "flipSoundTitle": "Card Flip Sound",
+      "flipSoundDesc": "Tap to switch & preview",
+      "flipSoundDefault": "Default",
+      "flipSoundBook": "Book Page",
+      "flipSoundBroom": "Broom",
+      "flipSoundToast": "Flip sound · {{name}}"
     },
     "ja": {
       "appTitle": "三行",
@@ -538,7 +550,13 @@
       "swipeTodayLimit": "今日が最新の日付です",
       "swipeFirstLimit": "いちばん最初の日付です",
       "lineClearAria": "この行を消す",
-      "lineCleared": "行をクリアしました"
+      "lineCleared": "行をクリアしました",
+      "flipSoundTitle": "カードめくり音",
+      "flipSoundDesc": "タップで切替・試聴",
+      "flipSoundDefault": "デフォルト",
+      "flipSoundBook": "ページめくり",
+      "flipSoundBroom": "ほうき",
+      "flipSoundToast": "めくり音 · {{name}}"
     }
   }
 }

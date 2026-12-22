@@ -1,8 +1,9 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { LANG_LABEL, UI_LANGS, useApp } from '../../context/AppContext';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDiaryContext } from '../../context/DiaryContext';
 import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
+import { cycleFlipSound, getFlipSound, playPageFlipSound, type FlipSoundKind } from '../../lib/typingPulse';
 
 /**
  * MoreSheet — 공통 더보기 시트 1벌 (Step 3)
@@ -13,6 +14,8 @@ import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
  *   2) (Step 4 슬롯)     — 글씨체 · 글자 크기 자리는 `step4Slot` prop 으로 준비만 해 둔다 (지금은 비어 있음)
  *   3) `☀️ / 🌙 테마 전환` — 라이트 ↔ 다크 (tld_theme 공유)
  *   3b) `✨ 효과음 · 리액션` — 입력 시 반딧불이·아바타·계이름 + 책장 넘김 소리 on/off (PR #17 · PR #25 · tld_typing_fx_v1)
+ *   3b-2) `🃏 카드 넘김 소리` — 효과음 · 리액션이 켜져 있을 때만 바로 아래에 보이는 1줄 순환 행 (PR #31 · tld_flip_sound_v1).
+ *         탭할 때마다 기본 → 책 → 빗자루 → 기본 순환 + 저장 + 그 자리에서 바로 미리 듣기 + info 토스트
  *   3c) `📲 앱 설치 안내` — 홈 화면에 바로가기 아이콘 추가 안내 시트 열기 (PR #19 · more-pwa-install)
  *   4) `🌐 UI 언어`       — 한국어 → English → 日本語 순환 (ko → en → ja)
  *   5) `🧹 로컬캐시 초기화` — flush → CacheStorage · SW 만 비움 (일기 · 설정 · 글 · IndexedDB 보존)
@@ -27,6 +30,9 @@ export interface MoreSheetProps {
   /** 📊 월간 비교 · 연간 회고 시트 열기 — diary 뷰에서만 전달된다 */
   onOpenAnnualReview?: (() => void) | null;
 }
+
+/** PR #31 — 3종 순환 배지의 `N/3` 표시용 */
+const FLIP_KIND_INDEX: Record<FlipSoundKind, number> = { default: 1, book: 2, broom: 3 };
 
 export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetProps) {
   const {
@@ -53,6 +59,24 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
   const isDark = theme === 'dark';
   const user = auth.user;
   const signedIn = !!user;
+
+  // PR #31 — 🃏 카드 넘김 소리: 저장된 선택값(기본 'default')을 표시하고, 탭할 때마다 순환 + 미리 듣기
+  const [flipKind, setFlipKind] = useState<FlipSoundKind>(() => getFlipSound());
+  const flipLabelOf = (kind: FlipSoundKind): string => {
+    if (kind === 'book') return t('flipSoundBook') || '책 넘김';
+    if (kind === 'broom') return t('flipSoundBroom') || '빗자루';
+    return t('flipSoundDefault') || '기본';
+  };
+  const flipKindIndex = FLIP_KIND_INDEX[flipKind];
+  const onCycleFlipSound = () => {
+    const next = cycleFlipSound();
+    setFlipKind(next);
+    // 미리 듣기 — 스와이프 플립(DiaryView)과 같은 함수에 방금 고른 종류를 넘긴다
+    playPageFlipSound(next);
+    const name = flipLabelOf(next);
+    const raw = t('flipSoundToast', { name });
+    showToast(raw && raw !== 'flipSoundToast' ? raw : `넘김 소리 · ${name}`, { type: 'info' });
+  };
 
   // ESC 로 닫기 (로그인 모달이 위에 떠 있으면 그쪽이 먼저 처리한다)
   useEffect(() => {
@@ -241,6 +265,35 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
               {typingFxEnabled ? t('typingFxOn') || '켜짐' : t('typingFxOff') || '꺼짐'}
             </span>
           </button>
+
+          {/* PR #31 — 🃏 카드 넘김 소리 (효과음 · 리액션이 켜져 있을 때만 바로 아래에 표시 · 꺼지면 숨김) */}
+          {typingFxEnabled ? (
+            <button
+              type="button"
+              className="app-more-item app-more-flip-sound"
+              data-testid="flip-sound-cycle"
+              data-kind={flipKind}
+              data-step={flipKindIndex}
+              aria-label={`${t('flipSoundTitle') || '카드 넘김 소리'} — ${t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}`}
+              title={t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}
+              onClick={onCycleFlipSound}
+            >
+              <span className="app-more-main">
+                <span className="app-more-label">
+                  <span aria-hidden="true">🃏</span> {t('flipSoundTitle') || '카드 넘김 소리'}
+                </span>
+                <span className="app-more-desc">{t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}</span>
+              </span>
+              <span className="app-more-state app-more-flip-state" data-testid="flip-sound-state">
+                <span className="app-more-flip-name" data-testid="flip-sound-name">
+                  {flipLabelOf(flipKind)}
+                </span>
+                <span className="app-more-flip-step" aria-hidden="true">
+                  {flipKindIndex}/3
+                </span>
+              </span>
+            </button>
+          ) : null}
 
           <button
             type="button"

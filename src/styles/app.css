@@ -457,6 +457,50 @@ html[data-theme="dark"] button.app-more-item:active {
   color: var(--accent);
   white-space: nowrap;
 }
+/* PR #31 — 🃏 카드 넘김 소리: ✨ 효과음 · 리액션 바로 아래 컴팩트 1줄 순환 행 */
+.app-more-item.app-more-flip-sound {
+  min-height: 50px;
+  padding: 8px 14px 8px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.58);
+}
+html[data-theme="dark"] .app-more-item.app-more-flip-sound {
+  background: rgba(255, 255, 255, 0.04);
+}
+.app-more-flip-sound .app-more-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14.5px;
+}
+.app-more-flip-sound .app-more-desc {
+  font-size: 11.5px;
+}
+.app-more-state.app-more-flip-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(11, 143, 122, 0.22);
+  background: var(--press);
+  color: var(--accent);
+}
+html[data-theme="dark"] .app-more-state.app-more-flip-state {
+  border-color: rgba(62, 201, 174, 0.32);
+}
+.app-more-flip-name {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.app-more-flip-step {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.72;
+}
 .app-more-chev {
   flex-shrink: 0;
   color: var(--soft);

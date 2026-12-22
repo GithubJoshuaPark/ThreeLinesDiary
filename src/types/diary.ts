@@ -8,7 +8,7 @@
  *
  * 호환 저장 키 (절대 바꾸지 않는다)
  *  - localStorage 일기      : `j|YYYY-MM-DD|1..3` · `j|YYYY-MM-DD|rank` · `j|YYYY-MM-DD|status` · `j|YYYY-MM-DD|done`
- *  - localStorage 설정      : `tld_theme` · `tld_font` · `tld_font_size_step` · `tld_face_v1` · `tld_mission_v1`
+ *  - localStorage 설정      : `tld_theme` · `tld_font` · `tld_font_size_step` · `tld_face_v1` · `tld_mission_v1` · `tld_typing_fx_v1` · `tld_flip_sound_v1`
  *  - localStorage 글·i18n   : `tld_private_essays_v1` · `tld_essay_author_v1` · `three-lines-diary_i18n_v1`
  *  - Firebase RTDB          : `/i18n/three-lines-diary`
  *  - Firestore              : `essays` · `user_profile`
