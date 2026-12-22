@@ -8,7 +8,10 @@ import type { UiLang } from '../types/diary';
  *   - `localStorage` 키 `tld_font_size_step` · 단계 [0, +2, +4, +6]px (index · blog · write 공유 · 저장 값이 없으면 첫 방문 기본 step 1 = +2px)
  *   - `html` 의 `--fs-delta` 변수 · `data-fs-step` 속성 · DOM 텍스트 요소(텍스트 있는 요소 + textarea/input) 스케일
  *   - 제외 선택자 `.pkl-fs-btn`, `.pkl-fs-badge`, `[data-fs-lock]` + 세 페이지 라이브 exclude 목록
- *     (본체 상단·달력·더보기 등 / blog `.head`·`.post-actions` 등 / write `.fw-*`·`.vis-desc` 등)
+ *     (본체 상단·달력 등 / blog `.head`·`.post-actions` 등 / write `.fw-*`·`.vis-desc` 등)
+ *   - PR #35: 더보기 시트(`#moreBackdrop`) 안 메뉴 텍스트도 글자 크기를 따라간다 — `#moreBackdrop` 제외를 걷어내고
+ *     다른 `.fs-backdrop` 시트(FontSelect·Calendar·Export·AnnualReview·PwaInstall·Auth 등)만 `.fs-backdrop:not(#moreBackdrop)` 로
+ *     계속 제외한다. 시트 안 `›` 화살표(`.app-more-chev`)와 `Aa` 토글(`.pkl-fs-btn`·`.pkl-fs-badge`)은 크기 고정.
  *   - 요소마다 최초 computed font-size 를 `data-pkl-fs-base` 에 기억 → base+delta, line-height 가 좁으면 1.35 로 보정,
  *     0단계로 돌아가면 되돌림 · 글씨체 변경 시 `rebase()` 로 기준값을 다시 잰다(라이브 `pklFontSizeCtrl.rebase`)
  *   - step > 0 일 때만 `MutationObserver`(childList · subtree)로 새 노드에 rAF 재적용
@@ -36,7 +39,8 @@ export const FONT_SIZE_DIARY_EXCLUDE = [
   '.cal-grid',
   '.cal-legend',
   '.streak-badges',
-  '#moreBackdrop',
+  // PR #35 — 더보기 시트(#moreBackdrop)는 글자 크기 연동 대상. 시트 안 › 화살표만 크기 고정
+  '.app-more-chev',
 ];
 
 /** 차일드 blog.html `js/blog-app.js` · write.html `js/write-app.js` 의 exclude 목록 */
@@ -45,7 +49,8 @@ export const FONT_SIZE_CHILD_EXCLUDE = [
   '.list-status',
   '.post-nav',
   '.post-actions',
-  '.fs-backdrop',
+  // PR #35 — 더보기 시트(#moreBackdrop)만 예외로 두고 나머지 .fs-backdrop 시트는 제외 유지
+  '.fs-backdrop:not(#moreBackdrop)',
   '#shareBackdrop',
   '.sc-toast',
   '.fw-count',
@@ -106,7 +111,10 @@ function isExcluded(el: Element, excludeList: string[]): boolean {
 export function applyFontSizeToSubtree(rootEl: HTMLElement | null, excludeList: string[], delta: number): void {
   if (!rootEl) return;
   const nodes = rootEl.querySelectorAll('*');
-  for (let i = 0; i < nodes.length; i++) {
+  // PR #35 — 자식 → 부모 역순으로 적용한다. 부모에 인라인 font-size 가 먼저 붙으면
+  //   자식의 computed font-size 가 이미 커진 값으로 읽혀 기준값(base)이 이중으로 잡힌다
+  //   (예: `.app-more-label` 안 `.app-more-fs-val` · 🃏 span → +6 에서 +8 로 커지던 문제)
+  for (let i = nodes.length - 1; i >= 0; i--) {
     const el = nodes[i] as HTMLElement;
     if (isExcluded(el, excludeList)) continue;
     if (!hasDirectText(el) && !isTextField(el)) continue;

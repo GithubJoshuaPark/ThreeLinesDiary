@@ -29,7 +29,6 @@ import {
   storageKey,
   writeItem,
   STATUS_GLYPH,
-  STATUS_LABEL,
 } from '../lib/diaryStorage';
 import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
 
@@ -37,7 +36,9 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  * 📔 일기 뷰 — 세 줄 일기 본체 (Step 3 · 라이브 index.html 마크업/동작 이관 · PR #16 더보기 메뉴 통합)
  *
  *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 줄 위 작은 회색 타이틀 .line-title(PR #15) · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
- *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
+ *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn)
+ *    (PR #35: 카드 하단 좌측 `○ 기본` 실행 기호 버튼(`data-testid="status-cycle"` · `.status-cycle-btn`)은 삭제 —
+ *     상태(`status`) 순환·표시는 상단 `오늘의 우선순위` 배너 `#priorityChip` 하나만 담당한다. 저장 모델·키는 그대로 유지)
  *  · 오늘의 우선순위 단일 배너(#priorityChip · 전날 3번째 줄에서 이어짐) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
  *    (PR #30 후속: 이월(→)에서 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원)
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
@@ -139,8 +140,6 @@ export default function DiaryView() {
     flush,
     rank,
     cycleRank,
-    status,
-    cycleStatus,
     dayMarks,
     revision,
   } = diary;
@@ -929,23 +928,8 @@ export default function DiaryView() {
               {rank}
             </button>,
           )}
+          {/* PR #35: 카드 하단 좌측 ○ 기본 실행 기호 버튼(`status-cycle`) 삭제 — ✨ 버튼만 우측 정렬로 남는다 */}
           <div className="emoji-deco-row">
-            <button
-              type="button"
-              className={
-                'status-cycle-btn prj-btn' +
-                (status === 'done' ? ' is-done' : status === 'doing' ? ' is-doing' : status === 'carry' ? ' is-carry' : status === 'cancel' ? ' is-cancel' : '')
-              }
-              data-testid="status-cycle"
-              aria-label={`실행 기호 ${STATUS_GLYPH[status]} ${STATUS_LABEL[status]} — 탭해서 바꾸기`}
-              title="실행 기호 (○ → ✓ → ● → → → ×)"
-              onClick={() => cycleStatus()}
-            >
-              <span className="sc-glyph" aria-hidden="true">
-                {STATUS_GLYPH[status]}
-              </span>
-              <span className="sc-label">{STATUS_LABEL[status]}</span>
-            </button>
             <button
               className="emoji-deco-btn prj-btn"
               id="emojiDecoBtn"

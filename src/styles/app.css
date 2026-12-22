@@ -6,7 +6,8 @@
  * 4) 공통 유리 토스트(`.pk-toast` ← assets/pickle-toast.js 이관)
  * 5) 인앱 브라우저 안내 배너(`.inapp-guard*` ← assets/inapp-browser-guard.js 이관)
  * 6) 공통 AuthModal 이 diary 뷰에서도 보이도록 하는 폴백 규칙(`.auth-*` — blog.css · write.css 스코프 규칙이 우선)
- * 7) 일기 뷰 실행 기호 순환 버튼(`.status-cycle-btn`) 등 Step 3 추가분
+ * 7) 일기 뷰 Step 3 추가분 — 지난 일기 건수 등 (PR #35: 카드 하단 실행 기호 버튼 삭제에 따라
+ *    `.status-cycle-btn` 규칙과 `.emoji-deco-row` space-between 덮어쓰기를 제거 — diary.css 의 flex-end 로 우측 정렬)
  *
  * 라이브 파일(index.html · blog.html · write.html · css/* · js/* · assets/*)은 바꾸지 않았고,
  * 이 파일은 Vite 엔트리(index.html → src/main.tsx) 전용이다.
@@ -998,72 +999,9 @@ html[data-theme="dark"] .auth-msg {
 }
 
 /* ─────────────────────────────────────────────────────────────────────
- * 6) 일기 뷰 Step 3 추가분 — 실행 기호 순환 버튼 · 지난 일기 건수
+ * 6) 일기 뷰 Step 3 추가분 — 지난 일기 건수 (PR #35: 실행 기호 순환 버튼 `.status-cycle-btn` 삭제 ·
+ *    `.emoji-deco-row` 는 diary.css 의 `justify-content: flex-end` 로 ✨ 버튼만 우측 정렬)
  * ───────────────────────────────────────────────────────────────────── */
-[data-view="diary"] .emoji-deco-row {
-  justify-content: space-between;
-  align-items: center;
-}
-[data-view="diary"] .status-cycle-btn {
-  appearance: none;
-  -webkit-appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.46);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: var(--soft);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;
-}
-html[data-theme="dark"] [data-view="diary"] .status-cycle-btn {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: var(--line);
-}
-[data-view="diary"] .status-cycle-btn:active {
-  transform: scale(0.95);
-}
-[data-view="diary"] .status-cycle-btn .sc-glyph {
-  font-size: 15px;
-  line-height: 1;
-}
-[data-view="diary"] .status-cycle-btn.is-done {
-  color: var(--accent);
-  border-color: rgba(11, 143, 122, 0.42);
-  background: rgba(232, 250, 244, 0.72);
-}
-[data-view="diary"] .status-cycle-btn.is-doing {
-  color: #0f9d7c;
-  border-color: rgba(15, 157, 124, 0.4);
-}
-[data-view="diary"] .status-cycle-btn.is-carry {
-  color: #6f72e0;
-  border-color: rgba(122, 124, 232, 0.38);
-}
-[data-view="diary"] .status-cycle-btn.is-cancel {
-  color: var(--soft);
-}
-html[data-theme="dark"] [data-view="diary"] .status-cycle-btn.is-done {
-  border-color: rgba(62, 201, 174, 0.46);
-  background: rgba(18, 48, 42, 0.62);
-}
-html[data-theme="dark"] [data-view="diary"] .status-cycle-btn.is-doing {
-  color: #4be0b8;
-}
-html[data-theme="dark"] [data-view="diary"] .status-cycle-btn.is-carry {
-  color: #b4b5ff;
-}
 [data-view="diary"] .past-count {
   margin: 8px 0 0;
   text-align: center;
