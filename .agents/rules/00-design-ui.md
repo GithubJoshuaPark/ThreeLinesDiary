@@ -52,7 +52,7 @@
 ## 5. 타이포그래피 · `--app-font` 전면 상속
 
 - [ ] 글씨체는 `src/hooks/useFontSelect.ts`(이관 원본 `assets/font-select.js`, `storageKey: 'tld_font'`, `defaultFontId: 'gaegu'`, `cssVar: '--app-font'`, `scaleVar: '--font-scale'`)와 `FontSelectModal.tsx` 가 관리한다. 세 뷰 모두 `FontProvider` 의 같은 키를 읽고 쓴다. 글씨체 변경 시 `useFontSize` 의 `rebase()` 와 `.line` input 이벤트로 높이를 다시 맞춘다.
-- [ ] 글자 크기는 `src/hooks/useFontSize.ts`(이관 원본 `assets/font-size-toggle.js`, `storageKey: 'tld_font_size_step'`, 0/+2/+4/+6px · 저장 값이 없으면 첫 방문 기본 step `1`(+2px) — 2026-12-21 사용자 지시)와 `FontSizeToggle.tsx` 가 본체 `.fs-head-actions`와 차일드 `#fontSizeMount`에 마운트되고, 본체 더보기 시트의 `#moreFontSizeRow` 세그먼트와 양방향 동기화된다. 본체 `exclude` 목록(상단·달력·더보기 시트 등)과 차일드 `exclude` 목록(`.head`·`.fs-backdrop` 등)을 유지한다.
+- [ ] 글자 크기는 `src/hooks/useFontSize.ts`(이관 원본 `assets/font-size-toggle.js`, `storageKey: 'tld_font_size_step'`, 0/+2/+4/+6px · 저장 값이 없으면 첫 방문 기본 step `1`(+2px) — 2026-12-21 사용자 지시)와 `FontSizeToggle.tsx` 가 본체 `.fs-head-actions`와 차일드 `#fontSizeMount`에 마운트되고, 본체 더보기 시트의 `#moreFontSizeRow` 세그먼트와 양방향 동기화된다. 본체 `exclude` 목록(상단·달력 등 — PR #35 부터 더보기 시트 `#moreBackdrop` 안 텍스트는 글자 크기 연동, `›` 화살표 `.app-more-chev` 만 고정)과 차일드 `exclude` 목록(`.head`·`.fs-backdrop:not(#moreBackdrop)` 등)을 유지한다.
 - [ ] **`button`, `input`, `textarea`, `select`, `a`를 포함한 모든 텍스트 요소가 `font-family: inherit` 또는 `var(--app-font, …)`를 상속해야 한다.** iOS Safari에서 시트 안쪽·버튼이 시스템 서체로 남지 않게 새 요소마다 확인한다(과거 시트 8곳 누락 사례).
 - [ ] 막대 그래프 숫자·월 라벨 등 스케일에서 제외할 요소는 `data-fs-lock`을 붙인다.
 
