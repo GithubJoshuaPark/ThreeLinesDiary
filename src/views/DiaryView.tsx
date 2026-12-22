@@ -12,7 +12,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
-import { disposeFaceReaction, ensureTypingAudio, playPageFlipSound, triggerTypingPulse } from '../lib/typingPulse';
+import { disposeFaceReaction, ensureTypingAudio, playPageFlipSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
   dateFromKey,
@@ -142,6 +142,14 @@ export default function DiaryView() {
     document.addEventListener('pointerdown', unlock, { passive: true, once: true });
     return () => document.removeEventListener('pointerdown', unlock);
   }, []);
+
+  /* ── PR #32: 실제 책 넘김 파일(약 12KB) 첫 제스처 프리로드 — 효과음이 켜져 있을 때만 ── */
+  useEffect(() => {
+    if (!typingFxEnabled) return undefined;
+    const preload = () => preloadBookFlipAudio();
+    document.addEventListener('pointerdown', preload, { passive: true, once: true });
+    return () => document.removeEventListener('pointerdown', preload);
+  }, [typingFxEnabled]);
 
   /* ── ✨ 효과음 · 리액션 토글을 끄면 열려 있던 후광·파동·까딱을 즉시 정리 (반딧불이는 FireflyCursor 가 스스로 숨김) · 책장 넘김 소리도 무음 ── */
   useEffect(() => {

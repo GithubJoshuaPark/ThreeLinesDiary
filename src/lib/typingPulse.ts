@@ -13,6 +13,11 @@
  *  - PR #31 카드 넘김 효과음 3종 선택 — `FlipSoundKind = 'default' | 'book' | 'broom'` · localStorage `tld_flip_sound_v1`.
  *    `default` 는 기존 2단 사운드 그대로, `book` 은 책 넘김(~0.34s), `broom` 은 빗자루 스윕(~0.38s).
  *    `getFlipSound()` · `setFlipSound(kind)` · `cycleFlipSound()` 헬퍼와 `playPageFlipSound(kind?)`.
+ *  - PR #32 실제 책장 넘기는 녹음 파일 교체 — `book` 은 `public/audio/flip-book.mp3`
+ *    (Wikimedia Commons `File:Turning_a_page.ogg` · PDSounds.org · Public domain · 0.96s · 12.2KB).
+ *    `BOOK_FLIP_AUDIO_URL = ${import.meta.env.BASE_URL}audio/flip-book.mp3` · 최초 제스처/더보기 시트 오픈 시
+ *    `fetch → AudioContext.decodeAudioData` 로 1회 디코드해 AudioBuffer 로 캐시하고 `createBufferSource()` 로 0ms 지연 재생.
+ *    로드 중이면 완료 즉시 재생, 실패·AudioContext 미지원이면 `HTMLAudioElement` 또는 기존 합성 book 사운드로 조용히 폴백.
  */
 
 /** 도-레-미-파-솔-파-미-레 (Hz) */
@@ -188,8 +193,14 @@ export function triggerTypingPulse(faceStage: HTMLElement | null): boolean {
 
 /** PR #25: 책장 넘김 소리 길이(ms) — 1단 사각 0~78ms + 2단 슥- 50~215ms */
 export const PAGE_FLIP_SOUND_MS = 215;
-/** PR #31: 책 넘김 소리 길이(ms) — 들뜸 → 구부러짐/넘어감 → 페이지 착지 */
+/** PR #31: 책 넘김 합성 폴백 길이(ms) — 들뜸 → 구부러짐/넘어감 → 페이지 착지 (파일 로드 실패 시에만 사용) */
 export const BOOK_FLIP_SOUND_MS = 340;
+/** PR #32: 실제 책 넘김 녹음 파일 길이(ms) — `public/audio/flip-book.mp3` (0.96s) */
+export const BOOK_FLIP_AUDIO_MS = 960;
+/** PR #32: 실제 책 넘김 녹음 파일 경로 (Vite base 자동 호환 — `/ThreeLinesDiary/audio/flip-book.mp3`) */
+export const BOOK_FLIP_AUDIO_URL = `${import.meta.env.BASE_URL}audio/flip-book.mp3`;
+/** PR #32: 녹음 파일(피크 -1.5dB 노멀라이즈) 재생 볼륨 — 기존 합성음과 어우리는 은은한 크기 */
+export const BOOK_FLIP_AUDIO_VOLUME = 0.4;
 /** PR #31: 빗자루 쓰는 소리 길이(ms) — 부드러운 슥~ 스윕 */
 export const BROOM_FLIP_SOUND_MS = 380;
 
@@ -447,22 +458,143 @@ function playBroomFlipSound(ctx: AudioContext): void {
   }
 }
 
+let bookFlipBuffer: AudioBuffer | null = null;
+let bookFlipLoadPromise: Promise<AudioBuffer | null> | null = null;
+let bookFlipHtmlAudio: HTMLAudioElement | null = null;
+
+/** PR #32: `flip-book.mp3` 를 fetch + decodeAudioData 로 1회만 디코드해 AudioBuffer 로 캐시한다. 실패 시 null(다음 호출에서 재시도). */
+function loadBookFlipBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (bookFlipBuffer) return Promise.resolve(bookFlipBuffer);
+  if (bookFlipLoadPromise) return bookFlipLoadPromise;
+  bookFlipLoadPromise = (async () => {
+    try {
+      const res = await fetch(BOOK_FLIP_AUDIO_URL, { cache: 'force-cache' });
+      if (!res.ok) throw new Error(`flip-book.mp3 HTTP ${res.status}`);
+      const bytes = await res.arrayBuffer();
+      const buffer = await new Promise<AudioBuffer>((resolve, reject) => {
+        let settled = false;
+        const ok = (b: AudioBuffer) => {
+          if (!settled) {
+            settled = true;
+            resolve(b);
+          }
+        };
+        const fail = (err: unknown) => {
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        };
+        try {
+          // iOS Safari 구버전(callback) · 최신(Promise) 둘 다 지원
+          const maybe = ctx.decodeAudioData(bytes.slice(0), ok, fail);
+          if (maybe && typeof maybe.then === 'function') {
+            maybe.then(ok).catch(fail);
+          }
+        } catch (err) {
+          fail(err);
+        }
+      });
+      bookFlipBuffer = buffer;
+      return buffer;
+    } catch {
+      return null;
+    } finally {
+      // 디코드 실패 시 다음 재생·프리로드에서 다시 시도할 수 있도록 promise 를 비운다
+      if (!bookFlipBuffer) bookFlipLoadPromise = null;
+    }
+  })();
+  return bookFlipLoadPromise;
+}
+
 /**
- * PR #25 · PR #31: 카드 넘김 효과음 — kind 를 생략하면 저장된 `getFlipSound()` 값을 따른다.
+ * PR #32: 실제 책 넘김 파일을 미리 받아 디코드해 둔다 (약 12KB · 1회).
+ *  - DiaryView 의 첫 포인터 제스처 · MoreSheet 오픈 시 · `playPageFlipSound('book')` 첫 호출에서 지연 실행.
+ *  - 실패해도 조용히 지나가고, 재생 시 기존 합성 book 사운드로 폴백한다.
+ */
+export function preloadBookFlipAudio(): void {
+  if (typeof window === 'undefined' || bookFlipBuffer) return;
+  const ctx = ensureTypingAudio();
+  if (!ctx) return;
+  void loadBookFlipBuffer(ctx);
+}
+
+/** 캐시된 AudioBuffer 를 즉시 재생한다 — 0ms 지연 (실패 시 false). */
+function startBookFlipBuffer(ctx: AudioContext, buffer: AudioBuffer): boolean {
+  try {
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(BOOK_FLIP_AUDIO_VOLUME, ctx.currentTime);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(ctx.currentTime);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** PR #32 폴백: AudioContext 를 쓸 수 없을 때 HTMLAudioElement 로 같은 파일을 조용히 재생한다. */
+function playBookFlipWithElement(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!bookFlipHtmlAudio) {
+      bookFlipHtmlAudio = new Audio(BOOK_FLIP_AUDIO_URL);
+      bookFlipHtmlAudio.preload = 'auto';
+      bookFlipHtmlAudio.volume = BOOK_FLIP_AUDIO_VOLUME;
+    }
+    try {
+      bookFlipHtmlAudio.currentTime = 0;
+    } catch {
+      /* 메타데이터 로드 전 currentTime 대입 실패 — 그대로 재생 */
+    }
+    const played = bookFlipHtmlAudio.play();
+    if (played && typeof played.catch === 'function') played.catch(() => undefined);
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/**
+ * PR #32: 실제 책 넘김이 소리 재생 (약 0.96s · `public/audio/flip-book.mp3`)
+ *  1) 캐시된 AudioBuffer 가 있으면 createBufferSource() 로 즉시 0ms 지연 재생
+ *  2) 아직 로드 중이면 fetch + decodeAudioData 완료 즉시 재생
+ *  3) 어떤 이유로든 실패하면 기존 합성 `playBookPageFlipSound()` 로 조용히 폴백 (throw 금지)
+ */
+function playBookFlipSound(ctx: AudioContext | null): void {
+  if (!ctx) {
+    playBookFlipWithElement();
+    return;
+  }
+  if (bookFlipBuffer) {
+    if (startBookFlipBuffer(ctx, bookFlipBuffer)) return;
+  }
+  void loadBookFlipBuffer(ctx).then((buffer) => {
+    if (buffer && startBookFlipBuffer(ctx, buffer)) return;
+    playBookPageFlipSound(ctx);
+  });
+}
+
+/**
+ * PR #25 · PR #31 · PR #32: 카드 넘김 효과음 — kind 를 생략하면 저장된 `getFlipSound()` 값을 따른다.
  *  - 'default' (기본값): 기존 2단 사각 + 슥- 사운드 그대로 (~215ms)
- *  - 'book': 책 넘김 (~340ms) · 'broom': 빗자루 쓰는 소리 (~380ms)
+ *  - 'book': 실제 책장 넘기는 녹음 파일 `public/audio/flip-book.mp3` (~0.96s · 실패 시 합성 폴백)
+ *  - 'broom': 빗자루 쓰는 소리 (~380ms)
  * 스와이프 플립(DiaryView)과 더보기 미리듣기(MoreSheet) 모두 이 함수 하나를 호출한다.
  */
 export function playPageFlipSound(kind?: FlipSoundKind): void {
-  const ctx = ensureTypingAudio();
-  if (!ctx) return;
   const resolved: FlipSoundKind = kind ?? getFlipSound();
+  const ctx = ensureTypingAudio();
   if (resolved === 'book') {
-    playBookPageFlipSound(ctx);
-  } else if (resolved === 'broom') {
-    playBroomFlipSound(ctx);
-  } else {
-    playDefaultPageFlipSound(ctx);
+    playBookFlipSound(ctx);
+  } else if (ctx) {
+    if (resolved === 'broom') {
+      playBroomFlipSound(ctx);
+    } else {
+      playDefaultPageFlipSound(ctx);
+    }
   }
 }
 

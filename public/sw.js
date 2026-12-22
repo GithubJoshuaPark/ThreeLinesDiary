@@ -26,7 +26,8 @@ const CORE_ASSETS = [
   './icon-192.png',
   './icon-512.png',
   './favicon-32.png',
-  './og-image.png'
+  './og-image.png',
+  './audio/flip-book.mp3'
 ];
 
 /** index.html 의 <script src> · <link rel="stylesheet" href> 에서 Vite 해시 번들(/assets/*.js|css) URL 을 찾는다. */
