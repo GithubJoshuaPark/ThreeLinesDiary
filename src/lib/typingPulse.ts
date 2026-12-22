@@ -14,8 +14,12 @@
  *    `BOOK_FLIP_AUDIO_URL` · `getFlipSound` · `setFlipSound` · `cycleFlipSound` · `preloadBookFlipAudio` ·
  *    `playPageFlipSound` · `playRiffleSound` 등)과 시그니처를 그대로 유지하는 얇은 어댑터로
  *    이 앱 설정(`tld_flip_sound_v1` · `/ThreeLinesDiary/audio/flip-book.mp3` · `tld_typing_fx_v1`)을 넘겨 위임한다.
+ *  - PR #40: `audioGate.ts` 공용 게이트의 AudioContext 1개를 `createFlipSoundEngine({ getContext })` 로 넘겨
+ *    타이핑 계이름과 카드 넘김 효과음이 같은 컨텍스트를 쓴다. 상태 판정은 `state !== 'running'` 으로 통일하고,
+ *    즉시성 소리(계이름)는 running 이 아닐 때 노드를 예약하지 않고 resume() 만 요청한다.
  */
 
+import { ensureAudioRunning, getAudioContext, requestAudioResume } from './audioGate';
 import {
   createFlipSoundEngine,
   FLIP_SOUND_KINDS,
@@ -51,7 +55,6 @@ export const FACE_ECHO_LIFETIME_MS = 1280;
 export const FACE_MAX_RIPPLES = 6;
 
 let scaleStep = 0;
-let audioCtx: AudioContext | null = null;
 let lastNoteAt = 0;
 
 interface FaceTimers {
@@ -71,28 +74,27 @@ function timersOf(faceStage: HTMLElement): FaceTimers {
   return timers;
 }
 
-type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
-
-/** 첫 사용자 제스처(포인터·입력)에서 AudioContext 를 만들고 잠금 상태면 재개한다. 실패해도 조용히 null. */
+/**
+ * PR #40: 공용 AudioContext 1개를 돌려주고, running 이 아니면(suspended · interrupted · closed) 재개를 요청한다.
+ * 실패해도 조용히 null. (재생은 하지 않는다)
+ */
 export function ensureTypingAudio(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const Ctor = window.AudioContext || (window as AudioWindow).webkitAudioContext;
-    if (!Ctor) return null;
-    if (!audioCtx) audioCtx = new Ctor();
-    if (audioCtx.state === 'suspended') {
-      void audioCtx.resume().catch(() => undefined);
-    }
-    return audioCtx;
-  } catch {
-    return null;
-  }
+  const ctx = getAudioContext();
+  if (!ctx) return null;
+  if (ctx.state !== 'running') requestAudioResume(ctx);
+  return ctx;
 }
 
 /** 현재 계이름 하나를 짧게 울린다 (triangle + 2배음 sine). 다음 입력은 다음 음으로 넘어간다. */
 export function playScaleTone(): void {
-  const ctx = ensureTypingAudio();
+  const ctx = getAudioContext();
   if (!ctx) return;
+  if (ctx.state !== 'running') {
+    // PR #40: 즉시성 소리 — running 이 아니면 무리하게 지연·겹침 스케줄을 하지 않고 resume() 만 요청한다.
+    // 다음 입력(제스처가 컨텍스트를 깨운 뒤)부터 깔끔하게 울린다.
+    requestAudioResume(ctx);
+    return;
+  }
   try {
     const freq = SCALE_NOTES[scaleStep % SCALE_NOTES.length];
     scaleStep = (scaleStep + 1) % SCALE_NOTES.length;
@@ -130,10 +132,7 @@ export function playScaleTone(): void {
   }
 }
 
-/** PR #33: 사명 선언문 저장 시 은은한 1음 — 솔(G5 · 783.99Hz) 사인을 길게 감쇠시켜 울린다. */
-export function playMissionSavedTone(): void {
-  const ctx = ensureTypingAudio();
-  if (!ctx) return;
+function scheduleMissionSavedTone(ctx: AudioContext): void {
   try {
     const t0 = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -150,6 +149,21 @@ export function playMissionSavedTone(): void {
   } catch {
     /* 음소거·미지원 환경 — 조용히 넘어간다 */
   }
+}
+
+/** PR #33: 사명 선언문 저장 시 은은한 1음 — 솔(G5 · 783.99Hz) 사인을 길게 감쇠시켜 울린다. */
+export function playMissionSavedTone(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'running') {
+    scheduleMissionSavedTone(ctx);
+    return;
+  }
+  // 저장 버튼 클릭(제스처) 안에서 불리므로 resume 완료를 기다렸다가 running 일 때만 울린다 (PR #40)
+  requestAudioResume(ctx);
+  void ensureAudioRunning().then((ready) => {
+    if (ready && ready.state === 'running') scheduleMissionSavedTone(ready);
+  });
 }
 
 /** 금빛 파동 한 겹을 `#faceStage` 안에 띄운다. 최대 6개 유지 후 정리. */
@@ -253,6 +267,8 @@ export const flipSoundEngine = createFlipSoundEngine({
   storageKey: FLIP_SOUND_STORAGE_KEY,
   bookUrl: BOOK_FLIP_AUDIO_URL,
   fxStorageKey: TYPING_FX_STORAGE_KEY,
+  // PR #40: 타이핑 계이름과 카드 넘김 효과음이 공용 AudioContext 1개를 공유한다
+  getContext: () => getAudioContext(),
 });
 
 /** PR #31: 저장된 카드 넘김 소리 종류 — 없거나 알 수 없는 값이면 'default' */

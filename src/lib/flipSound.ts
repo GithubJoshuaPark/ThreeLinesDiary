@@ -25,11 +25,20 @@
  *  · `book` (~0.96s): 실제 책장 넘기는 녹음 파일(`bookUrl` · 기본 `audio/flip-book.mp3`).
  *      Wikimedia Commons `File:Turning_a_page.ogg` · PDSounds.org · Public domain · 0.96s · 12.2KB.
  *      fetch → decodeAudioData 로 1회 디코드해 `AudioBuffer` 로 캐시 → `createBufferSource()` 0ms 지연 재생.
- *      로드 중이면 완료 즉시 재생, 실패 시 합성 book 사운드(아래) 또는 `HTMLAudioElement` 로 조용히 폴백.
+ *      PR #40: 버퍼가 아직 없거나 컨텍스트가 running 이 아니면 **같은 제스처 안에서** `HTMLAudioElement` 로 즉시 폴백하고
+ *      디코드는 백그라운드로만 시작한다(늦게 도착한 `.then()` 재생 금지 — 다음 카드와 겹침 방지).
  *      합성 폴백(~340ms): 들뜸 크리습(3.4k highpass) → 구부러짐 스윕(900→2600→1100Hz) → 착지 180Hz 톡.
  *  · `broom` (~380ms): 빗자루 쓰는 소리 — 밴드패스 350→1200→420Hz 스윕 + 약한 2.8kHz 솔끝 질감.
  *
  *  모든 재생은 AudioContext 미지원 · 음소거 · 자동재생 차단 환경에서도 오류 없이 조용히 통과한다(throw 금지).
+ *
+ *  ── PR #40 공용 오디오 게이트 ──────────────────────────────────────────────
+ *  · 상태 판정은 `state !== 'running'` 으로 통일한다(suspended · interrupted · closed 전부).
+ *  · `getContext?: () => AudioContext | null` 로 앱의 공용 AudioContext 1개를 주입할 수 있다(DEE `flipSound.ts` 패턴).
+ *      없으면 엔진이 자기 컨텍스트 1개를 지연 생성한다.
+ *  · `resume()` Promise 를 기다리되 실패·타임아웃(800ms)이면 재생하지 않고, 다음 제스처에서 깨끗이 시작하게 둔다.
+ *  · `startBookFlipBuffer` 는 `ctx.state === 'running'` 일 때만 true — 그 외엔 즉시 폴백이 실제로 동작한다.
+ *  · 모든 재생은 제스처 안에서 동기 호출되거나, running 일 때만 스케줄된다(늦은 `.then()` 예약 금지).
  *
  * ── 좌르륵(Book Riffle) 연속 넘김 ───────────────────────────────────────
  *  · `playRiffleSound(sheetCount, durationMs)` — 최대 7타(3~7)를 ease-out 간격으로 퍼뜨려 울리고,
@@ -76,6 +85,11 @@ export interface FlipSoundEngineOptions {
   fxStorageKey?: string | null;
   /** 책 넘김 녹음 파일 재생 볼륨 (기본 `BOOK_FLIP_AUDIO_VOLUME = 0.4`) */
   bookVolume?: number;
+  /**
+   * AudioContext 공급자 (PR #40) — 앱이 쓰는 컨텍스트 1개를 공유하고 싶을 때 주입한다.
+   * DailyEnglishExpress `flipSound.ts` 의 `getContext` 옵션과 같은 패턴이며, 생략하면 엔진이 자기 컨텍스트를 만든다.
+   */
+  getContext?: () => AudioContext | null;
 }
 
 /** `createFlipSoundEngine()` 반환 — 카드 넘김 소리 3종의 저장·재생 API */
@@ -131,22 +145,96 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
   const fxStorageKey = options.fxStorageKey ?? null;
   const bookVolume = options.bookVolume ?? BOOK_FLIP_AUDIO_VOLUME;
 
-  /* ── AudioContext — 첫 호출에서 지연 생성 · 잠금 상태면 재개 (실패해도 조용히 null) ── */
-  let audioCtx: AudioContext | null = null;
+  /* ── AudioContext (PR #40) ─────────────────────────────────────────────────
+   *  · `getContext` 가 있으면 앱의 공용 AudioContext 1개를 그대로 쓰고, 없으면 엔진이 자기 컨텍스트를 지연 생성한다.
+   *  · 상태 판정은 `state !== 'running'` 하나로 통일(suspended · interrupted · closed 전부).
+   *  · `resume()` 완료를 기다리되 실패·타임아웃(800ms)이면 재생하지 않는다 — 굳은 컨텍스트에 노드를 예약해
+   *    무음이 되거나 늦게 재생돼 다음 카드와 겹치는 것을 막는다.
+   * ──────────────────────────────────────────────────────────────────────── */
+  const RESUME_TIMEOUT_MS = 800;
+  const getContextProvider = options.getContext ?? null;
+  let ownAudioCtx: AudioContext | null = null;
 
   function ensureAudio(): AudioContext | null {
+    if (getContextProvider) {
+      try {
+        return getContextProvider();
+      } catch {
+        return null;
+      }
+    }
     if (typeof window === 'undefined') return null;
     try {
-      const Ctor = window.AudioContext || (window as AudioWindow).webkitAudioContext;
-      if (!Ctor) return null;
-      if (!audioCtx) audioCtx = new Ctor();
-      if (audioCtx.state === 'suspended') {
-        void audioCtx.resume().catch(() => undefined);
+      if (ownAudioCtx && ownAudioCtx.state === 'closed') ownAudioCtx = null;
+      if (!ownAudioCtx) {
+        const Ctor = window.AudioContext || (window as AudioWindow).webkitAudioContext;
+        if (!Ctor) return null;
+        ownAudioCtx = new Ctor();
       }
-      return audioCtx;
+      return ownAudioCtx;
     } catch {
       return null;
     }
+  }
+
+  /** 기다리지 않고 resume() 만 요청한다 — 즉시 폴백 직후 잠금 해제를 걸어 둘 때 사용 */
+  function requestResume(ctx: AudioContext): void {
+    if (ctx.state === 'running' || ctx.state === 'closed') return;
+    try {
+      const p = ctx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => undefined);
+    } catch {
+      /* 미지원 · 음소거 환경 — 조용히 넘어간다 */
+    }
+  }
+
+  /** running 이 아니면 `resume()` 완료를 기다린다 — 실패·타임아웃이면 false */
+  function resumeThenWait(ctx: AudioContext): Promise<boolean> {
+    if (ctx.state === 'running') return Promise.resolve(true);
+    if (ctx.state === 'closed') return Promise.resolve(false);
+    let timer: number | null = null;
+    let call: Promise<unknown>;
+    try {
+      call = Promise.resolve(ctx.resume());
+    } catch {
+      return Promise.resolve(false);
+    }
+    return Promise.race([
+      call.then(() => ctx.state === 'running').catch(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = window.setTimeout(() => resolve(false), RESUME_TIMEOUT_MS);
+      }),
+    ]).then((ok) => {
+      if (timer !== null) window.clearTimeout(timer);
+      // 타임아웃 동안 다른 경로로 이미 running 이 됐으면 성공으로 본다
+      const running = ctx.state === 'running';
+      const settled = ok || running;
+      // 공급자 없이 엔진이 만든 컨텍스트가 실패·타임아웃이면 버린다 — 다음 제스처에서 새 컨텍스트로 깨끗이 시작
+      if (!settled && !getContextProvider && ownAudioCtx === ctx) {
+        try {
+          if (ctx.state !== 'closed' && typeof ctx.close === 'function') {
+            const p = ctx.close();
+            if (p && typeof p.catch === 'function') p.catch(() => undefined);
+          }
+        } catch {
+          /* ignore */
+        }
+        ownAudioCtx = null;
+      }
+      return settled;
+    });
+  }
+
+  /** ctx 가 running 일 때만 fn 을 실행한다 — 아니면 resume 완료를 기다렸다가 running 일 때만 실행 */
+  function runWhenRunning(ctx: AudioContext | null, fn: (ctx: AudioContext) => void): void {
+    if (!ctx) return;
+    if (ctx.state === 'running') {
+      fn(ctx);
+      return;
+    }
+    void resumeThenWait(ctx).then((ok) => {
+      if (ok && ctx.state === 'running') fn(ctx);
+    });
   }
 
   /* ── 저장된 소리 종류 (localStorage) ── */
@@ -456,16 +544,22 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
   }
 
   function preloadBookBuffer(): void {
-    if (typeof window === 'undefined' || bookFlipBuffer) return;
+    if (typeof window === 'undefined') return;
     const ctx = ensureAudio();
     if (!ctx) return;
-    void loadBookFlipBuffer(ctx);
+    // WebAudio 컨텍스트가 잠겨 있어도 같은 제스처 폴백이 바로 울리도록 단일 HTMLAudioElement 를 미리 준비해 둔다
+    ensureBookFlipHtmlAudio();
+    if (!bookFlipBuffer) void loadBookFlipBuffer(ctx);
   }
 
-  /** 캐시된 AudioBuffer 를 즉시 재생한다 — 0ms 지연 (실패 시 false). */
+  /**
+   * PR #40: 캐시된 AudioBuffer 를 즉시 재생한다 — **`ctx.state === 'running'` 일 때만** true.
+   * suspended · interrupted · closed 에서는 false 를 돌려줘 실제 폴백(HTMLAudioElement)이 동작하게 한다.
+   * (멈춘 컨텍스트에 소스를 예약하면 소리가 안 나고, 늦게 resume 되면 다음 카드와 겹쳐 재생된다)
+   */
   function startBookFlipBuffer(ctx: AudioContext, buffer: AudioBuffer): boolean {
+    if (ctx.state !== 'running') return false;
     try {
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       const gain = ctx.createGain();
@@ -479,45 +573,62 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
     }
   }
 
-  /** PR #32 폴백: AudioContext 를 쓸 수 없을 때 HTMLAudioElement 로 같은 파일을 조용히 재생한다. */
-  function playBookFlipWithElement(): void {
-    if (typeof window === 'undefined') return;
+  /** PR #32 · PR #40: 사전 준비한 단일 HTMLAudioElement — 같은 제스처 안에서 currentTime=0; play() 로 즉시 재생 */
+  function ensureBookFlipHtmlAudio(): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
     try {
       if (!bookFlipHtmlAudio) {
         bookFlipHtmlAudio = new Audio(bookUrl);
         bookFlipHtmlAudio.preload = 'auto';
         bookFlipHtmlAudio.volume = bookVolume;
       }
+      return bookFlipHtmlAudio;
+    } catch {
+      return null;
+    }
+  }
+
+  /** PR #32 폴백: AudioContext 가 없거나 running 이 아닐 때 HTMLAudioElement 로 같은 파일을 조용히 재생한다. 재생 호출 성공 시 true. */
+  function playBookFlipWithElement(): boolean {
+    try {
+      const audio = ensureBookFlipHtmlAudio();
+      if (!audio) return false;
       try {
-        bookFlipHtmlAudio.currentTime = 0;
+        audio.currentTime = 0;
       } catch {
         /* 메타데이터 로드 전 currentTime 대입 실패 — 그대로 재생 */
       }
-      const played = bookFlipHtmlAudio.play();
+      const played = audio.play();
       if (played && typeof played.catch === 'function') played.catch(() => undefined);
+      return true;
     } catch {
       /* 음소거·미지원 환경 — 조용히 넘어간다 */
+      return false;
     }
   }
 
   /**
-   * PR #32: 실제 책 넘김 소리 재생 (약 0.96s · `bookUrl`)
-   *  1) 캐시된 AudioBuffer 가 있으면 createBufferSource() 로 즉시 0ms 지연 재생
-   *  2) 아직 로드 중이면 fetch + decodeAudioData 완료 즉시 재생
-   *  3) 어떤 이유로든 실패하면 기존 합성 `playBookPageFlipSound()` 로 조용히 폴백 (throw 금지)
+   * PR #32 · PR #40: 실제 책 넘김 소리 재생 (약 0.96s · `bookUrl`)
+   *  1) 캐시된 AudioBuffer 가 있고 컨텍스트가 running 이면 createBufferSource() 로 즉시 0ms 지연 재생
+   *  2) running 이 아니거나 버퍼가 아직 없으면 **같은 제스처 안에서** HTMLAudioElement 로 즉시 폴백 +
+   *     resume 요청 · 디코드는 백그라운드로만 시작
+   *  3) 늦게 도착한 `.then()` 에서 뒤늦게 재생하지 않는다 — 다음 카드 소리와 겹쳐 재생되는 것을 막는다
    */
   function playBookFlipSound(ctx: AudioContext | null): void {
     if (!ctx) {
       playBookFlipWithElement();
       return;
     }
-    if (bookFlipBuffer) {
-      if (startBookFlipBuffer(ctx, bookFlipBuffer)) return;
+    if (bookFlipBuffer && startBookFlipBuffer(ctx, bookFlipBuffer)) return;
+    // 버퍼 없음 또는 running 아님 → 즉시 폴백(같은 제스처 안) · HTMLAudioElement 도 못 쓰면 합성 book 사운드로 대체
+    const elementPlayed = playBookFlipWithElement();
+    if (!elementPlayed && ctx.state === 'running') playBookPageFlipSound(ctx);
+    if (ctx.state !== 'running') requestResume(ctx);
+    if (!bookFlipBuffer) {
+      ensureBookFlipHtmlAudio();
+      // 디코드만 진행하고(다음 카드를 위해 캐시) 지금 소리를 늦게 겹쳐 재생하지 않는다
+      void loadBookFlipBuffer(ctx);
     }
-    void loadBookFlipBuffer(ctx).then((buffer) => {
-      if (buffer && startBookFlipBuffer(ctx, buffer)) return;
-      playBookPageFlipSound(ctx);
-    });
   }
 
   /* ── 공개 재생 API ── */
@@ -533,13 +644,13 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
     const ctx = ensureAudio();
     if (resolved === 'book') {
       playBookFlipSound(ctx);
-    } else if (ctx) {
-      if (resolved === 'broom') {
-        playBroomFlipSound(ctx);
-      } else {
-        playDefaultPageFlipSound(ctx);
-      }
+      return;
     }
+    // PR #40: running 일 때만 즉시 스케줄 · 아니면 resume 완료를 기다렸다가 running 일 때만 재생
+    runWhenRunning(ctx, (c) => {
+      if (resolved === 'broom') playBroomFlipSound(c);
+      else playDefaultPageFlipSound(c);
+    });
   }
 
   /* ── 좌르륵(Book Riffle) 연속 넘김 ── */
@@ -611,10 +722,10 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
     }
   }
 
-  /** PR #34: 실제 녹음 파일 AudioBuffer 로 좌르륵 훑기 — playbackRate 1.35→1.75x · 구간 슬라이스 겹침 */
-  function scheduleBookRiffle(ctx: AudioContext, buffer: AudioBuffer, sheetCount: number, durationMs: number): void {
+  /** PR #34 · PR #40: 실제 녹음 파일 AudioBuffer 로 좌르륵 훑기 — running 일 때만 스케줄(true) · playbackRate 1.35→1.75x */
+  function scheduleBookRiffle(ctx: AudioContext, buffer: AudioBuffer, sheetCount: number, durationMs: number): boolean {
+    if (ctx.state !== 'running') return false;
     try {
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
       const hits = riffleHits(sheetCount);
       const dur = Math.max(0.32, durationMs / 1000);
       const spread = dur * 0.56;
@@ -640,24 +751,32 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
         src.start(when, offset, slice);
         src.stop(when + slice + 0.03);
       }
+      return true;
     } catch {
       /* 음소거·미지원 환경 — 조용히 넘어간다 */
+      return false;
     }
   }
 
-  /** PR #34: book 리플 — 버퍼가 준비돼 있으면 즉시, 아니면 로드 후 재생(실패 시 합성 폴백) */
+  /** PR #34 · PR #40: book 리플 — running + 버퍼 준비면 실제 파일 슬라이스, 아니면 합성 폴백(늦은 `.then()` 재생 금지) */
   function playRiffleBook(ctx: AudioContext | null, sheetCount: number, durationMs: number): void {
     if (!ctx) {
       playBookFlipWithElement();
       return;
     }
-    if (bookFlipBuffer) {
-      scheduleBookRiffle(ctx, bookFlipBuffer, sheetCount, durationMs);
+    const playWithRunningCtx = (c: AudioContext) => {
+      if (bookFlipBuffer && scheduleBookRiffle(c, bookFlipBuffer, sheetCount, durationMs)) return;
+      // 버퍼가 아직 없으면 같은 제스처 안에서 합성 book 리플로 즉시 폴백 + 디코드만 백그라운드로 시작
+      playRiffleSynth(c, sheetCount, durationMs, 'book');
+      if (!bookFlipBuffer) void loadBookFlipBuffer(c);
+    };
+    if (ctx.state === 'running') {
+      playWithRunningCtx(ctx);
       return;
     }
-    void loadBookFlipBuffer(ctx).then((buffer) => {
-      if (buffer) scheduleBookRiffle(ctx, buffer, sheetCount, durationMs);
-      else playRiffleSynth(ctx, sheetCount, durationMs, 'book');
+    // running 이 아니면 resume 완료를 기다렸다가 running 일 때만 재생 (멈춘 컨텍스트 예약 → 늦은 겹침 방지)
+    void resumeThenWait(ctx).then((ok) => {
+      if (ok && ctx.state === 'running') playWithRunningCtx(ctx);
     });
   }
 
@@ -682,8 +801,7 @@ export function createFlipSoundEngine(options: FlipSoundEngineOptions = {}): Fli
       playRiffleBook(ctx, sheets, dur);
       return;
     }
-    if (!ctx) return;
-    playRiffleSynth(ctx, sheets, dur, kind);
+    runWhenRunning(ctx, (c) => playRiffleSynth(c, sheets, dur, kind));
   }
 
   return {

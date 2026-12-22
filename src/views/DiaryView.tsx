@@ -12,7 +12,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
-import { disposeFaceReaction, ensureTypingAudio, playMissionSavedTone, playPageFlipSound, playRiffleSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
+import { disposeFaceReaction, playMissionSavedTone, playPageFlipSound, playRiffleSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
   dateFromKey,
@@ -163,21 +163,21 @@ export default function DiaryView() {
   const datePopTimerRef = useRef<number | null>(null);
   const prevDateKeyRef = useRef<string | null>(null);
 
-  /* ── 타이핑 계이름 AudioContext 잠금 해제 — 첫 포인터 제스처에서 준비(iOS 대응) ── */
-  useEffect(() => {
-    const unlock = () => {
-      ensureTypingAudio();
-    };
-    document.addEventListener('pointerdown', unlock, { passive: true, once: true });
-    return () => document.removeEventListener('pointerdown', unlock);
-  }, []);
-
-  /* ── PR #32: 실제 책 넘김 파일(약 12KB) 첫 제스처 프리로드 — 효과음이 켜져 있을 때만 ── */
+  /* ── PR #40: 전역 AudioContext 잠금 해제·복귀 복구는 AppLayout 이 부르는 `installAudioUnlock()` 이 페이지 수명 내내 맡는다
+        (pointerup · touchend · mousedown · click · keydown capture · visibilitychange · pageshow · statechange).
+        여기서는 첫 activation 제스처에서 실제 책 넘김 파일(약 12KB)만 미리 받아 디코드한다 — 효과음이 켜져 있을 때만. ── */
   useEffect(() => {
     if (!typingFxEnabled) return undefined;
-    const preload = () => preloadBookFlipAudio();
-    document.addEventListener('pointerdown', preload, { passive: true, once: true });
-    return () => document.removeEventListener('pointerdown', preload);
+    const events = ['pointerup', 'touchend', 'mousedown', 'click', 'keydown'] as const;
+    let armed = true;
+    const preload = () => {
+      if (!armed) return;
+      armed = false;
+      preloadBookFlipAudio();
+      events.forEach((type) => document.removeEventListener(type, preload, true));
+    };
+    events.forEach((type) => document.addEventListener(type, preload, { capture: true, passive: true }));
+    return () => events.forEach((type) => document.removeEventListener(type, preload, true));
   }, [typingFxEnabled]);
 
   /* ── ✨ 효과음 · 리액션 토글을 끄면 열려 있던 후광·파동·까딱을 즉시 정리 (반딧불이는 FireflyCursor 가 스스로 숨김) · 책장 넘김 소리도 무음 ── */

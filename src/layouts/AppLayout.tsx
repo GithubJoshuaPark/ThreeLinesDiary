@@ -12,6 +12,7 @@ import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import PrjBtnStyle from '../lib/prjBtnStyle';
+import { installAudioUnlock } from '../lib/audioGate';
 
 /**
  * AppLayout — 세 줄 일기 공통 셸 1벌 (Step 3 · Step 4 확장)
@@ -28,6 +29,7 @@ import PrjBtnStyle from '../lib/prjBtnStyle';
  *                   AnnualReviewSheet(월간 비교·연간 회고) · AuthModal(로그인 — forced 가드 포함) · Toast
  *  · 글씨체·글자 크기는 FontContext 1벌(`tld_font` · `tld_font_size_step` 공유) — MoreSheet 의 step4Slot 으로 연결
  *  · PrjBtnStyle 초기화(`.prj-btn` 물 수제비 · 솔 눌림음) — MutationObserver 로 새 버튼에도 적용
+ *  · PR #40 공용 오디오 게이트(`installAudioUnlock`) — 단일 AudioContext 잠금 해제·복귀 복구를 전역에서 유지
  *  · 테마 색 meta 동기화(라이트 #f5fbf8 / 다크 #0f1218)
  *
  *  화면별 헤더(일기 얼굴·날짜 / 여백의 기록 ←·✍️ 글쓰기 / 글쓰기 ← 목록)는 각 뷰가 라이브 마크업 그대로 그린다.
@@ -61,6 +63,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const color = theme === 'dark' ? '#0f1218' : '#f5fbf8';
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
   }, [theme]);
+
+  // PR #40: 공용 오디오 게이트 — 단일 AudioContext 잠금 해제·복귀 복구를 페이지 수명 내내 전역에서 유지한다
+  // (pointerup · touchend · mousedown · click · keydown capture · visibilitychange · pageshow · statechange)
+  useEffect(() => installAudioUnlock(), []);
 
   // 공통 유리 버튼(.prj-btn) 향상 — 한 번만 초기화(내부 MutationObserver 가 새 버튼도 따라간다)
   useEffect(() => {
