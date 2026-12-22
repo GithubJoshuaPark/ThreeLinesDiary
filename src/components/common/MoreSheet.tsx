@@ -16,8 +16,9 @@ import FlipSoundRow from './FlipSoundRow';
  *   1) 기록 · 이동 — 📖 지난 일기(`view !== 'past'`) · ✍️ 긴 글(`view !== 'blog' && view !== 'write'`) ·
  *                    📊 월간 · 연간 회고(`onOpenAnnualReview` 있을 때) — 보이는 항목이 하나도 없으면 그룹 자체를 숨긴다
  *   2) 공유 · 백업 — 📤 공유하기(`moreShare` 있을 때) · 📦 내보내기
- *   3) 화면 · 감각 — step4Slot(가 글씨체 고르기 · 🔠 글자 크기) · ☀️/🌙 테마 전환 · ✨ 효과음 · 리액션 ·
- *                    🃏 카드 넘김 소리(공용 `FlipSoundRow`, `typingFxEnabled` 일 때만 바로 아래) · 🌐 UI 언어
+ *   3) 화면 · 감각 — step4Slot(글씨체 고르기 · 글자 크기) · 테마 전환 · 효과음 · 리액션 ·
+ *                    카드 넘김 소리(공용 `FlipSoundRow`, `typingFxEnabled` 일 때만 바로 아래) · UI 언어
+ *                    (PR #38 — 이 그룹 6행 왼쪽 아이콘/이모지 제거 · 오른쪽 상태 배지 `🌙 다크`/`☀️ 라이트`는 유지)
  *   4) 앱 · 계정   — 📲 앱 설치 안내 · 🧹 로컬캐시 초기화 · 👤 계정(로그인/로그아웃)
  *
  *  기존 기능·data-testid·role="dialog"·aria-label·aria-pressed·ESC/바깥 클릭 닫기는 100% 유지한다.
@@ -25,7 +26,7 @@ import FlipSoundRow from './FlipSoundRow';
  */
 
 export interface MoreSheetProps {
-  /** Step 4 글씨체 고르기 · 글자 크기 UI (`가 글씨체 고르기` 행 + `🔠 글자 크기` 토글 행) */
+  /** Step 4 글씨체 고르기 · 글자 크기 UI (`글씨체 고르기` 행 + `글자 크기` 토글 행) */
   step4Slot?: ReactNode;
   /** 📊 월간 · 연간 회고 시트 열기 — diary 뷰에서만 전달된다 */
   onOpenAnnualReview?: (() => void) | null;
@@ -254,7 +255,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 aria-label="화이트/다크 테마 전환"
                 onClick={() => toggleTheme()}
               >
-                <span className="app-more-label">{t('moreTheme') || '☀️ / 🌙 테마 전환'}</span>
+                <span className="app-more-label">{t('moreTheme') || '테마 전환'}</span>
                 <span className="app-more-state" data-testid="more-theme-state">
                   {isDark ? '🌙 다크' : '☀️ 라이트'}
                 </span>
@@ -266,10 +267,10 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 className="app-more-item"
                 data-testid="more-typing-fx"
                 aria-pressed={typingFxEnabled}
-                aria-label={t('moreTypingFx') || '✨ 효과음 · 리액션'}
+                aria-label={t('moreTypingFx') || '효과음 · 리액션'}
                 onClick={() => toggleTypingFx()}
               >
-                <span className="app-more-label">{t('moreTypingFx') || '✨ 효과음 · 리액션'}</span>
+                <span className="app-more-label">{t('moreTypingFx') || '효과음 · 리액션'}</span>
                 <span className="app-more-state" data-testid="more-typing-fx-state">
                   {typingFxEnabled ? t('typingFxOn') || '켜짐' : t('typingFxOff') || '꺼짐'}
                 </span>
@@ -285,6 +286,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 desc={t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}
                 valueLabel={flipLabelOf(flipKind)}
                 onCycle={onCycleFlipSound}
+                showIcon={false}
               />
 
               <button
@@ -294,7 +296,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 aria-label="UI 언어 순환 (한국어 · English · 日本語)"
                 onClick={() => cycleLang()}
               >
-                <span className="app-more-label">🌐 UI 언어</span>
+                <span className="app-more-label">UI 언어</span>
                 <span className="app-more-state" data-testid="more-lang-state" data-lang={lang}>
                   {LANG_LABEL[lang]} · {langIndex}/3
                 </span>
