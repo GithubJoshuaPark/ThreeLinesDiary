@@ -17,7 +17,7 @@ import type { DayMark } from '../../types/diary';
  *
  *  · 이번 달 작성 일수 · 연속 기록 · 이번 주(일~토) 프랭클린 실행 통계 · 최고 연속 배지(🌱3 🔥7 💎14 👑30 🏆60)
  *  · 월 이동(‹ ›) · 날짜 탭 → 그 날짜 일기 열기 · 오늘 표시 · 상태별 점(완료 금 · 진행 에메랄드 · 이월 라벤더 · 취소)
- *  · 가치관(사명) 한 문장(MissionSheet 열기)
+ *  · 가치관(사명) 한 문장(MissionModal 열기 — PR #33 프리미엄 수정 모달)
  */
 export interface CalendarSheetProps {
   open: boolean;

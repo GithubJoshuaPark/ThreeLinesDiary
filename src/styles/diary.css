@@ -849,7 +849,6 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayCh
   line-height: 1.4;
   color: var(--soft);
   letter-spacing: .01em;}
-:is([data-view="diary"],[data-view="past"]) #missionBackdrop {z-index: 10001;}
 :is([data-view="diary"],[data-view="past"]) #missionBtn {display: flex;
   align-items: center;
   gap: 7px;
@@ -874,43 +873,70 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayCh
 :is([data-view="diary"],[data-view="past"]) #missionBtn .prj-water-ring {display: none;}
 :is([data-view="diary"],[data-view="past"]) #missionBtn:active {background: var(--press);}
 :is([data-view="diary"],[data-view="past"]) #missionBtn.is-set {border-style: solid; color: var(--soft);}
-:is([data-view="diary"],[data-view="past"]) .mission-hint {margin: -4px 6px 10px;
-  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--soft);}
-:is([data-view="diary"],[data-view="past"]) .mission-input {display: block;
-  width: 100%;
-  margin: 0 0 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--past-bg);
-  color: var(--ink);
-  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
-  font-size: calc(15.5px * var(--font-scale, 1));
-  line-height: 1.5;
-  outline: none;
-  appearance: none;
-  -webkit-appearance: none;}
-:is([data-view="diary"],[data-view="past"]) .mission-input::placeholder {color: var(--hint); opacity: 1;}
-:is([data-view="diary"],[data-view="past"]) .mission-input:focus {border-color: var(--accent);}
-:is([data-view="diary"],[data-view="past"]) .mission-actions {display: flex; gap: 8px;}
-:is([data-view="diary"],[data-view="past"]) .mission-actions .fs-item {flex: 1 1 0; justify-content: center; min-height: 46px; font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);}
-:is([data-view="diary"],[data-view="past"]) #missionSub {display: block;
-  margin: 5px 0 0 1px;
+/* PR #33: 상단 사명 선언문 라인 — 클릭/탭 가능한 트리거(최소 44px 터치 · 은은한 hover/active 스케일+광택 · 평소 모습은 기존 그대로) */
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger {position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   max-width: 100%;
+  min-height: 44px;
+  margin: -9px 0 -9px -8px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--hint);
   font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
   font-size: calc(11.5px * var(--font-scale, 1));
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: .01em;
-  color: var(--hint);
-  opacity: .76;
-  white-space: nowrap;
+  text-align: left;
+  opacity: .82;
+  cursor: pointer;
   overflow: hidden;
-  text-overflow: ellipsis;}
-:is([data-view="diary"],[data-view="past"]) .head-left > div:last-child {min-width: 0; overflow: hidden;}
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1), color .18s ease, opacity .18s ease, background .18s ease, box-shadow .18s ease;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger::after {content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 44%;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .62) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: skewX(-18deg);
+  opacity: 0;
+  pointer-events: none;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:hover {color: var(--soft);
+  opacity: 1;
+  transform: translateY(-1px) scale(1.015);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .62) 0%, rgba(214, 244, 234, .38) 100%);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .06);}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:hover::after {animation: missionTriggerSheen .78s ease;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:active {transform: scale(.96);
+  opacity: 1;
+  color: var(--soft);}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:active::after {animation: missionTriggerSheen .6s ease;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger {color: var(--soft);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:hover {color: var(--ink);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .1) 0%, rgba(62, 201, 174, .12) 100%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .32);}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger .mission-trigger-ico {flex: 0 0 auto; font-size: 13px; line-height: 1;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger .mission-trigger-txt {display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger.is-default {opacity: .7;}
+:is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger.is-default:hover {opacity: 1;}
+@keyframes missionTriggerSheen {0% {left: -60%; opacity: 0;}
+  22% {opacity: 1;}
+  100% {left: 116%; opacity: 0;}}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger {transition: none;}
+  :is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:hover {transform: none;}
+  :is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:hover::after,
+  :is([data-view="diary"],[data-view="past"]) #missionSub.mission-trigger:active::after {animation: none; opacity: 0;}
+}
+:is([data-view="diary"],[data-view="past"]) .head-left > div:last-child {min-width: 0; overflow: visible;}
 :is([data-view="diary"],[data-view="past"]) .cal-nav {display: flex;
   align-items: center;
   justify-content: space-between;

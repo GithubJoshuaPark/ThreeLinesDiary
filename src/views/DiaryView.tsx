@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode, TouchEvent as ReactTouchEvent } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
-import MissionSheet from '../components/diary/MissionSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
+import MissionModal from '../components/common/MissionModal';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
@@ -12,7 +12,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
-import { disposeFaceReaction, ensureTypingAudio, playPageFlipSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
+import { disposeFaceReaction, ensureTypingAudio, playMissionSavedTone, playPageFlipSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
   dateFromKey,
@@ -41,7 +41,7 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 오늘의 우선순위 단일 배너(#priorityChip · 전날 3번째 줄에서 이어짐) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
  *    (PR #30 후속: 이월(→)에서 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원)
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
- *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionSheet) · 얼굴 바꾸기(FaceSheet)
+ *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionModal · PR #33 프리미엄 수정 모달) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
  *    지난 일기는 별도 라우트 페이지(PastView · ?view=past)로 옮겼다(PR #16). 내보내기 시트(ExportSheet)는 AppLayout 1곳에서 연다.
  *  · 공유 카드 — 1080×1350 PNG (src/lib/shareCard.js ← assets/share-card.js 이관, MoreSheet 📤 공유하기)
@@ -503,18 +503,20 @@ export default function DiaryView() {
     setFaceOpen(false);
   };
 
-  /* ── 가치관(사명) ──────────────────────────────────────────────────── */
+  /* ── 가치관(사명 선언문) — PR #33 프리미엄 수정 모달 ─────────────── */
+  const resolveText = (key: string, fallback: string) => {
+    const v = t(key);
+    return v && v !== key ? v : fallback;
+  };
+  const defaultMission = resolveText('missionDefault', '나를 통해 그리스도가 사시게 하는 삶');
+  const missionDisplay = diary.mission || defaultMission;
+  const missionTriggerAria = t('missionTriggerAria', { mission: missionDisplay });
   const onSaveMission = (v: string) => {
     const clean = String(v || '').replace(/\s+/g, ' ').trim();
-    if (clean) writeItem('tld_mission_v1', clean);
-    else removeItem('tld_mission_v1');
     diary.saveMission(clean);
     setMissionOpen(false);
-  };
-  const onDeleteMission = () => {
-    removeItem('tld_mission_v1');
-    diary.saveMission('');
-    setMissionOpen(false);
+    if (typingFxEnabled) playMissionSavedTone();
+    showToast(resolveText('missionSavedToast', '🧭 사명 선언문을 새겼어요'), { type: 'success' });
   };
 
   const openCalendar = () => {
@@ -643,11 +645,20 @@ export default function DiaryView() {
               {dateLabel}
             </button>
             <h1 className="title">{t('appTitle') || '세 줄'}</h1>
-            {diary.mission ? (
-              <div className="mission-sub" id="missionSub" title={diary.mission}>
-                🧭 {diary.mission}
-              </div>
-            ) : null}
+            <button
+              type="button"
+              className={`mission-sub mission-trigger${diary.mission ? '' : ' is-default'}`}
+              id="missionSub"
+              data-testid="mission-trigger"
+              aria-label={missionTriggerAria || `사명 선언문 고치기 — ${missionDisplay} · 탭해서 수정`}
+              title={missionDisplay}
+              onClick={() => setMissionOpen(true)}
+            >
+              <span className="mission-trigger-ico" aria-hidden="true">
+                🧭
+              </span>
+              <span className="mission-trigger-txt">{missionDisplay}</span>
+            </button>
           </div>
         </div>
         <div className="head-actions">
@@ -837,12 +848,11 @@ export default function DiaryView() {
         onReset={onFaceReset}
       />
 
-      <MissionSheet
+      <MissionModal
         open={missionOpen}
         mission={diary.mission}
         onClose={() => setMissionOpen(false)}
         onSave={onSaveMission}
-        onDelete={onDeleteMission}
       />
 
       <EmojiPopup

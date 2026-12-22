@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 20,
-  "updatedAt": "2026-12-22T11:02:39+09:00",
+  "version": 21,
+  "updatedAt": "2026-12-22T12:20:51+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -190,7 +190,15 @@
       "flipSoundDefault": "기본",
       "flipSoundBook": "책 넘김",
       "flipSoundBroom": "빗자루",
-      "flipSoundToast": "넘김 소리 · {{name}}"
+      "flipSoundToast": "넘김 소리 · {{name}}",
+      "missionDefault": "나를 통해 그리스도가 사시게 하는 삶",
+      "missionEyebrow": "나의 사명 선언문",
+      "missionTriggerAria": "사명 선언문 고치기 — {{mission}} · 탭해서 수정",
+      "missionPlaceholder": "오늘을 살아낼 한 문장을 적어 보세요",
+      "missionHint": "하루를 시작할 때 떠올릴 한 문장 · 이 기기에만 보관돼요",
+      "missionResetDefault": "기본 문구",
+      "missionSave": "저장하기",
+      "missionSavedToast": "🧭 사명 선언문을 새겼어요"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -373,7 +381,15 @@
       "flipSoundDefault": "Default",
       "flipSoundBook": "Book Page",
       "flipSoundBroom": "Broom",
-      "flipSoundToast": "Flip sound · {{name}}"
+      "flipSoundToast": "Flip sound · {{name}}",
+      "missionDefault": "A life where Christ lives through me",
+      "missionEyebrow": "My Mission Statement",
+      "missionTriggerAria": "Edit mission statement — {{mission}} · tap to edit",
+      "missionPlaceholder": "Write one sentence to live by today",
+      "missionHint": "One sentence to carry into your day · kept only on this device",
+      "missionResetDefault": "Default text",
+      "missionSave": "Save",
+      "missionSavedToast": "🧭 Mission statement saved"
     },
     "ja": {
       "appTitle": "三行",
@@ -556,7 +572,15 @@
       "flipSoundDefault": "デフォルト",
       "flipSoundBook": "ページめくり",
       "flipSoundBroom": "ほうき",
-      "flipSoundToast": "めくり音 · {{name}}"
+      "flipSoundToast": "めくり音 · {{name}}",
+      "missionDefault": "私を通してキリストが生きてくださる人生",
+      "missionEyebrow": "私の使命宣言",
+      "missionTriggerAria": "使命宣言を編集 — {{mission}} · タップして編集",
+      "missionPlaceholder": "今日を生きるためのひとことを書いてみましょう",
+      "missionHint": "一日の始まりに思い出すひとこと · この端末だけに保存されます",
+      "missionResetDefault": "基本の言葉",
+      "missionSave": "保存する",
+      "missionSavedToast": "🧭 使命宣言を刻みました"
     }
   }
 }

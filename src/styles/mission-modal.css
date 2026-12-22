@@ -1,0 +1,691 @@
+/* mission-modal.css — 🧭 사명 선언문 프리미엄 수정 모달 (PR #33)
+ *
+ *  MissionModal.tsx 와 한 쌍.
+ *   - .mm-backdrop: 유리 블러 + 진주빛 안개(라이트) / 깊은 미드나잇(다크) 딤 · z-index 10030
+ *   - .mm-card:     28px 둥근 유리 카드 · 금빛↔민트 2중 그라데이션 림 · 상단 오로라/샴페인 골드 후광
+ *   - .mm-emblem:   천천히 숨 쉬는 나침반 엠블럼(🧭 + 회전/호흡 링 + 반짝임)
+ *   - .mm-quote-card: 장식용 큰 따옴표(“ ”) 안 가운데 정렬 textarea · N / 80 카운터 · 포커스 림 글로우
+ *   - .mm-actions:  조용한 유리 `취소` + 골드/에메랄드 광택 shimmer `저장하기`
+ *   - 라이트: 따뜻한 아이보리·진주 유리 + 샴페인 골드/세이지 민트 포인트
+ *   - 다크:   깊은 슬레이트 옵시디언 유리 + 은은한 골드/에메랄드 후광
+ *   - 높이/글자 크기: max-height 안에서 세로 스크롤 · 장식은 data-fs-lock 으로 스케일 제외 · prefers-reduced-motion 존중
+ */
+
+.mm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10030;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  background:
+    radial-gradient(115% 72% at 50% 0%, rgba(255, 244, 214, 0.58) 0%, rgba(255, 251, 240, 0.24) 40%, transparent 70%),
+    radial-gradient(95% 72% at 50% 100%, rgba(198, 235, 222, 0.44) 0%, transparent 70%),
+    rgba(44, 56, 58, 0.32);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  overscroll-behavior: contain;
+  animation: mmBackdropIn 0.26s ease-out both;
+}
+
+html[data-theme="dark"] .mm-backdrop {
+  background:
+    radial-gradient(115% 72% at 50% 0%, rgba(232, 188, 96, 0.14) 0%, transparent 60%),
+    radial-gradient(95% 72% at 50% 100%, rgba(30, 120, 104, 0.22) 0%, transparent 70%),
+    rgba(3, 6, 14, 0.68);
+}
+
+.mm-card {
+  position: relative;
+  width: min(100%, 358px);
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding: 22px 20px 20px;
+  border-radius: 28px;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(158deg, rgba(255, 253, 246, 0.96) 0%, rgba(249, 252, 248, 0.94) 46%, rgba(240, 248, 244, 0.96) 100%) padding-box,
+    linear-gradient(140deg, rgba(230, 184, 92, 0.88) 0%, rgba(255, 246, 220, 0.92) 30%, rgba(126, 214, 190, 0.82) 66%, rgba(236, 198, 116, 0.9) 100%) border-box;
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  backdrop-filter: blur(26px) saturate(165%);
+  box-shadow:
+    0 28px 70px rgba(24, 34, 36, 0.28),
+    0 8px 24px rgba(160, 126, 48, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--ink, #161a22);
+  font-family: var(--app-font, 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  animation: mmCardIn 0.44s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+html[data-theme="dark"] .mm-card {
+  background:
+    linear-gradient(158deg, rgba(24, 30, 42, 0.97) 0%, rgba(14, 20, 30, 0.97) 54%, rgba(13, 27, 27, 0.97) 100%) padding-box,
+    linear-gradient(140deg, rgba(236, 194, 108, 0.72) 0%, rgba(255, 255, 255, 0.14) 32%, rgba(62, 201, 174, 0.62) 68%, rgba(232, 192, 110, 0.74) 100%) border-box;
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.62),
+    0 0 44px rgba(52, 190, 164, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--ink, #eef1f6);
+}
+
+/* 내부 상단 은은한 오로라/샴페인 골드 래디얼 후광 — pointer-events: none */
+.mm-aurora {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mm-aurora::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -96px;
+  width: 340px;
+  height: 260px;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 206, 112, 0.55) 0%, rgba(255, 236, 196, 0.28) 38%, rgba(255, 236, 196, 0) 72%);
+  animation: mmAuroraBreath 5.6s ease-in-out infinite;
+}
+
+.mm-aurora::after {
+  content: '';
+  position: absolute;
+  left: -60px;
+  bottom: -90px;
+  width: 240px;
+  height: 220px;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(120, 220, 196, 0.36) 0%, rgba(120, 220, 196, 0) 70%);
+  animation: mmAuroraBreath 6.8s ease-in-out infinite reverse;
+}
+
+html[data-theme="dark"] .mm-aurora::before {
+  background: radial-gradient(50% 50% at 50% 50%, rgba(240, 186, 84, 0.34) 0%, rgba(120, 80, 20, 0.12) 40%, rgba(120, 80, 20, 0) 72%);
+}
+
+html[data-theme="dark"] .mm-aurora::after {
+  background: radial-gradient(50% 50% at 50% 50%, rgba(46, 170, 148, 0.22) 0%, rgba(46, 170, 148, 0) 70%);
+}
+
+/* 2차 내부 유리 림 — 카드 테두리 안쪽에 한 겹 더 */
+.mm-rim {
+  position: absolute;
+  inset: 3px;
+  z-index: 2;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .mm-rim {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.mm-hero,
+.mm-quote-card,
+.mm-hint,
+.mm-reset-row,
+.mm-actions {
+  position: relative;
+  z-index: 1;
+}
+
+/* 닫기 — 40px 원형 유리 + ::after 로 48px 터치 영역 */
+.mm-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(22, 26, 34, 0.1);
+  background: rgba(255, 255, 255, 0.66);
+  color: #4b5565;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.14s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.mm-close::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.mm-close:hover {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink, #161a22);
+}
+
+.mm-close:active {
+  transform: scale(0.92);
+}
+
+.mm-close:focus-visible {
+  outline: 2px solid var(--accent, #0b8f7a);
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] .mm-close {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(226, 232, 240, 0.88);
+}
+
+html[data-theme="dark"] .mm-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+/* 상단 히어로 — 나침반 엠블럼 + eyebrow */
+.mm-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 8px;
+  text-align: center;
+}
+
+.mm-emblem {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 8px;
+  display: grid;
+  place-items: center;
+}
+
+.mm-halo {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 206, 112, 0.52) 0%, rgba(255, 226, 158, 0.22) 46%, rgba(255, 226, 158, 0) 72%);
+  animation: mmEmblemBreath 4.8s ease-in-out infinite;
+}
+
+.mm-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.mm-ring-a {
+  inset: 4px;
+  border: 1.2px solid rgba(205, 158, 66, 0.55);
+  border-top-color: rgba(255, 232, 176, 0.95);
+  border-right-color: rgba(105, 200, 176, 0.55);
+  animation: mmRingSpin 14s linear infinite;
+}
+
+.mm-ring-b {
+  inset: 12px;
+  border: 1px dashed rgba(210, 170, 84, 0.42);
+  animation: mmRingSpinReverse 20s linear infinite;
+}
+
+.mm-compass {
+  position: relative;
+  z-index: 1;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+  line-height: 1;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.94), rgba(240, 248, 244, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 20px rgba(170, 130, 50, 0.22), inset 0 1px 0 #ffffff;
+}
+
+html[data-theme="dark"] .mm-compass {
+  background: linear-gradient(150deg, rgba(44, 52, 66, 0.94), rgba(20, 32, 36, 0.86));
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(232, 190, 100, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.mm-spark {
+  position: absolute;
+  z-index: 2;
+  line-height: 1;
+  color: #d9a43e;
+  pointer-events: none;
+  animation: mmTwinkle 3.4s ease-in-out infinite;
+}
+
+.mm-spark-a {
+  top: 0;
+  right: -8px;
+  font-size: 11px;
+}
+
+.mm-spark-b {
+  bottom: 4px;
+  left: -10px;
+  font-size: 8px;
+  animation-delay: 1.5s;
+}
+
+html[data-theme="dark"] .mm-spark {
+  color: #f0cc80;
+}
+
+.mm-eyebrow-en {
+  margin: 0 0 5px;
+  font-family: 'Optima', 'Avenir Next', 'Pretendard', -apple-system, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: #8c6618;
+  line-height: 1.3;
+}
+
+html[data-theme="dark"] .mm-eyebrow-en {
+  color: #e7c682;
+}
+
+.mm-eyebrow {
+  margin: 0;
+  font-family: inherit;
+  font-size: calc(16.5px * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  line-height: 1.35;
+  color: var(--ink, #161a22);
+}
+
+/* 중앙 인용 카드 — 장식용 큰 따옴표 + 가운데 정렬 textarea */
+.mm-quote-card {
+  position: relative;
+  margin-top: 16px;
+  padding: 20px 18px 12px;
+  border-radius: 22px;
+  border: 1px solid rgba(196, 158, 82, 0.34);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.78) 0%, rgba(252, 250, 242, 0.62) 55%, rgba(242, 250, 246, 0.66) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 26px rgba(140, 110, 40, 0.09);
+  transition: border-color 0.24s ease, box-shadow 0.28s ease;
+}
+
+.mm-quote-card:focus-within {
+  border-color: rgba(196, 142, 44, 0.72);
+  box-shadow: 0 0 0 3px rgba(240, 194, 98, 0.18), 0 14px 34px rgba(170, 130, 46, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="dark"] .mm-quote-card {
+  border-color: rgba(232, 196, 122, 0.26);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.03) 55%, rgba(64, 180, 158, 0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+html[data-theme="dark"] .mm-quote-card:focus-within {
+  border-color: rgba(240, 200, 122, 0.62);
+  box-shadow: 0 0 0 3px rgba(240, 198, 108, 0.14), 0 14px 38px rgba(0, 0, 0, 0.4), 0 0 28px rgba(58, 190, 164, 0.12);
+}
+
+.mm-quote-mark {
+  position: absolute;
+  z-index: 0;
+  font-family: Georgia, 'Times New Roman', 'Noto Serif KR', serif;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(205, 158, 66, 0.34);
+  pointer-events: none;
+  user-select: none;
+}
+
+.mm-quote-open {
+  top: 2px;
+  left: 12px;
+}
+
+.mm-quote-close {
+  right: 12px;
+  bottom: 24px;
+}
+
+html[data-theme="dark"] .mm-quote-mark {
+  color: rgba(236, 200, 128, 0.3);
+}
+
+.mm-textarea {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  min-height: 112px;
+  margin: 4px 0 0;
+  padding: 14px 14px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink, #161a22);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: calc(19px * var(--font-scale, 1));
+  font-weight: 500;
+  line-height: 1.58;
+  letter-spacing: 0.01em;
+  text-align: center;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  caret-color: #b8862a;
+  scrollbar-width: none;
+}
+
+.mm-textarea::-webkit-scrollbar {
+  display: none;
+}
+
+.mm-textarea::placeholder {
+  color: var(--hint, #6a7280);
+  opacity: 0.62;
+  font-weight: 500;
+}
+
+html[data-theme="dark"] .mm-textarea {
+  caret-color: #f0c878;
+}
+
+.mm-counter {
+  position: relative;
+  z-index: 1;
+  margin: 2px 2px 0 0;
+  text-align: right;
+  font-family: 'Pretendard', -apple-system, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft, #5c6575);
+  opacity: 0.78;
+}
+
+.mm-hint {
+  margin: 12px 4px 0;
+  text-align: center;
+  font-family: inherit;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  line-height: 1.5;
+  color: var(--soft, #5c6575);
+  word-break: keep-all;
+}
+
+.mm-reset-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.mm-reset-row:empty {
+  display: none;
+}
+
+.mm-reset {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 38px;
+  margin-bottom: 2px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(22, 26, 34, 0.12);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--soft, #5c6575);
+  font-family: inherit;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.mm-reset:hover {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink, #161a22);
+}
+
+.mm-reset:active {
+  transform: scale(0.95);
+}
+
+.mm-reset:focus-visible {
+  outline: 2px solid var(--accent, #0b8f7a);
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] .mm-reset {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--soft, #9aa3b2);
+}
+
+html[data-theme="dark"] .mm-reset:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink, #eef1f6);
+}
+
+.mm-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mm-cancel,
+.mm-save {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 12px;
+  border-radius: 18px;
+  font-family: inherit;
+  font-size: calc(14.5px * var(--font-scale, 1));
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.mm-cancel {
+  border: 1px solid rgba(22, 26, 34, 0.12);
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink, #161a22);
+}
+
+.mm-cancel:hover {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.mm-cancel:active {
+  transform: scale(0.97);
+}
+
+.mm-cancel:focus-visible {
+  outline: 2px solid var(--accent, #0b8f7a);
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] .mm-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--ink, #eef1f6);
+}
+
+html[data-theme="dark"] .mm-cancel:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.mm-save {
+  overflow: hidden;
+  border: 1px solid rgba(255, 238, 194, 0.68);
+  background: linear-gradient(135deg, #0d816d 0%, #0b7a68 58%, #8a6a22 100%);
+  color: #fffdf7;
+  box-shadow: 0 10px 24px rgba(11, 120, 102, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+}
+
+.mm-save:hover {
+  box-shadow: 0 12px 28px rgba(11, 120, 102, 0.38), 0 0 20px rgba(236, 190, 96, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.mm-save:active {
+  transform: translateY(1px) scale(0.975);
+}
+
+.mm-save:focus-visible {
+  outline: 2px solid #f0c878;
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] .mm-save {
+  border-color: rgba(255, 226, 164, 0.5);
+  background: linear-gradient(135deg, #0f8b75 0%, #0c7d6a 58%, #96732a 100%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), 0 0 22px rgba(60, 190, 164, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.mm-save-shimmer {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -45%;
+  width: 38%;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.38) 50%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+  animation: mmShimmer 4.2s ease-in-out infinite;
+}
+
+.mm-save-label {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes mmBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mmCardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mmRingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mmRingSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mmEmblemBreath {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes mmAuroraBreath {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes mmTwinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8) rotate(0deg);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.15) rotate(18deg);
+  }
+}
+
+@keyframes mmShimmer {
+  0% {
+    left: -45%;
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  42% {
+    left: 118%;
+    opacity: 0;
+  }
+  100% {
+    left: 118%;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-backdrop,
+  .mm-card {
+    animation: none;
+  }
+  .mm-ring-a,
+  .mm-ring-b,
+  .mm-halo,
+  .mm-aurora::before,
+  .mm-aurora::after,
+  .mm-spark,
+  .mm-save-shimmer {
+    animation: none;
+  }
+  .mm-save-shimmer {
+    display: none;
+  }
+}
