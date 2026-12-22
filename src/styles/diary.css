@@ -604,25 +604,47 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .line-clear-
   touch-action: manipulation;}
 :is([data-view="diary"],[data-view="past"]) .past-more[hidden] {display: none;}
 :is([data-view="diary"],[data-view="past"]) .past-sentinel {height: 1px; width: 100%; pointer-events: none;}
+/* PR #42: HUD 날짜 알약(#dateLabel) 정밀 정렬 — 좌우 대칭 패딩의 28px 유리 알약 · .date-txt(문자열) + .date-caret(인라인 SVG 삼각형)
+ *  · 기존 좌 2px/우 8px 비대칭 패딩 · 음수 margin · ::after '▾' translateY(-1px) 수동 보정을 없앤다. */
 :is([data-view="diary"],[data-view="past"]) #dateLabel {appearance: none;
   -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 12px;
+  margin: 0;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--soft);
-  padding: 2px 8px 2px 2px;
-  margin: -2px 0 0 -2px;
-  border-radius: 10px;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;}
-:is([data-view="diary"],[data-view="past"]) #dateLabel::after {content: '▾';
-  font-size: 11px;
+:is([data-view="diary"],[data-view="past"]) #dateLabel::after {content: none;}
+:is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {display: inline-flex;
+  align-items: center;
   line-height: 1;
-  margin-left: 5px;
-  opacity: .72;
-  transform: translateY(-1px);}
+  letter-spacing: 0.02em;}
+/* PR #42: 글씨체별 잉크 광학 보정 — 7개 폰트의 실제 렌더 픽셀 잉크 중심을 실측해 알약 정중앙에 맞췄다.
+ *  padding-top/bottom 은 .date-txt 박스 높이만 늘려 flex 정렬에서 박스 중심을 알약 중심에 그대로 두고
+ *  글자 잉크만 (padding/2)px 아래(+)/위(-)로 옮긴다(상단 여백 = 실제 잉크가 높게 앉는 한글 폰트 메트릭 보정). */
+html[data-font="system"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-top: 2.2px;}
+html[data-font="gaegu"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-top: 1.5px;}
+html[data-font="gamja"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-top: 2px;}
+html[data-font="hi-melody"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-top: 5.5px;}
+html[data-font="nanum-pen"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-top: 4.2px;}
+html[data-font="ryuryu"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-top: 2px;}
+html[data-font="kyobo2022"] :is([data-view="diary"],[data-view="past"]) #dateLabel .date-txt {padding-bottom: 0.5px;}
+:is([data-view="diary"],[data-view="past"]) #dateLabel .date-caret {display: block;
+  flex: 0 0 auto;
+  opacity: 0.76;
+  transition: transform .18s ease;}
 :is([data-view="diary"],[data-view="past"]) #dateLabel .prj-water-ring {display: none;}
 :is([data-view="diary"],[data-view="past"]) #dateLabel:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
 /* PR #25: 날짜가 바뀔 때 상단 날짜 칩(#dateLabel) 풍선 팝 — scale(1) → 1.19 → 1 (약 460ms · 통통한 오버슈트 커브 · reduced-motion 존중) */

@@ -783,7 +783,26 @@ export default function DiaryView() {
               data-testid="diary-date"
               onClick={openCalendar}
             >
-              {dateLabel}
+              {/* PR #42: HUD 날짜 알약 — 문자열은 .date-txt, 삼각형은 인라인 SVG(.date-caret · ::after 문자 제거).
+                  SVG 안에 텍스트가 없으므로 #dateLabel.textContent 는 날짜 문자열만 반환한다(shareCard.js 호환). */}
+              <span className="date-txt">{dateLabel}</span>
+              <svg
+                className="date-caret"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  d="M3 4.6L6 7.6L9 4.6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </button>
             <h1 className="title">{t('appTitle') || '세 줄'}</h1>
             <button
