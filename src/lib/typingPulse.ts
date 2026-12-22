@@ -10,6 +10,9 @@
  *    `disposeFaceReaction` 으로 열려 있던 후광·파동·까딱을 즉시 정리한다.
  *  - PR #25 `playPageFlipSound()` — 스와이프로 카드가 넘어갈 때 외부 파일 없이 Web Audio 로 합성한
  *    종이 책장 넘기는 소리 (필터드 화이트 노이즈 2단: 살짝 들리는 사각 + 넘어가는 슥- · 약 215ms · 은은한 볼륨)
+ *  - PR #31 카드 넘김 효과음 3종 선택 — `FlipSoundKind = 'default' | 'book' | 'broom'` · localStorage `tld_flip_sound_v1`.
+ *    `default` 는 기존 2단 사운드 그대로, `book` 은 책 넘김(~0.34s), `broom` 은 빗자루 스윕(~0.38s).
+ *    `getFlipSound()` · `setFlipSound(kind)` · `cycleFlipSound()` 헬퍼와 `playPageFlipSound(kind?)`.
  */
 
 /** 도-레-미-파-솔-파-미-레 (Hz) */
@@ -185,6 +188,48 @@ export function triggerTypingPulse(faceStage: HTMLElement | null): boolean {
 
 /** PR #25: 책장 넘김 소리 길이(ms) — 1단 사각 0~78ms + 2단 슥- 50~215ms */
 export const PAGE_FLIP_SOUND_MS = 215;
+/** PR #31: 책 넘김 소리 길이(ms) — 들뜸 → 구부러짐/넘어감 → 페이지 착지 */
+export const BOOK_FLIP_SOUND_MS = 340;
+/** PR #31: 빗자루 쓰는 소리 길이(ms) — 부드러운 슥~ 스윕 */
+export const BROOM_FLIP_SOUND_MS = 380;
+
+/** PR #31: 카드 넘김 효과음 3종 — default(기존 2단) · book(책 넘김) · broom(빗자루) */
+export type FlipSoundKind = 'default' | 'book' | 'broom';
+
+/** PR #31: 카드 넘김 효과음 선택 저장 키 (기본값 'default') */
+export const FLIP_SOUND_STORAGE_KEY = 'tld_flip_sound_v1';
+/** PR #31: 순환 순서 default → book → broom → default */
+export const FLIP_SOUND_KINDS: readonly FlipSoundKind[] = ['default', 'book', 'broom'];
+
+/** 저장된 카드 넘김 소리 종류 — 없거나 알 수 없는 값이면 'default' */
+export function getFlipSound(): FlipSoundKind {
+  if (typeof window === 'undefined') return 'default';
+  try {
+    const raw = window.localStorage.getItem(FLIP_SOUND_STORAGE_KEY);
+    if (raw === 'book' || raw === 'broom') return raw;
+  } catch {
+    /* 저장소를 쓸 수 없는 환경 — 기본값 */
+  }
+  return 'default';
+}
+
+/** 카드 넘김 소리 종류를 저장한다 (기본값 'default' 도 그대로 저장) */
+export function setFlipSound(kind: FlipSoundKind): FlipSoundKind {
+  const next: FlipSoundKind = kind === 'book' || kind === 'broom' ? kind : 'default';
+  try {
+    window.localStorage.setItem(FLIP_SOUND_STORAGE_KEY, next);
+  } catch {
+    /* 저장 실패해도 이번 세션 재생은 반영한다 */
+  }
+  return next;
+}
+
+/** 기본 → 책 → 빗자루 → 기본 순환 + 저장 */
+export function cycleFlipSound(): FlipSoundKind {
+  const cur = getFlipSound();
+  const next = FLIP_SOUND_KINDS[(FLIP_SOUND_KINDS.indexOf(cur) + 1) % FLIP_SOUND_KINDS.length];
+  return setFlipSound(next);
+}
 
 let pageNoiseBuffer: AudioBuffer | null = null;
 
@@ -204,15 +249,31 @@ function getPageNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
   }
 }
 
+let flipNoiseBuffer: AudioBuffer | null = null;
+
+/** PR #31: 새 효과음(책 넘김 · 빗자루)용 흰색 노이즈 버퍼 — 약 0.5초 · 모노 · 지연 생성·캐시 */
+function getFlipNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+  if (flipNoiseBuffer && flipNoiseBuffer.sampleRate === ctx.sampleRate) return flipNoiseBuffer;
+  try {
+    const sampleRate = ctx.sampleRate || 44100;
+    const length = Math.max(1, Math.floor(sampleRate * 0.5));
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    flipNoiseBuffer = buffer;
+    return buffer;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * PR #25: 종이 책장 넘기는 효과음 — 외부 오디오 파일 없이 Web Audio 로 즉시 합성한다.
+ * PR #25: 종이 책장 넘기는 효과음 — 외부 오디오 파일 없이 Web Audio 로 즉시 합성한다. (PR #31 'default' — 그대로 유지)
  *  1) 사각 — 밴드패스(2.4kHz) 노이즈의 짧은 브러시 (0 ~ 78ms, 피크 ~0.07)
  *  2) 슥- — 밴드패스 중심 주파수가 1.0kHz → 3.2kHz → 1.5kHz 로 쓸고 지나가는 부드러운 스윕 (50 ~ 215ms, 피크 ~0.085)
  * 전체 약 215ms · 과하지 않고 은은한 볼륨 · AudioContext 미지원 · 음소거 · 자동재생 차단 환경에서도 조용히 통과.
  */
-export function playPageFlipSound(): void {
-  const ctx = ensureTypingAudio();
-  if (!ctx) return;
+function playDefaultPageFlipSound(ctx: AudioContext): void {
   try {
     const buffer = getPageNoiseBuffer(ctx);
     if (!buffer) return;
@@ -260,6 +321,148 @@ export function playPageFlipSound(): void {
     src2.stop(t1 + 0.175);
   } catch {
     /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/**
+ * PR #31: 책 넘김 소리 — 좀 더 두껍고 경쾌한 진짜 책장 넘김 질감 (약 0.34초)
+ *  1) 손끝 들뜸 — 하이패스(3.4kHz) 크리습 버스트 (0 ~ 65ms)
+ *  2) 종이 구부러짐/넘어감 — 밴드패스가 900 → 2600 → 1100Hz 로 쓸고 지나가는 스윕 (45 ~ 260ms)
+ *  3) 페이지 착지 — 부드러운 저역 180Hz 감쇠 톡 (255 ~ 340ms)
+ */
+function playBookPageFlipSound(ctx: AudioContext): void {
+  try {
+    const buffer = getFlipNoiseBuffer(ctx);
+    if (!buffer) return;
+    const t0 = ctx.currentTime;
+
+    // 1단 — 손끝이 종이 모서리를 살짝 들뜨는 크리습 버스트
+    const src1 = ctx.createBufferSource();
+    src1.buffer = buffer;
+    const hp1 = ctx.createBiquadFilter();
+    hp1.type = 'highpass';
+    hp1.frequency.setValueAtTime(3400, t0);
+    hp1.Q.setValueAtTime(0.7, t0);
+    const g1 = ctx.createGain();
+    g1.gain.setValueAtTime(0.0001, t0);
+    g1.gain.linearRampToValueAtTime(0.075, t0 + 0.006);
+    g1.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
+    src1.connect(hp1);
+    hp1.connect(g1);
+    g1.connect(ctx.destination);
+    src1.start(t0, 0);
+    src1.stop(t0 + 0.075);
+
+    // 2단 — 종이가 구부러지며 넘어가는 두툼한 '슥-'
+    const t1 = t0 + 0.045;
+    const src2 = ctx.createBufferSource();
+    src2.buffer = buffer;
+    const bp2 = ctx.createBiquadFilter();
+    bp2.type = 'bandpass';
+    bp2.Q.setValueAtTime(0.85, t1);
+    bp2.frequency.setValueAtTime(900, t1);
+    bp2.frequency.exponentialRampToValueAtTime(2600, t1 + 0.08);
+    bp2.frequency.exponentialRampToValueAtTime(1100, t1 + 0.2);
+    const lp2 = ctx.createBiquadFilter();
+    lp2.type = 'lowpass';
+    lp2.frequency.setValueAtTime(6200, t1);
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, t1);
+    g2.gain.linearRampToValueAtTime(0.11, t1 + 0.036);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.215);
+    src2.connect(bp2);
+    bp2.connect(lp2);
+    lp2.connect(g2);
+    g2.connect(ctx.destination);
+    src2.start(t1, 0);
+    src2.stop(t1 + 0.225);
+
+    // 3단 — 페이지가 착지하는 부드러운 저역 180Hz 톡
+    const t2 = t0 + 0.255;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, t2);
+    osc.frequency.exponentialRampToValueAtTime(150, t2 + 0.07);
+    const g3 = ctx.createGain();
+    g3.gain.setValueAtTime(0.0001, t2);
+    g3.gain.linearRampToValueAtTime(0.085, t2 + 0.008);
+    g3.gain.exponentialRampToValueAtTime(0.0001, t2 + 0.08);
+    osc.connect(g3);
+    g3.connect(ctx.destination);
+    osc.start(t2);
+    osc.stop(t2 + 0.085);
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/**
+ * PR #31: 빗자루 쓰는 소리 — 부드럽게 슥~ 쓸고 지나가는 브룸 스윕 (약 0.38초)
+ *  1) 빗자루 솔의 거친 low-mid 질감 — 밴드패스 350 → 1200 → 420Hz 스윕 (0 ~ 380ms · 완만한 어택/릴리스)
+ *  2) 약한 고역 2.8kHz 질감 — 쓸리는 솔끝의 사각거림 (0 ~ 370ms · 낮은 볼륨)
+ */
+function playBroomFlipSound(ctx: AudioContext): void {
+  try {
+    const buffer = getFlipNoiseBuffer(ctx);
+    if (!buffer) return;
+    const t0 = ctx.currentTime;
+
+    // 1단 — 빗자루 솔의 거친 low-mid 브레이딩 노이즈
+    const src1 = ctx.createBufferSource();
+    src1.buffer = buffer;
+    const bp1 = ctx.createBiquadFilter();
+    bp1.type = 'bandpass';
+    bp1.Q.setValueAtTime(0.7, t0);
+    bp1.frequency.setValueAtTime(350, t0);
+    bp1.frequency.exponentialRampToValueAtTime(1200, t0 + 0.14);
+    bp1.frequency.exponentialRampToValueAtTime(420, t0 + 0.32);
+    const g1 = ctx.createGain();
+    g1.gain.setValueAtTime(0.0001, t0);
+    g1.gain.linearRampToValueAtTime(0.1, t0 + 0.085);
+    g1.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.375);
+    src1.connect(bp1);
+    bp1.connect(g1);
+    g1.connect(ctx.destination);
+    src1.start(t0, 0);
+    src1.stop(t0 + 0.38);
+
+    // 2단 — 약한 고역 2.8kHz 솔끝 질감
+    const src2 = ctx.createBufferSource();
+    src2.buffer = buffer;
+    const bp2 = ctx.createBiquadFilter();
+    bp2.type = 'bandpass';
+    bp2.Q.setValueAtTime(0.6, t0);
+    bp2.frequency.setValueAtTime(2800, t0);
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, t0);
+    g2.gain.linearRampToValueAtTime(0.022, t0 + 0.1);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.36);
+    src2.connect(bp2);
+    bp2.connect(g2);
+    g2.connect(ctx.destination);
+    src2.start(t0, 0);
+    src2.stop(t0 + 0.37);
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/**
+ * PR #25 · PR #31: 카드 넘김 효과음 — kind 를 생략하면 저장된 `getFlipSound()` 값을 따른다.
+ *  - 'default' (기본값): 기존 2단 사각 + 슥- 사운드 그대로 (~215ms)
+ *  - 'book': 책 넘김 (~340ms) · 'broom': 빗자루 쓰는 소리 (~380ms)
+ * 스와이프 플립(DiaryView)과 더보기 미리듣기(MoreSheet) 모두 이 함수 하나를 호출한다.
+ */
+export function playPageFlipSound(kind?: FlipSoundKind): void {
+  const ctx = ensureTypingAudio();
+  if (!ctx) return;
+  const resolved: FlipSoundKind = kind ?? getFlipSound();
+  if (resolved === 'book') {
+    playBookPageFlipSound(ctx);
+  } else if (resolved === 'broom') {
+    playBroomFlipSound(ctx);
+  } else {
+    playDefaultPageFlipSound(ctx);
   }
 }
 

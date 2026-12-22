@@ -208,7 +208,7 @@ export default function DiaryView() {
     }, DATE_POP_MS);
   }, []);
 
-  /* ── PR #25: 책장 넘김 효과음 — typingFxEnabled 가 켜져 있을 때만 재생(끄면 무음) ── */
+  /* ── PR #25 · PR #31: 책장 넘김 효과음 — typingFxEnabled 가 켜져 있을 때만 재생(끄면 무음) · 종류는 playPageFlipSound() 가 저장값(tld_flip_sound_v1)을 따른다 ── */
   const triggerPageFlip = useCallback(() => {
     if (!typingFxEnabled) return;
     playPageFlipSound();
