@@ -8,7 +8,8 @@ import { FLIP_SOUND_KINDS, type FlipSoundKind } from '../../lib/flipSound';
  * 다른 React 프로젝트에도 `src/lib/flipSound.ts` 와 함께 파일째 복사해 쓸 수 있다.
  *
  *  · 디자인은 기존 `.app-more-item.app-more-flip-sound` 그대로 유지한다(스타일은 앱 CSS 가 맡는다).
- *  · `visible={false}` 면 아무것도 렌더하지 않는다 (더보기 `✨ 효과음 · 리액션` OFF 시 숨김).
+ *  · `visible={false}` 면 아무것도 렌더하지 않는다 (더보기 `효과음 · 리액션` OFF 시 숨김).
+ *  · `showIcon={false}` 면 제목 앞 🃏 아이콘을 그리지 않는다 (기본 `true` — 기존 호출 호환 · PR #38 MoreSheet 는 false).
  *  · 탭 동작(순환 저장 + 미리 듣기 + 토스트)은 `onCycle` 으로 호출부가 맡고, 이 컴포넌트는
  *    표시(`kind` · `step`/`total` · `valueLabel`)와 접근성(`aria-label` · `data-kind` · `data-step`)만 담당한다.
  *
@@ -31,8 +32,10 @@ export interface FlipSoundRowProps {
   step?: number;
   /** 전체 단계 수 — 배지에 `step/total` 로 표시 (기본 3) */
   total?: number;
-  /** 행 제목 — 앞의 🃏 아이콘은 컴포넌트가 그린다 (기본 `카드 넘김 소리`) */
+  /** 행 제목 — 앞의 🃏 아이콘은 `showIcon` 이 true 일 때만 컴포넌트가 그린다 (기본 `카드 넘김 소리`) */
   title?: string;
+  /** 제목 앞 🃏 아이콘 표시 여부 (기본 true — 기존 호출 호환 · PR #38 MoreSheet 는 false 로 아이콘 없이 그림) */
+  showIcon?: boolean;
   /** 행 설명 — `title` 속성과 `aria-label` 뒤쪽에도 쓰인다 (기본 `탭해 변경 · 바로 미리 듣기`) */
   desc?: string;
   /** 오른쪽 배지에 표시할 현재 값 라벨 (예: `기본` · `책 넘김` · `빗자루`) */
@@ -56,6 +59,7 @@ export default function FlipSoundRow({
   step,
   total = FLIP_SOUND_KINDS.length,
   title = DEFAULT_TITLE,
+  showIcon = true,
   desc = DEFAULT_DESC,
   valueLabel,
   onCycle,
@@ -81,7 +85,13 @@ export default function FlipSoundRow({
     >
       <span className="app-more-main">
         <span className="app-more-label">
-          <span aria-hidden="true">🃏</span> {title}
+          {showIcon ? (
+            <>
+              <span aria-hidden="true">🃏</span> {title}
+            </>
+          ) : (
+            title
+          )}
         </span>
         <span className="app-more-desc">{desc}</span>
       </span>

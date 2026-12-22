@@ -101,7 +101,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         data-testid="more-font"
         onClick={onOpenFontSelect}
       >
-        <span className="app-more-label">{t('moreFont') || '가 글씨체 고르기'}</span>
+        <span className="app-more-label">{t('moreFont') || '글씨체 고르기'}</span>
         <span className="app-more-state" data-testid="more-font-state">
           {font.currentFont.name}
         </span>
@@ -111,7 +111,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       </button>
       <div className="app-more-row" data-testid="more-fontsize-row">
         <span className="app-more-label">
-          {t('moreFontSize') || '🔠 글자 크기'}
+          {t('moreFontSize') || '글자 크기'}
           <span className="app-more-fs-val" data-testid="more-fontsize-val" data-delta={font.delta}>
             {' '}· +{font.delta}
           </span>
