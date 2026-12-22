@@ -610,6 +610,20 @@ html[data-theme="dark"] .app-more-logout:active {
   inset: -4px -2px;
 }
 
+/* PR #39 — 더보기 시트(#moreBackdrop .app-more-sheet) 안쪽 글자는 선택한 글씨체 그대로, 어떤 폰트를 골라도 Bold(700)로 또렷하게.
+ *  · 개구쟁이(Gaegu) — Google Fonts `wght@400;700` 의 진짜 700 페이스를 쓴다.
+ *  · 400 단일 웨이트 폰트(감자꽃 · 하이멜로디 · 나눔손글씨 펜 · 온글잎 류류체 · 교보 손글씨 김혜남)는
+ *    font-synthesis: weight / font-synthesis-weight: auto 로 브라우저 합성 굵게를 켠다.
+ *  · 범위는 더보기 시트 안쪽만 — 시트 바깥 화면(일기 카드 · 헤더 · 다른 시트)은 건드리지 않는다. */
+html body .app-shell[data-view] .app-more-backdrop .app-more-sheet {
+  font-synthesis: weight;
+  font-synthesis-weight: auto;
+}
+html body .app-shell[data-view] .app-more-backdrop .app-more-sheet,
+html body .app-shell[data-view] .app-more-backdrop .app-more-sheet *:not(img) {
+  font-weight: 700;
+}
+
 /* ─────────────────────────────────────────────────────────────────────
  * 3) 공통 유리 토스트 — PickleToast (assets/pickle-toast.js 이관)
  * ───────────────────────────────────────────────────────────────────── */

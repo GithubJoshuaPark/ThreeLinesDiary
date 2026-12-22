@@ -14,6 +14,9 @@ export const FONT_SELECT_STORAGE_KEY = 'tld_font';
 export const FONT_SELECT_DEFAULT_ID = 'gaegu';
 export const FONT_SELECT_CSS_VAR = '--app-font';
 export const FONT_SELECT_SCALE_VAR = '--font-scale';
+// PR #39 — 웨이트 확인: Google Fonts 는 Gaegu 만 400·700 을 모두 제공한다(wght@400;700 로 진짜 Bold 로드).
+// Gamja Flower · Hi Melody · Nanum Pen Script(및 CDN @font-face 의 OngleipRyuryu · KyoboHandwriting2022khn)는
+// 400 단일 웨이트라 더보기 시트의 Bold(700)는 app.css 의 font-synthesis: weight 로 브라우저 합성 굵게를 쓴다.
 export const FONT_SELECT_GOOGLE_FONTS_URL =
   'https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gamja+Flower&family=Hi+Melody&family=Nanum+Pen+Script&display=swap';
 
