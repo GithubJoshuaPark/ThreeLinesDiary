@@ -379,6 +379,9 @@ html[data-theme="dark"] .mm-quote-mark {
   line-height: 1.58;
   letter-spacing: 0.01em;
   text-align: center;
+  /* PR #34: `사시 / 게` 같은 단어 중간 줄바꿈 방지 — 단어 단위(keep-all)로 줄을 바꾼다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
   resize: none;
   outline: none;
   overflow-y: auto;

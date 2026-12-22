@@ -72,8 +72,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // 각 줄 라벨 행 우측 끝의 작은 원형 Reset(×) 버튼(.line-clear-btn)도 자체 스타일을 쓰므로 제외한다 (PR #30).
       // 사명 선언문 트리거(.mission-trigger)와 프리미엄 수정 모달(MissionModal · .mm-close·.mm-reset·.mm-cancel·.mm-save)도
       // 자체 유리·골드 스타일을 쓰므로 제외한다 (PR #33).
+      // 과거 카드의 `오늘로` 버튼(#backTodayChip)은 민트 틴트 글래스 필 리디자인을 쓰므로 제외한다 (PR #34).
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(#backTodayChip), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,

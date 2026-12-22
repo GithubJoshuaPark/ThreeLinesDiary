@@ -620,6 +620,174 @@ export function playPageFlipSound(kind?: FlipSoundKind): void {
   }
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+ * PR #34: 좌르륵(Book Riffle) 연속 넘김 효과음 — `playRiffleSound(sheetCount, durationMs)`
+ *  · 과거 카드에서 `오늘로` 를 눌러 여러 장을 한꺼번에 넘길 때, 저장된 카드 넘김 소리
+ *    (`getFlipSound()` — default | book | broom)를 그대로 활용해 리플 박자에 맞춘 연속 사운드를 낸다.
+ *  · `✨ 효과음 · 리액션` 이 꺼져 있으면(`tld_typing_fx_v1 === '0'`) **완전 무음**.
+ *  · default · broom: 짧은 스윕 히트를 최대 7타(3~7)로 겹쳐 울리고, 볼륨은 중앙에서 부풀었다가
+ *    착지하며 감쇠한다.
+ *  · book: 실제 `flip-book.mp3` AudioBuffer 가 준비돼 있으면 playbackRate 1.35~1.75x · 구간 슬라이스로
+ *    경쾌하게 좌르륵~ 훑고, 아직 로드 전이면 디코드 후 재생하며 실패 시 합성 폴백으로 무음 방지.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** PR #34: 리플 효과음 최대 타격 수(3~7) */
+export const RIFFLE_MAX_HITS = 7;
+/** PR #34: `✨ 효과음 · 리액션` 저장 키 — AppContext 의 typingFxEnabled 와 같은 값('0' 일 때만 꺼짐) */
+const TYPING_FX_STORAGE_KEY = 'tld_typing_fx_v1';
+/** PR #34: 리플 효과음의 타격 수 — sheetCount 를 3~7 범위로 맞춘다 */
+function riffleHits(sheetCount: number): number {
+  const n = Math.round(Number(sheetCount) || 3);
+  return Math.min(Math.max(n, 3), RIFFLE_MAX_HITS);
+}
+
+/** PR #34: `✨ 효과음 · 리액션` 이 켜져 있는지 — 꺼져 있으면 리플 사운드를 완전 무음으로 만든다 */
+function isRiffleSoundEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(TYPING_FX_STORAGE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/** PR #34: 리플 master 볼륨 곡선 — 시작 0.42 → 중앙 1.0 → 마지막(착지) 0.42 로 부풀었다 잦아든다 */
+function riffleMasterGain(i: number, hits: number): number {
+  const p = (i + 1) / (hits + 1);
+  return 0.42 + 0.58 * Math.sin(Math.PI * p);
+}
+
+/** PR #34: 합성(default · broom · book 폴백) 리플의 짧은 스윕 히트 1타 */
+function playRiffleSynthHit(ctx: AudioContext, start: number, volume: number, kind: FlipSoundKind): void {
+  try {
+    const isBroom = kind === 'broom';
+    const buffer = isBroom ? getFlipNoiseBuffer(ctx) : getPageNoiseBuffer(ctx);
+    if (!buffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.setValueAtTime(isBroom ? 0.7 : 0.85, start);
+    if (isBroom) {
+      bp.frequency.setValueAtTime(420, start);
+      bp.frequency.exponentialRampToValueAtTime(1500, start + 0.07);
+      bp.frequency.exponentialRampToValueAtTime(520, start + 0.2);
+    } else {
+      bp.frequency.setValueAtTime(1200, start);
+      bp.frequency.exponentialRampToValueAtTime(kind === 'book' ? 3000 : 3400, start + 0.05);
+      bp.frequency.exponentialRampToValueAtTime(1500, start + 0.17);
+    }
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(isBroom ? 3600 : 5200, start);
+    const g = ctx.createGain();
+    const peak = isBroom ? 0.1 : 0.078;
+    const len = isBroom ? 0.24 : 0.19;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peak * volume, start + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+    src.connect(bp);
+    bp.connect(lp);
+    lp.connect(g);
+    g.connect(ctx.destination);
+    src.start(start, 0);
+    src.stop(start + len + 0.02);
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/** PR #34: 합성 리플 — durationMs 안에 hits 타를 ease-out 간격으로 퍼뜨려 울린다 */
+function playRiffleSynth(ctx: AudioContext, sheetCount: number, durationMs: number, kind: FlipSoundKind): void {
+  try {
+    const hits = riffleHits(sheetCount);
+    const dur = Math.max(0.32, durationMs / 1000);
+    const spread = dur * 0.62;
+    const t0 = ctx.currentTime + 0.012;
+    for (let i = 0; i < hits; i += 1) {
+      const when = t0 + spread * (hits > 1 ? i / (hits - 1) : 0);
+      playRiffleSynthHit(ctx, when, riffleMasterGain(i, hits), kind);
+    }
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/** PR #34: 실제 `flip-book.mp3` AudioBuffer 로 좌르륵 훑기 — playbackRate 1.35→1.75x · 구간 슬라이스 겹침 */
+function scheduleBookRiffle(ctx: AudioContext, buffer: AudioBuffer, sheetCount: number, durationMs: number): void {
+  try {
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    const hits = riffleHits(sheetCount);
+    const dur = Math.max(0.32, durationMs / 1000);
+    const spread = dur * 0.56;
+    const t0 = ctx.currentTime + 0.012;
+    const bufferLen = buffer.duration || 0.96;
+    for (let i = 0; i < hits; i += 1) {
+      const ratio = hits > 1 ? i / (hits - 1) : 0.5;
+      const when = t0 + spread * ratio;
+      const rate = 1.35 + 0.4 * ratio;
+      const offset = Math.min(0.02 + i * 0.055, Math.max(0, bufferLen - 0.05));
+      const slice = Math.min(0.3, Math.max(0.14, bufferLen - offset));
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.setValueAtTime(rate, when);
+      const g = ctx.createGain();
+      const peak = BOOK_FLIP_AUDIO_VOLUME * 0.92 * riffleMasterGain(i, hits);
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(Math.max(0.0001, peak), when + 0.012);
+      g.gain.setValueAtTime(Math.max(0.0001, peak), when + slice * 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + slice);
+      src.connect(g);
+      g.connect(ctx.destination);
+      src.start(when, offset, slice);
+      src.stop(when + slice + 0.03);
+    }
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/** PR #34: book 리플 — 버퍼가 준비돼 있으면 즉시, 아니면 로드 후 재생(실패 시 합성 폴백) */
+function playRiffleBook(ctx: AudioContext | null, sheetCount: number, durationMs: number): void {
+  if (!ctx) {
+    playBookFlipWithElement();
+    return;
+  }
+  if (bookFlipBuffer) {
+    scheduleBookRiffle(ctx, bookFlipBuffer, sheetCount, durationMs);
+    return;
+  }
+  void loadBookFlipBuffer(ctx).then((buffer) => {
+    if (buffer) scheduleBookRiffle(ctx, buffer, sheetCount, durationMs);
+    else playRiffleSynth(ctx, sheetCount, durationMs, 'book');
+  });
+}
+
+/**
+ * PR #34: 좌르륵(Book Riffle) 연속 넘김 효과음 — `오늘로` 다중 날짜 이동 리플 전용.
+ *  - `tld_typing_fx_v1 === '0'` 이면 완전 무음
+ *  - 저장된 `getFlipSound()` 를 그대로 활용(default · broom 합성 연속 / book 실제 파일 슬라이스 연속)
+ *  - durationMs · sheetCount 에 맞춰 최대 7타를 울리고 착지하며 감쇠한다. throw 금지.
+ */
+export function playRiffleSound(sheetCount: number, durationMs: number): void {
+  if (!isRiffleSoundEnabled()) return;
+  const sheets = riffleHits(sheetCount);
+  const dur = Math.min(Math.max(Math.round(Number(durationMs) || 700), 320), 1600);
+  const kind = getFlipSound();
+  let ctx: AudioContext | null = null;
+  try {
+    ctx = ensureTypingAudio();
+  } catch {
+    ctx = null;
+  }
+  if (kind === 'book') {
+    playRiffleBook(ctx, sheets, dur);
+    return;
+  }
+  if (!ctx) return;
+  playRiffleSynth(ctx, sheets, dur, kind);
+}
+
 /** 토글을 끄거나 화면을 떠날 때 — 예약된 타이머와 열려 있던 후광·파동·까딱을 모두 정리한다. */
 export function disposeFaceReaction(faceStage: HTMLElement | null): void {
   if (!faceStage) return;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, TouchEvent as ReactTouchEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, TouchEvent as ReactTouchEvent } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
@@ -12,7 +12,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
-import { disposeFaceReaction, ensureTypingAudio, playMissionSavedTone, playPageFlipSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
+import { disposeFaceReaction, ensureTypingAudio, playMissionSavedTone, playPageFlipSound, playRiffleSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
   dateFromKey,
@@ -63,6 +63,14 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    원형 `×` SVG 버튼(`.line-clear-btn` · `data-testid="line-clear-1|2|3"`)이 부드럽게 나타난다. 누르면 그 줄만 즉시 비우고
  *    (`setLine` + `flush`) 바로 그 줄 `<textarea>` 에 포커스를 유지해 이어서 입력할 수 있으며, `lineCleared` 토스트를 띄운다.
  *    `onPointerDown` 에서 `preventDefault()` 로 모바일 키보드·포커스가 튕겨 내려가지 않게 한다.
+ *  · `오늘로` 버튼 리디자인 + 좌르륵(Book Riffle)(PR #34) — `#backTodayChip` 의 투박한 `↩` 이모지를 떼고
+ *    미니멀 인라인 SVG(ChevronsRight · 13×13 · stroke 2) + 민트 틴트 글래스 필(999px)로 다듬었다.
+ *    누르면 curDateKey ↔ todayKey 의 diffDays 를 재어 `diffDays === 1` 은 기존 3D 플립 1회, `diffDays >= 2` 는
+ *    `.riffle-stack` 안 가상 종이 3~9장이 왼쪽 경첩 기준 rotateY(-180deg)로 파바박 넘어가며(총 660~792ms · stagger),
+ *    HUD `#dateLabel` 은 ease-out 간격으로 하루씩 카운트업하며 팝 스케일 1.22 → 1.00 으로 탄력 있게 튄다.
+ *    연속 리플 효과음은 `playRiffleSound(sheets, durationMs)` (typingFxEnabled ON 일 때만 · default/broom 합성 3~7타 ·
+ *    book 은 실제 `flip-book.mp3` AudioBuffer 를 1.35~1.75x 구간 슬라이스로 겹쳐 재생). 착지 시 오늘 카드는
+ *    `.is-riffle-landed` settle 스케일, 리플 중복 클릭은 `isRifflingRef` 가드로 막고 `prefers-reduced-motion` 은 즉시 이동한다.
  */
 
 /** PR #24 스와이프 판정 상수 — |dx| >= 56px 이고 |dx| > |dy| * 1.35 인 명확한 수평 스와이프만 인식 */
@@ -75,9 +83,31 @@ const FLIP_TOTAL_MS = 460;
 const LIMIT_BOUNCE_MS = 380;
 /** PR #25: 상단 날짜 칩 풍선 팝 애니메이션 시간(ms) */
 const DATE_POP_MS = 460;
+/** PR #34: 좌르륵(Book Riffle) — 가상 종이 장 수(3~9장) · 총 660~792ms · 착지 settle 340ms */
+const RIFFLE_MIN_SHEETS = 3;
+const RIFFLE_MAX_SHEETS = 9;
+const RIFFLE_BASE_MS = 660;
+const RIFFLE_STEP_MS = 22;
+const RIFFLE_LAND_MS = 340;
+const RIFFLE_TICK_LEAD_MS = 150;
 
 type FlipDir = 'prev' | 'next';
 type FlipPhase = 'out' | 'in';
+
+interface RiffleRun {
+  id: number;
+  sheets: number;
+  durationMs: number;
+  flipMs: number;
+  staggerMs: number;
+}
+
+/** PR #34: 두 날짜 키(`YYYY-MM-DD`) 사이의 일수 차이(UTC 달력 기준) */
+function daysBetweenKeys(fromKey: string, toKey: string): number {
+  const [fy, fm, fd] = fromKey.split('-').map(Number);
+  const [ty, tm, td] = toKey.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
 
 interface SwipeStart {
   x: number;
@@ -158,7 +188,8 @@ export default function DiaryView() {
   }, [typingFxEnabled]);
 
   const isToday = activeDateKey === today;
-  const dateLabel = labelOfDate(dateFromKey(activeDateKey));
+  /* PR #34: `오늘로` 버튼 라벨 — i18n 값 끝에 붙은 투박한 `↩` 문자를 떼고 미니멀 SVG 아이콘으로 대신한다 */
+  const backTodayText = (t('backToday') || '오늘로 ↩').replace(/\s*[↩⟲↺↻←→⇤]\s*$/u, '').trim() || '오늘로';
   /** PR #27: 가입일(Auth 계정 생성 시각) — 과거 스와이프 하한 후보 */
   const signupCreationTime = auth.user ? auth.user.creationTime : '';
   /** 표시용 하한 날짜 키 — 실제 스와이프 판정은 goToAdjacentDate 안에서 최신 localStorage 로 다시 계산한다 */
@@ -184,17 +215,45 @@ export default function DiaryView() {
   const bounceTimerRef = useRef<number | null>(null);
   const swipeStartRef = useRef<SwipeStart | null>(null);
 
+  /* ── PR #34: 좌르륵(Book Riffle) — 과거 카드에서 `오늘로` 를 누르면 종이책이 좌르륵 넘어간다 ──
+   *  · diffDays === 1 → 기존 3D 플립 1회(goToAdjacentDate('next'))
+   *  · diffDays >= 2 → sheetCount(3~9장) 얇은 종이 레이어가 왼쪽 경첩 기준 rotateY(-180deg) 로 파바박 넘어가고
+   *    HUD 날짜(#dateLabel)는 curDateKey → todayKey 로 ease-out 카운트업(팝 스케일 1.22 → 1.00) ·
+   *    연속 리플 효과음(playRiffleSound) · 착지 시 오늘 카드 settle 스케일. isRiffling 가드로 중복 클릭 차단. */
+  const [riffle, setRiffle] = useState<RiffleRun | null>(null);
+  const [riffleDateKey, setRiffleDateKey] = useState<string | null>(null);
+  const [riffleTick, setRiffleTick] = useState(0);
+  const [rifflePop, setRifflePop] = useState(1.22);
+  const [riffleLanded, setRiffleLanded] = useState(false);
+  const isRifflingRef = useRef(false);
+  const riffleTimersRef = useRef<number[]>([]);
+  const riffleLandedTimerRef = useRef<number | null>(null);
+  /* PR #34: 리플 진행 중에는 HUD 날짜(#dateLabel)가 curDateKey → todayKey 로 빠르게 카운트업된다 */
+  const shownDateKey = riffleDateKey ?? activeDateKey;
+  const dateLabel = labelOfDate(dateFromKey(shownDateKey));
+
   const clearFlipTimers = useCallback(() => {
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));
     flipTimersRef.current = [];
   }, []);
 
+  const clearRiffleTimers = useCallback(() => {
+    riffleTimersRef.current.forEach((id) => window.clearTimeout(id));
+    riffleTimersRef.current = [];
+    if (riffleLandedTimerRef.current !== null) {
+      window.clearTimeout(riffleLandedTimerRef.current);
+      riffleLandedTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       clearFlipTimers();
+      clearRiffleTimers();
+      isRifflingRef.current = false;
       if (bounceTimerRef.current !== null) window.clearTimeout(bounceTimerRef.current);
     };
-  }, [clearFlipTimers]);
+  }, [clearFlipTimers, clearRiffleTimers]);
 
   const prefersReducedMotion = () =>
     typeof window !== 'undefined' &&
@@ -229,6 +288,17 @@ export default function DiaryView() {
     if (prev === null || prev === activeDateKey) return;
     triggerDatePop();
   }, [activeDateKey, triggerDatePop]);
+
+  /* ── PR #34: 리플 HUD 날짜 팝 — 틱마다 #dateLabel 이 `--riffle-peak`(1.22 → 1.00)로 커졌다가 1.00 으로 정착 ── */
+  useEffect(() => {
+    const el = dateLabelRef.current || (document.getElementById('dateLabel') as HTMLElement | null);
+    if (!el) return;
+    el.classList.remove('is-riffle-tick');
+    if (!riffle || riffleTick === 0) return;
+    void el.offsetWidth; // 애니메이션 재시작용 reflow
+    el.style.setProperty('--riffle-peak', rifflePop.toFixed(3));
+    el.classList.add('is-riffle-tick');
+  }, [riffle, riffleTick, rifflePop]);
 
   useEffect(() => {
     return () => {
@@ -299,6 +369,76 @@ export default function DiaryView() {
     },
     [activeDateKey, today, signupCreationTime, flush, setActiveDate, showSwipeLimit, clearFlipTimers, triggerPageFlip],
   );
+
+  /* ── PR #34: `오늘로` 버튼 — 과거 카드에서 오늘로 돌아가기 ─────────────────────
+   *  · diffDays === 1 → 기존 3D 플립 1회(goToAdjacentDate('next'))
+   *  · diffDays >= 2 → 좌르륵(Book Riffle): 가상 종이 3~9장이 왼쪽 경첩 기준 rotateY(-180deg)로 넘어가고,
+   *    HUD 날짜가 ease-out 간격으로 하루씩 카운트업(1.22 → 1.00 팝) · 리플 효과음 · 오늘 카드 settle 착지.
+   *  · prefers-reduced-motion: reduce → 즉시 오늘로 이동. 리플 진행 중에는 isRiffling 가드로 중복 클릭 차단. */
+  const goBackToToday = useCallback(() => {
+    if (activeDateKey === today) return;
+    if (isRifflingRef.current || flipLockRef.current) return;
+    const diffDays = daysBetweenKeys(activeDateKey, today);
+    if (diffDays <= 0) return;
+    if (diffDays === 1) {
+      goToAdjacentDate('next');
+      return;
+    }
+    flush();
+    if (prefersReducedMotion()) {
+      setActiveDate(today);
+      return;
+    }
+    const sheets = Math.min(Math.max(diffDays, RIFFLE_MIN_SHEETS), RIFFLE_MAX_SHEETS);
+    const durationMs = Math.round(RIFFLE_BASE_MS + (sheets - RIFFLE_MIN_SHEETS) * RIFFLE_STEP_MS);
+    const flipMs = Math.round(durationMs * 0.56);
+    const staggerMs = sheets > 1 ? (durationMs - flipMs) / (sheets - 1) : 0;
+    const tickCount = Math.min(diffDays, sheets);
+    const tickSpan = Math.max(1, durationMs - RIFFLE_TICK_LEAD_MS);
+
+    clearFlipTimers();
+    clearRiffleTimers();
+    isRifflingRef.current = true;
+    flipLockRef.current = true;
+    setLimitBounce(null);
+    setRiffle({ id: Date.now(), sheets, durationMs, flipMs, staggerMs });
+    setRiffleDateKey(activeDateKey);
+    setRiffleTick(0);
+    setRifflePop(1.22);
+
+    const timers: number[] = [];
+    for (let i = 1; i <= tickCount; i += 1) {
+      // ease-out: 처음엔 빠르게, 오늘에 가까워질수록 간격이 넓어진다
+      const t = Math.round((1 - Math.pow(1 - i / tickCount, 1.7)) * tickSpan);
+      const remaining = diffDays - Math.ceil((diffDays * i) / tickCount);
+      const dk = addDaysKey(today, -remaining);
+      timers.push(
+        window.setTimeout(() => {
+          setRiffleDateKey(dk);
+          setRifflePop(tickCount > 1 ? 1.22 - (0.22 * (i - 1)) / (tickCount - 1) : 1);
+          setRiffleTick(i);
+        }, t),
+      );
+    }
+
+    if (typingFxEnabled) playRiffleSound(sheets, durationMs);
+
+    timers.push(
+      window.setTimeout(() => {
+        setActiveDate(today);
+        setRiffleDateKey(null);
+        setRiffle(null);
+        setRiffleLanded(true);
+        isRifflingRef.current = false;
+        flipLockRef.current = false;
+        riffleLandedTimerRef.current = window.setTimeout(() => {
+          setRiffleLanded(false);
+          riffleLandedTimerRef.current = null;
+        }, RIFFLE_LAND_MS);
+      }, durationMs),
+    );
+    riffleTimersRef.current = timers;
+  }, [activeDateKey, today, flush, setActiveDate, goToAdjacentDate, clearFlipTimers, clearRiffleTimers, typingFxEnabled]);
 
   const evaluateSwipe = (dx: number, dy: number) => {
     if (flipLockRef.current) return;
@@ -396,6 +536,8 @@ export default function DiaryView() {
     flipDir ? 'is-flipping' : '',
     flipDir ? `is-flip-${flipDir}` : '',
     flipPhase ? `is-flip-${flipPhase}` : '',
+    riffle ? 'is-riffling' : '',
+    riffleLanded ? 'is-riffle-landed' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -712,8 +854,34 @@ export default function DiaryView() {
         ) : null}
 
         {!isToday ? (
-          <button id="backTodayChip" className="today-chip" type="button" onClick={() => setActiveDate(today)}>
-            {t('backToday') || '오늘로 ↩'}
+          /* PR #34: `오늘로` 버튼 리디자인 — 투박한 초록 `↩` 이모지 제거, 미니멀 글래스 필 + 인라인 SVG 화살표 */
+          <button
+            id="backTodayChip"
+            className="today-chip"
+            type="button"
+            data-testid="back-today"
+            aria-label={backTodayText}
+            title={backTodayText}
+            disabled={!!riffle}
+            onClick={goBackToToday}
+          >
+            <svg
+              className="today-chip-ico"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M5 6l6 6-6 6" />
+              <path d="M12.5 6l6 6-6 6" />
+            </svg>
+            <span className="today-chip-txt">{backTodayText}</span>
           </button>
         ) : null}
 
@@ -722,6 +890,8 @@ export default function DiaryView() {
           data-testid="diary-glass-stage"
           data-flip-dir={flipDir || undefined}
           data-flip-phase={flipPhase || undefined}
+          data-riffling={riffle ? '1' : undefined}
+          data-riffle-sheets={riffle ? riffle.sheets : undefined}
           onTouchStart={onStageTouchStart}
           onTouchEnd={onStageTouchEnd}
           onTouchCancel={onStageTouchCancel}
@@ -800,6 +970,26 @@ export default function DiaryView() {
             id="caretFirefly"
           />
         </section>
+        {riffle ? (
+          /* PR #34: 좌르륵(Book Riffle) — 카드 스테이지 위 얇은 반투명 종이 레이어 스택(3~9장) · pointer-events: none */
+          <div className="riffle-stack" data-testid="riffle-stack" data-sheets={riffle.sheets} aria-hidden="true">
+            {Array.from({ length: riffle.sheets }).map((_, i) => (
+              <span
+                key={`${riffle.id}-${i}`}
+                className="riffle-sheet"
+                data-testid="riffle-sheet"
+                style={
+                  {
+                    '--riffle-index': i,
+                    '--riffle-z': `${(i * 1.5).toFixed(1)}px`,
+                    '--riffle-delay': `${(i * riffle.staggerMs).toFixed(1)}ms`,
+                    '--riffle-duration': `${riffle.flipMs}ms`,
+                  } as CSSProperties
+                }
+              />
+            ))}
+          </div>
+        ) : null}
         </div>
       </div>
 

@@ -181,7 +181,8 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-stage.
   color: var(--ink);}
 :is([data-view="diary"],[data-view="past"]) .today {margin-top: 10px;}
 /* PR #24: 3D 플립 스와이프 무대 — perspective 안에서 .glass 가 rotateY 로 뒤집힌다 */
-:is([data-view="diary"],[data-view="past"]) .glass-stage {perspective: 1200px;
+:is([data-view="diary"],[data-view="past"]) .glass-stage {position: relative;
+  perspective: 1200px;
   perspective-origin: 50% 45%;
   touch-action: pan-y;}
 :is([data-view="diary"],[data-view="past"]) .glass {position: relative;
@@ -239,6 +240,76 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .glass.is-pa
   :is([data-view="diary"],[data-view="past"]) .glass-stage.is-flipping .glass {animation: none;}
   :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit, :is([data-view="diary"],[data-view="past"]) .glass.is-bounce-limit.is-bounce-limit-prev {animation: none;}
   :is([data-view="diary"],[data-view="past"]) .glass {transition: background .12s linear, border-color .12s linear;}
+}
+/* PR #34: 좌르륵(Book Riffle) — 과거 카드에서 `오늘로` 를 누르면 얇은 반투명 종이 레이어(3~9장)가
+ * 왼쪽 경첩 기준으로 오른쪽→왼쪽(rotateY -180deg) 파바박 넘어간다 · pointer-events: none · 총 660~792ms.
+ * 장마다 --riffle-delay 만큼 시차를 두고, 종이 두께(::before) · 가장자리 빛 스침(::after)이 함께 움직인다. */
+:is([data-view="diary"],[data-view="past"]) .riffle-stack {position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;}
+:is([data-view="diary"],[data-view="past"]) .riffle-sheet {position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 24px;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  -webkit-backface-visibility: visible;
+  backface-visibility: visible;
+  background: linear-gradient(155deg, rgba(248, 254, 252, .90) 0%, rgba(214, 243, 234, .74) 48%, rgba(184, 226, 214, .58) 100%);
+  border: 1px solid rgba(140, 196, 180, .52);
+  box-shadow:
+    0 18px 34px rgba(15, 23, 42, .14),
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 14px 0 18px -14px rgba(11, 143, 122, .34),
+    inset -10px 0 16px -14px rgba(15, 23, 42, .22);
+  will-change: transform, opacity;
+  animation: riffleSheetFlip var(--riffle-duration, 420ms) cubic-bezier(.3, .05, .24, 1) var(--riffle-delay, 0ms) both;}
+:is([data-view="diary"],[data-view="past"]) .riffle-sheet::before {content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 5px;
+  border-radius: 4px 0 0 4px;
+  background: linear-gradient(90deg, rgba(11, 143, 122, .28), rgba(255, 255, 255, .72) 55%, transparent);
+  opacity: .8;
+  pointer-events: none;}
+:is([data-view="diary"],[data-view="past"]) .riffle-sheet::after {content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .72) 46%, rgba(180, 245, 226, .4) 52%, transparent 66%);
+  background-size: 240% 100%;
+  background-position: 130% 0;
+  animation: riffleSheetSheen var(--riffle-duration, 420ms) ease-out var(--riffle-delay, 0ms) both;
+  pointer-events: none;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-sheet {background: linear-gradient(155deg, rgba(78, 96, 108, .72) 0%, rgba(42, 66, 70, .62) 50%, rgba(26, 46, 52, .48) 100%);
+  border-color: rgba(190, 236, 224, .26);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, .42),
+    inset 0 1px 0 rgba(255, 255, 255, .14),
+    inset 14px 0 18px -14px rgba(62, 201, 174, .32),
+    inset -10px 0 16px -14px rgba(0, 0, 0, .34);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-sheet::before {background: linear-gradient(90deg, rgba(62, 201, 174, .34), rgba(255, 255, 255, .22) 55%, transparent);}
+@keyframes riffleSheetFlip {0%   { transform: translateZ(var(--riffle-z, 0px)) rotateY(0deg); opacity: .88; }
+  14%  { opacity: .97; }
+  72%  { opacity: .86; }
+  100% { transform: translateZ(var(--riffle-z, 0px)) rotateY(-180deg); opacity: 0; }}
+@keyframes riffleSheetSheen {0%   { background-position: 130% 0; opacity: 0; }
+  18%  { opacity: .9; }
+  100% { background-position: -40% 0; opacity: 0; }}
+/* 착지: 리플이 끝나면 오늘 카드(화이트 글래스)가 살짝 settle 스케일(0.962 → 1.018 → 1)로 내려앉는다 */
+:is([data-view="diary"],[data-view="past"]) .glass-stage.is-riffle-landed .glass {animation: riffleCardSettle 340ms cubic-bezier(.22, 1.28, .36, 1) both;}
+@keyframes riffleCardSettle {0%   { transform: scale(.962); opacity: .78; }
+  55%  { transform: scale(1.018); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .riffle-sheet, :is([data-view="diary"],[data-view="past"]) .riffle-sheet::after {animation: none; opacity: .45;}
+  :is([data-view="diary"],[data-view="past"]) .glass-stage.is-riffle-landed .glass {animation: none;}
 }
 :is([data-view="diary"],[data-view="past"]) .line {display: block;
   width: 100%;
@@ -561,8 +632,15 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .line-clear-
 @keyframes dateBalloonPop {0% { transform: scale(1); }
   52% { transform: scale(1.19); }
   100% { transform: scale(1); }}
+/* PR #34: 좌르륵 리플 HUD 날짜 틱 팝 — 틱마다 --riffle-peak(1.22 → 1.00)로 커졌다가 1.00 으로 정착 */
+:is([data-view="diary"],[data-view="past"]) #dateLabel.is-riffle-tick {animation: riffleDateTick 150ms cubic-bezier(.22, 1.28, .36, 1) both;
+  transform-origin: 22% 58%;
+  will-change: transform;}
+@keyframes riffleDateTick {0%   { transform: scale(var(--riffle-peak, 1.22)); }
+  62%  { transform: scale(.985); }
+  100% { transform: scale(1); }}
 @media (prefers-reduced-motion: reduce) {
-  :is([data-view="diary"],[data-view="past"]) #dateLabel.is-date-pop {animation: none;}
+  :is([data-view="diary"],[data-view="past"]) #dateLabel.is-date-pop, :is([data-view="diary"],[data-view="past"]) #dateLabel.is-riffle-tick {animation: none;}
 }
 :is([data-view="diary"],[data-view="past"]) #priorityChip {position: relative;
   display: flex;
@@ -802,28 +880,58 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .tld-toast {
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: none;}
 }
-:is([data-view="diary"],[data-view="past"]) #backTodayChip {display: flex;
+/* PR #34: `오늘로` 버튼 리디자인 — 투박한 초록 `↩` 이모지 제거 · 미니멀 글래스 필(999px)
+ * 은은한 민트/에메랄드 틴트 유리 · 헤어라인 테두리 · 상단 하이라이트 · hover/active 스프링 피드백 */
+:is([data-view="diary"],[data-view="past"]) #backTodayChip {position: relative;
+  display: inline-flex;
   align-items: center;
   gap: 5px;
   width: fit-content;
   margin: 0 0 10px auto;
-  padding: 7px 13px;
+  padding: 7px 14px 7px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(11, 143, 122, .34);
-  background: rgba(255, 255, 255, .62);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  backdrop-filter: blur(16px) saturate(170%);
-  box-shadow: 0 6px 18px rgba(22, 26, 34, .07), inset 0 1px 0 rgba(255, 255, 255, .9);
+  border: 1px solid rgba(11, 143, 122, .26);
+  background:
+    linear-gradient(120deg, rgba(255, 255, 255, .58) 0%, transparent 38%, transparent 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, .80) 0%, rgba(244, 252, 249, .58) 52%, rgba(212, 243, 233, .46) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    0 6px 18px rgba(11, 143, 122, .12),
+    0 1px 2px rgba(22, 26, 34, .05),
+    inset 0 1px 0 rgba(255, 255, 255, .96),
+    inset 0 -1px 0 rgba(11, 143, 122, .10);
   color: var(--accent);
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .015em;
   line-height: 1.3;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayChip {border-color: rgba(62, 201, 174, .44);
-  background: rgba(23, 28, 36, .66);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .08);}
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform .16s cubic-bezier(.22, 1.28, .36, 1), box-shadow .22s ease, border-color .22s ease, background .22s ease, opacity .18s ease;}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip:hover {border-color: rgba(11, 143, 122, .42);
+  box-shadow:
+    0 8px 22px rgba(11, 143, 122, .17),
+    0 1px 2px rgba(22, 26, 34, .05),
+    inset 0 1px 0 rgba(255, 255, 255, .98),
+    inset 0 -1px 0 rgba(11, 143, 122, .12);
+  transform: translateY(-1px);}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip:active {transform: scale(.95);}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip:disabled {opacity: .72; cursor: default; transform: none;}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip .today-chip-ico {display: block; flex: 0 0 auto; transition: transform .2s ease;}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip:hover .today-chip-ico {transform: translateX(1.5px);}
+:is([data-view="diary"],[data-view="past"]) #backTodayChip .today-chip-txt {display: block; white-space: nowrap;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayChip {border-color: rgba(62, 201, 174, .36);
+  background:
+    linear-gradient(120deg, rgba(255, 255, 255, .10) 0%, transparent 40%, transparent 100%),
+    linear-gradient(180deg, rgba(38, 54, 58, .88) 0%, rgba(24, 34, 40, .78) 52%, rgba(22, 56, 52, .58) 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(62, 201, 174, .14);
+  color: #7fe7d0;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayChip:hover {border-color: rgba(62, 201, 174, .56);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .42), 0 0 16px rgba(62, 201, 174, .14), inset 0 1px 0 rgba(255, 255, 255, .16);}
 :is([data-view="diary"],[data-view="past"]) #backTodayChip .prj-water-ring {display: none;}
 :is([data-view="diary"],[data-view="past"]) #calOpenBtn {display: inline-flex;
   align-items: center;
