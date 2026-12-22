@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import EssayComments from '../components/blog/EssayComments';
+import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { buildRelated, type RelatedPost } from '../components/blog/related';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -584,7 +585,7 @@ export default function BlogView() {
                 data-testid="more-btn"
                 onClick={openMore}
               >
-                <span aria-hidden="true">···</span>
+                <MoreDotsIcon />
               </button>
             </div>
           </header>
@@ -705,7 +706,7 @@ export default function BlogView() {
               data-testid="more-btn"
               onClick={openMore}
             >
-              <span aria-hidden="true">···</span>
+              <MoreDotsIcon />
             </button>
           </header>
           <div className="post-inner">

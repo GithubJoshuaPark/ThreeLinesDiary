@@ -6,6 +6,7 @@ import MissionSheet from '../components/diary/MissionSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
+import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
@@ -603,7 +604,7 @@ export default function DiaryView() {
             data-testid="more-btn"
             onClick={openMore}
           >
-            <span aria-hidden="true">···</span>
+            <MoreDotsIcon />
           </button>
         </div>
       </header>

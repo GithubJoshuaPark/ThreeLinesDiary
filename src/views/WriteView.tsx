@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
+import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -813,7 +814,7 @@ export default function WriteView() {
           data-testid="more-btn"
           onClick={openMore}
         >
-          <span aria-hidden="true">···</span>
+          <MoreDotsIcon />
         </button>
       </header>
 

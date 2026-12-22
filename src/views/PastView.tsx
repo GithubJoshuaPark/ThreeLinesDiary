@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import MissionSheet from '../components/diary/MissionSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
+import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { diaryTextOf, formatPastDate, readItem, removeItem, storageKey, writeItem } from '../lib/diaryStorage';
@@ -181,7 +182,7 @@ export default function PastView() {
             data-testid="more-btn"
             onClick={openMore}
           >
-            <span aria-hidden="true">···</span>
+            <MoreDotsIcon />
           </button>
         </div>
       </header>
