@@ -12,6 +12,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
+import { celebrateGoalComplete } from '../lib/celebrateFanfare';
 import { disposeFaceReaction, playMissionSavedTone, playPageFlipSound, playRiffleSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
   addDaysKey,
@@ -617,8 +618,20 @@ export default function DiaryView() {
       }
     }
     // 단일 배너 — 모든 5개 상태 전환마다 명확한 하단 토스트 (한/En/日 i18n)
-    if (next === 'done') showToast(t('priorityToastDone') || '오늘 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
-    else if (next === 'doing') showToast(t('priorityToastDoing') || '오늘 우선순위 · ● 진행중으로 바꿨어요', { type: 'info' });
+    // PR #43: 오늘의 우선순위가 ✓ 완료로 '새로 전환'되는 순간에만 축하 팡파레(6음 천상의 화음 + 색종이 축포)
+    //   + 격려 토스트(goalDoneFanfare)를 발화한다. 초기 로드 때 이미 done 인 경우·다른 상태 전환(●·→·×·○)은 발화하지 않는다.
+    if (next === 'done') {
+      if (yStatus !== 'done') {
+        celebrateGoalComplete();
+        const doneFanfare = t('goalDoneFanfare');
+        showToast(
+          doneFanfare && doneFanfare !== 'goalDoneFanfare' ? doneFanfare : '🎉 오늘의 우선순위 완료! 오늘도 해냈어요!',
+          { type: 'success', duration: 3200 },
+        );
+      } else {
+        showToast(t('priorityToastDone') || '오늘 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
+      }
+    } else if (next === 'doing') showToast(t('priorityToastDoing') || '오늘 우선순위 · ● 진행중으로 바꿨어요', { type: 'info' });
     else if (next === 'carry') showToast(t('priorityToastCarry') || '오늘 우선순위 · → 내일로 이월했어요', { type: 'info' });
     else if (next === 'cancel') showToast(t('priorityToastCancel') || '오늘 우선순위 · × 취소로 표시했어요', { type: 'error' });
     else showToast(t('priorityToastReset') || '오늘 우선순위 · ○ 기본으로 되돌렸어요', { type: 'info' });
