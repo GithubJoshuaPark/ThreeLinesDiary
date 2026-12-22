@@ -167,6 +167,58 @@ export function readLines(dateKey: string): [string, string, string] {
   ];
 }
 
+/**
+ * PR #30 후속 — 이월(→) 해제 시 오늘 3번째 줄에서 이월해 둔 전날 우선순위 텍스트만 안전하게 회수한다.
+ *  · `curToday.trim() === yText` → `''` (오늘 3번째 줄이 이월 텍스트뿐)
+ *  · 여러 줄 `yText`(개행 포함)도 지원 — 줄 경계에 정확히 일치하는 덩어리만 제거하고
+ *    앞뒤에 남은 불필요한 빈 줄만 정리한다. 사용자가 덧붙여 쓴 다른 문장은 절대 지우지 않는다.
+ *  · 줄 경계 일치가 없으면(사용자가 같은 줄에 이어 쓴 경우) 정확히 한 번 나타난 `yText` 덩어리만 제거한다.
+ *  · 일치하는 덩어리가 없으면 원문을 그대로 돌려준다.
+ */
+export function removeCarriedText(curToday: string, yText: string): string {
+  const raw = curToday ?? '';
+  const target = (yText ?? '').trim();
+  if (!raw || !target) return raw;
+  if (raw.trim() === target) return '';
+
+  // 1) 줄 경계에 정확히 일치하는 덩어리 제거 (다중 줄 yText 지원)
+  const lines = raw.split(/\r?\n/);
+  const tLines = target.split(/\r?\n/);
+  for (let i = 0; i <= lines.length - tLines.length; i++) {
+    let match = true;
+    for (let j = 0; j < tLines.length; j++) {
+      if (lines[i + j] !== tLines[j]) {
+        match = false;
+        break;
+      }
+    }
+    if (!match) continue;
+    const before = lines.slice(0, i);
+    const after = lines.slice(i + tLines.length);
+    // 제거 자리(seam)와 양끝에 남은 빈 줄만 정리한다 — 사용자 문장은 그대로 둔다
+    while (before.length && before[before.length - 1].trim() === '') before.pop();
+    while (after.length && after[0].trim() === '') after.shift();
+    const merged = [...before, ...after];
+    while (merged.length && merged[0].trim() === '') merged.shift();
+    while (merged.length && merged[merged.length - 1].trim() === '') merged.pop();
+    return merged.join('\n');
+  }
+
+  // 2) 사용자가 같은 줄에 이어 쓴 경우 — 정확히 일치하는 yText 덩어리 하나만 제거
+  const idx = raw.indexOf(target);
+  if (idx >= 0) {
+    const before = raw.slice(0, idx).replace(/[ \t]+$/, '').replace(/\n+$/, '');
+    const after = raw.slice(idx + target.length).replace(/^[ \t]+/, '').replace(/^\n+/, '');
+    const joined = before && after ? before + '\n' + after : before || after;
+    const parts = joined.split(/\r?\n/);
+    while (parts.length && parts[0].trim() === '') parts.shift();
+    while (parts.length && parts[parts.length - 1].trim() === '') parts.pop();
+    return parts.join('\n');
+  }
+
+  return raw;
+}
+
 export function diaryTextOf(dateKey: string): string {
   const parts: string[] = [];
   for (let n = 1; n <= 3; n++) {

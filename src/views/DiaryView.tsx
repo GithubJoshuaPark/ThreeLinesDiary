@@ -21,6 +21,7 @@ import {
   labelOfDate,
   nextStatus,
   readItem,
+  removeCarriedText,
   removeItem,
   resolveMinSwipeDateKey,
   setRank as setRankStorage,
@@ -38,6 +39,7 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 줄 위 작은 회색 타이틀 .line-title(PR #15) · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
  *  · 오늘의 우선순위 단일 배너(#priorityChip · 전날 3번째 줄에서 이어짐) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
+ *    (PR #30 후속: 이월(→)에서 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원)
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionSheet) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -439,18 +441,31 @@ export default function DiaryView() {
 
   const cycleYesterdayStatus = () => {
     if (!showPriority) return;
+    // 300ms 디바운스 대기 중인 입력을 먼저 저장해 이월/해제가 최신 오늘 3번째 줄 내용으로 동작하게 한다
+    flush();
     const next: DiaryStatus = nextStatus(yStatus);
     setStatusStorage(yKey, next);
+    const todayLine3Key = storageKey(today, 3);
     if (next === 'carry') {
       // → 이월: 오늘 우선순위(전날 3번째 줄) 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
-      const curToday = readItem(storageKey(today, 3)) || '';
+      const curToday = readItem(todayLine3Key) || '';
       const existing = curToday.trim();
       let newVal = curToday;
       if (!existing) newVal = yText;
       else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
       const todayRankRaw = readItem('j|' + today + '|rank');
       if (!existing || !todayRankRaw) setRankStorage(today, yRank);
-      if (newVal !== curToday) writeItem(storageKey(today, 3), newVal);
+      if (newVal !== curToday) writeItem(todayLine3Key, newVal);
+    } else if (yStatus === 'carry') {
+      // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ✓ 완료 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
+      // 전날 우선순위 텍스트를 안전하게 회수한다 — 사용자가 덧붙여 쓴 다른 문장은 그대로 둔다.
+      const curToday = readItem(todayLine3Key) || '';
+      const cleaned = removeCarriedText(curToday, yText);
+      if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
+      // 오늘 3번째 줄이 완전히 비었고 등급이 전날 등급과 같으면 기본값 A로 깔끔하게 되돌린다
+      if (!cleaned.trim() && readItem('j|' + today + '|rank') === yRank) {
+        setRankStorage(today, 'A');
+      }
     }
     // 단일 배너 — 모든 5개 상태 전환마다 명확한 하단 토스트 (한/En/日 i18n)
     if (next === 'done') showToast(t('priorityToastDone') || '오늘 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
