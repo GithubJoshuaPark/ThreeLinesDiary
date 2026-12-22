@@ -5,6 +5,7 @@ import App from './App';
 import './styles/base.css';
 import './styles/firefly-cursor.css';
 import './styles/confirm-dialog.css';
+import './styles/mission-modal.css';
 import './styles/diary.css';
 import './styles/past.css';
 import './styles/blog.css';

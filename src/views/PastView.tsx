@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
-import MissionSheet from '../components/diary/MissionSheet';
+import MissionModal from '../components/common/MissionModal';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
-import { diaryTextOf, formatPastDate, readItem, removeItem, storageKey, writeItem } from '../lib/diaryStorage';
+import { diaryTextOf, formatPastDate, readItem, storageKey } from '../lib/diaryStorage';
+import { playMissionSavedTone } from '../lib/typingPulse';
 import type { DiaryLineIndex } from '../types/diary';
 
 const LINE_INDEXES: readonly DiaryLineIndex[] = [1, 2, 3];
@@ -29,7 +30,7 @@ function shortDateKey(dk: string): string {
  *  · 빈 상태(일기 없음 / 검색 결과 없음) 안내
  */
 export default function PastView() {
-  const { t, showToast, openMore, isMoreOpen, goDiary } = useApp();
+  const { t, showToast, openMore, isMoreOpen, goDiary, typingFxEnabled } = useApp();
   const diary = useDiaryContext();
   const {
     today,
@@ -126,15 +127,11 @@ export default function PastView() {
 
   const onSaveMission = (v: string) => {
     const clean = String(v || '').replace(/\s+/g, ' ').trim();
-    if (clean) writeItem('tld_mission_v1', clean);
-    else removeItem('tld_mission_v1');
     saveDiaryMission(clean);
     setMissionOpen(false);
-  };
-  const onDeleteMission = () => {
-    removeItem('tld_mission_v1');
-    saveDiaryMission('');
-    setMissionOpen(false);
+    if (typingFxEnabled) playMissionSavedTone();
+    const savedMsg = t('missionSavedToast');
+    showToast(savedMsg && savedMsg !== 'missionSavedToast' ? savedMsg : '🧭 사명 선언문을 새겼어요', { type: 'success' });
   };
 
   const visibleSimilar = similarToday.filter((s) => s.id < today);
@@ -323,12 +320,11 @@ export default function PastView() {
         onClose={() => setMonthlyReview(null)}
       />
 
-      <MissionSheet
+      <MissionModal
         open={missionOpen}
         mission={diaryMission}
         onClose={() => setMissionOpen(false)}
         onSave={onSaveMission}
-        onDelete={onDeleteMission}
       />
     </>
   );

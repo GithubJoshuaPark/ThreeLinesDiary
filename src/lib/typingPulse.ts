@@ -111,6 +111,28 @@ export function playScaleTone(): void {
   }
 }
 
+/** PR #33: 사명 선언문 저장 시 은은한 1음 — 솔(G5 · 783.99Hz) 사인을 길게 감쇠시켜 울린다. */
+export function playMissionSavedTone(): void {
+  const ctx = ensureTypingAudio();
+  if (!ctx) return;
+  try {
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(783.99, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.075, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.72);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.76);
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
 /** 금빛 파동 한 겹을 `#faceStage` 안에 띄운다. 최대 6개 유지 후 정리. */
 export function spawnFaceRipple(faceStage: HTMLElement, isEcho: boolean): void {
   if (!faceStage.isConnected) return;
