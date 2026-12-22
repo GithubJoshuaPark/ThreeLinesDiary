@@ -260,10 +260,11 @@ html[data-theme="dark"] .pwa-splash-title {
 
 
 /* ─────────────────────────────────────────────────────────────────────
- * 2) 공통 MoreSheet 1벌 — `.app-more-*` (세 뷰 공용 · iOS 스타일 둥근 카드 시트 · PR #7)
+ * 2) 공통 MoreSheet 1벌 — `.app-more-*` (세 뷰 공용 · PR #37 iOS 설정 스타일 4그룹 카드 + 1줄 슬림화)
  *    - 시트: 그랩 핸들(36×4) · 좌우 정렬 헤더(더보기 ↔ 닫기) · 내용 높이에 맞춘 바텀 시트
- *    - 목록: 둥근 반투명 카드(18px · 1px solid var(--line)) — 항목(.app-more-item) ·
- *            글자 크기(.app-more-row) · 계정(.app-more-account) 모두 같은 카드 결
+ *    - 4그룹: 소제목 라벨(.app-more-group-title) + 둥근 글래스 카드(.app-more-group 18px · 1px solid var(--line))
+ *      · 카드 안 행(.app-more-item · .app-more-row)은 테두리·배경 없이 1px 헤어라인으로만 구분 · 최소 44px 1줄 슬림
+ *      · 장황한 2줄 설명(.app-more-desc)은 숨겨 모든 항목을 1줄로 통일
  *    - 카드 행은 prj-btn 을 두르지 않는다(AppLayout 의 PrjBtnStyle selector 에서 제외) —
  *      각진 유리 사각형 · 3D 그림자가 다시 그려지지 않는다
  *    - 라이트/다크 각각 유리 질감·대비를 맞춘다
@@ -275,8 +276,10 @@ html[data-theme="dark"] .pwa-splash-title {
 html body .app-shell[data-view] .app-more-backdrop .app-more-sheet {
   position: relative;
   min-height: 0;
-  max-height: 92dvh;
-  padding: 8px 16px max(18px, env(safe-area-inset-bottom));
+  max-height: 96dvh;
+  /* PR #37 — 1줄 슬림 4그룹이 390×844에서 한 화면 안에 들어오도록 상단 12px만 남기고 허용 */
+  max-height: calc(100dvh - 12px);
+  padding: 6px 14px max(14px, env(safe-area-inset-bottom));
   overflow-x: hidden;
   border-radius: 28px 28px 0 0;
   border: 1px solid rgba(255, 255, 255, 0.92);
@@ -300,7 +303,7 @@ html[data-theme="dark"] .app-shell[data-view] .app-more-backdrop .app-more-sheet
   display: block;
   width: 36px;
   height: 4px;
-  margin: 2px auto 12px;
+  margin: 2px auto 6px;
   border-radius: 999px;
   background: rgba(22, 26, 34, 0.18);
 }
@@ -312,7 +315,7 @@ html[data-theme="dark"] .app-more-sheet::before {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 0 8px 2px;
+  padding: 0 2px 2px 6px;
 }
 .app-more-title {
   margin: 0;
@@ -353,48 +356,76 @@ html[data-theme="dark"] .app-more-sheet::before {
   color: var(--ink);
   transform: scale(0.96);
 }
+/* PR #37 — iOS 설정 스타일 4그룹: 얇은 소제목 라벨 + 둥근 글래스 카드 + 1px 헤어라인 + 1줄 슬림 행 */
 .app-more-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
-.app-more-step4 {
+.app-more-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
+  min-width: 0;
 }
-/* 둥근 반투명 카드 행 — .app-more-item(버튼/계정) · .app-more-row(글자 크기) 공통 결 */
-.app-more-item,
-.app-more-row {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  width: 100%;
-  min-height: 60px;
+.app-more-group-title {
   margin: 0;
-  padding: 10px 16px;
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--soft);
+}
+.app-more-group {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.82);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+html[data-theme="dark"] .app-more-group {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+/* 카드 안 행 — 자체 테두리·배경 없이 헤어라인으로만 구분 (최소 44px 터치 타겟) */
+.app-more-item,
+.app-more-row {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
   color: var(--ink);
   font-family: inherit;
   text-align: left;
   text-decoration: none;
   touch-action: manipulation;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.15s ease;
 }
 html[data-theme="dark"] .app-more-item,
 html[data-theme="dark"] .app-more-row {
-  border-color: var(--line);
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.22);
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
 }
 .app-more-item {
@@ -403,37 +434,45 @@ html[data-theme="dark"] .app-more-row {
 .app-more-row {
   cursor: default;
 }
+.app-more-step4 {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+/* 행 사이 1px 헤어라인 — 좌우 14px 인셋 */
+.app-more-group > * + *::before,
+.app-more-step4 > * + *::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
 @media (hover: hover) {
   button.app-more-item:hover {
-    background: rgba(255, 255, 255, 0.97);
-    border-color: rgba(22, 26, 34, 0.18);
+    background: rgba(11, 143, 122, 0.06);
   }
   html[data-theme="dark"] button.app-more-item:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.07);
   }
 }
 button.app-more-item:active {
-  transform: scale(0.985);
   background: var(--press);
-  border-color: rgba(11, 143, 122, 0.35);
 }
 html[data-theme="dark"] button.app-more-item:active {
   background: var(--press);
-  border-color: rgba(62, 201, 174, 0.42);
-}
-.app-more-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
 }
 .app-more-label {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.3;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 /* 더보기 시트 글자 크기 행 — 현재 적용 delta(` · +2`) 강조 표시 (PR #10) */
 .app-more-fs-val {
@@ -445,11 +484,15 @@ html[data-theme="dark"] button.app-more-item:active {
 .app-more-row .app-more-label {
   min-width: 0;
 }
+/* PR #37 — 1줄 슬림화: 장황한 2줄 설명은 시트 안에서 숨긴다(마크업·aria-label 은 유지) */
 .app-more-desc {
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--soft);
   overflow-wrap: anywhere;
+}
+.app-more-sheet .app-more-desc {
+  display: none;
 }
 .app-more-state {
   flex-shrink: 0;
@@ -458,24 +501,24 @@ html[data-theme="dark"] button.app-more-item:active {
   color: var(--accent);
   white-space: nowrap;
 }
-/* PR #31 — 🃏 카드 넘김 소리: ✨ 효과음 · 리액션 바로 아래 컴팩트 1줄 순환 행 */
+/* PR #31 — 🃏 카드 넘김 소리: ✨ 효과음 · 리액션 바로 아래 1줄 순환 행 (PR #37 그룹 카드 안에서도 같은 슬림 행) */
 .app-more-item.app-more-flip-sound {
-  min-height: 50px;
-  padding: 8px 14px 8px 18px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.58);
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 0;
+  background: transparent;
 }
 html[data-theme="dark"] .app-more-item.app-more-flip-sound {
-  background: rgba(255, 255, 255, 0.04);
+  background: transparent;
 }
 .app-more-flip-sound .app-more-label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 14.5px;
+  font-size: 16px;
 }
 .app-more-flip-sound .app-more-desc {
-  font-size: 11.5px;
+  display: none;
 }
 .app-more-state.app-more-flip-state {
   display: inline-flex;
@@ -526,6 +569,7 @@ html[data-theme="dark"] .app-more-state.app-more-flip-state {
 .app-more-logout {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
   flex-shrink: 0;
   min-height: 40px;
   padding: 0 16px;
@@ -558,6 +602,12 @@ html[data-theme="dark"] .app-more-logout:active {
   background: var(--press);
   border-color: var(--accent);
   color: var(--ink);
+}
+/* 로그아웃 필 버튼 터치 영역 44px 확보(보이는 크기는 유지) */
+.app-more-logout::after {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
 }
 
 /* ─────────────────────────────────────────────────────────────────────

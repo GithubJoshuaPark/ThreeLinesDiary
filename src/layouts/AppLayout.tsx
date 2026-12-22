@@ -101,10 +101,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         data-testid="more-font"
         onClick={onOpenFontSelect}
       >
-        <span className="app-more-main">
-          <span className="app-more-label">{t('moreFont') || '가 글씨체 고르기'}</span>
-          <span className="app-more-desc">{t('moreFontDesc') || '손글씨 6종 · 기본 정자체'}</span>
-        </span>
+        <span className="app-more-label">{t('moreFont') || '가 글씨체 고르기'}</span>
         <span className="app-more-state" data-testid="more-font-state">
           {font.currentFont.name}
         </span>
