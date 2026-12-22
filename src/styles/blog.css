@@ -80,8 +80,7 @@
   transition: transform .12s ease, background-color .15s ease;}
 [data-view="blog"] .icon-btn:active {transform: scale(.92);}
 [data-view="blog"] .icon-btn:focus-visible, [data-view="blog"] .post-card:focus-visible, [data-view="blog"] .related-card:focus-visible, [data-view="blog"] .nav-btn:focus-visible, [data-view="blog"] .share-btn:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
-[data-view="blog"] .more-menu-btn {font-size: 22px; font-weight: 800;}
-[data-view="blog"] .more-menu-btn span {display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px;}
+/* PR #29: 더보기(…) 버튼은 폰트 독립 SVG + 공통 유리 스타일 — src/styles/app.css `html body .app-shell[data-view] .more-menu-btn` */
 [data-view="blog"] .list-status {margin: 48px 4px 0;
   font-size: 14px;
   line-height: 1.7;

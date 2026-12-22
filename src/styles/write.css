@@ -65,8 +65,7 @@
   touch-action: manipulation;
   transition: transform .12s ease, background-color .15s ease;}
 [data-view="write"] .icon-btn:active {transform: scale(.92);}
-[data-view="write"] .more-menu-btn {font-size: 22px; font-weight: 800;}
-[data-view="write"] .more-menu-btn span {display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px;}
+/* PR #29: 더보기(…) 버튼은 폰트 독립 SVG + 공통 유리 스타일 — src/styles/app.css `html body .app-shell[data-view] .more-menu-btn` */
 [data-view="write"] .load-status {margin: 46px 4px 0;
   font-size: 14px;
   line-height: 1.7;

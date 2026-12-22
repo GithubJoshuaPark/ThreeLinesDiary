@@ -1093,8 +1093,7 @@ body :is([data-view="diary"],[data-view="past"]) .pkl-fs-badge {z-index: 10010; 
 html[data-theme="dark"] body :is([data-view="diary"],[data-view="past"]) .pkl-fs-badge {background: rgba(238, 241, 246, .94); color: #161a22;}
 :is([data-view="diary"],[data-view="past"]) #dateLabel {white-space: nowrap;}
 :is([data-view="diary"],[data-view="past"]) #moreBackdrop {z-index: 10003;}
-:is([data-view="diary"],[data-view="past"]) .more-menu-btn {font-size: 22px; font-weight: 800; line-height: 1;}
-:is([data-view="diary"],[data-view="past"]) .more-menu-btn span {display: block; line-height: 1; transform: translateY(-4px); letter-spacing: 1px;}
+/* PR #29: 더보기(…) 버튼은 폰트 독립 SVG + 공통 유리 스타일 — src/styles/app.css `html body .app-shell[data-view] .more-menu-btn` */
 :is([data-view="diary"],[data-view="past"]) .more-sheet .fs-list {gap: 8px;}
 :is([data-view="diary"],[data-view="past"]) .more-item {text-decoration: none;}
 :is([data-view="diary"],[data-view="past"]) .more-item .fs-sample {font-size: 17px;}
