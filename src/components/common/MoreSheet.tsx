@@ -3,7 +3,7 @@ import { LANG_LABEL, UI_LANGS, useApp } from '../../context/AppContext';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDiaryContext } from '../../context/DiaryContext';
 import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
-import { cycleFlipSound, getFlipSound, playPageFlipSound, type FlipSoundKind } from '../../lib/typingPulse';
+import { cycleFlipSound, getFlipSound, playPageFlipSound, preloadBookFlipAudio, type FlipSoundKind } from '../../lib/typingPulse';
 
 /**
  * MoreSheet — 공통 더보기 시트 1벌 (Step 3)
@@ -87,6 +87,12 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isMoreOpen, closeMore]);
+
+  // PR #32 — 더보기 시트를 여는 순간 실제 책 넘김 파일(약 12KB)을 미리 받아 디코드해 두어 '책 넘김' 미리듣기가 0ms 로 재생되게 한다
+  useEffect(() => {
+    if (!isMoreOpen || !typingFxEnabled) return;
+    preloadBookFlipAudio();
+  }, [isMoreOpen, typingFxEnabled]);
 
   const langIndex = UI_LANGS.indexOf(lang) + 1;
 
