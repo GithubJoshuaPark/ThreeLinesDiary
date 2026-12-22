@@ -72,6 +72,8 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
   const onCycleFlipSound = () => {
     const next = cycleFlipSound();
     setFlipKind(next);
+    // PR #40: 프리로드는 제스처(click) 안에서만 — 시트를 여는 useEffect(제스처 밖)에서 suspended 컨텍스트를 만들지 않는다
+    preloadBookFlipAudio();
     // 미리 듣기 — 스와이프 플립(DiaryView)과 같은 함수에 방금 고른 종류를 넘긴다
     playPageFlipSound(next);
     const name = flipLabelOf(next);
@@ -88,12 +90,6 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isMoreOpen, closeMore]);
-
-  // PR #32 — 더보기 시트를 여는 순간 실제 책 넘김 파일(약 12KB)을 미리 받아 디코드해 두어 '책 넘김' 미리듣기가 0ms 로 재생되게 한다
-  useEffect(() => {
-    if (!isMoreOpen || !typingFxEnabled) return;
-    preloadBookFlipAudio();
-  }, [isMoreOpen, typingFxEnabled]);
 
   const langIndex = UI_LANGS.indexOf(lang) + 1;
 

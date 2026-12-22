@@ -63,7 +63,7 @@
 
 - [ ] 모든 버튼(상단 얼굴·`···`, 하단 `지난 일기`·`내보내기`·`긴 글`, 모든 시트의 액션·닫기·썸네일, `blog.html`의 `←`·`✍️ 글쓰기`·`···`·`✨ 공유 카드`·이전/다음·수정·삭제·비밀번호 모달 버튼, `write.html`의 `← 목록`·`···`·발행하기·순환토글·게이트 확인)은 `PrjBtnStyle`의 `.prj-btn` 클래스를 쓴다. 새 버튼에 별도 글래스 CSS를 만들지 않는다.
 - [ ] `PrjBtnStyle.init` 옵션 유지 — 본체 `{selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary', iconSelector:'.btn-theme, .sc-close'}` / 차일드 `{selector:'button, a.prj-btn', primarySelector:'.sc-btn-primary, .share-btn', iconSelector:'.sc-close, .icon-btn'}`. 물 수제비 3중 파동·G5 `783.99Hz` 솔 음·`.prj-pressed`.
-- [ ] 사운드는 사용자 제스처 뒤에만(`AudioContext` resume 재시도). 테마 전환·등급 변경·완료(`playDoneChime`) 등 기존 합성음 유지.
+- [ ] 사운드는 사용자 제스처 뒤에만 — **PR #40 공용 게이트(`src/lib/audioGate.ts`)**: 상태 판정 `state !== 'running'`(suspended · interrupted · closed) · `resume()` 800ms 타임아웃/실패 시 안전 재생성(디코드된 `AudioBuffer` 재사용) · 단일 `AudioContext` 를 `typingPulse.ts` 와 `flipSound.ts`(`getContext`) 가 공유 · `installAudioUnlock()` 이 `pointerup`·`touchend`·`mousedown`·`click`·`keydown`(capture · passive · 리스너 유지) + `visibilitychange`·`pageshow`·`statechange` 로 페이지 수명 내내 복구 · 제스처 밖(`useEffect`)에서 AudioContext/프리로드를 만들지 않는다 · `book` 은 `running` 일 때만 WebAudio, 아니면 같은 제스처 안 `HTMLAudioElement` 즉시 폴백(늦은 `.then()` 재생 금지). 테마 전환·등급 변경·완료(`playDoneChime`) 등 기존 합성음 유지.
 
 ---
 
