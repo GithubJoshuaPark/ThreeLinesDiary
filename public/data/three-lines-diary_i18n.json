@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 23,
-  "updatedAt": "2026-12-22T19:27:57+09:00",
+  "version": 24,
+  "updatedAt": "2026-12-22T23:38:19+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -115,6 +115,7 @@
       "commentsDeletePermission": "이 댓글을 삭제할 수 없어요.",
       "commentsAnon": "익명",
       "priorityToastDone": "오늘 우선순위 · ✓ 완료로 표시했어요",
+      "goalDoneFanfare": "🎉 오늘의 우선순위 완료! 오늘도 해냈어요!",
       "priorityToastDoing": "오늘 우선순위 · ● 진행중으로 바꿨어요",
       "priorityToastCarry": "오늘 우선순위 · → 내일로 이월했어요",
       "priorityToastCancel": "오늘 우선순위 · × 취소로 표시했어요",
@@ -310,6 +311,7 @@
       "commentsDeletePermission": "You can't delete this comment.",
       "commentsAnon": "Anonymous",
       "priorityToastDone": "Today's priority · Marked ✓ Done",
+      "goalDoneFanfare": "🎉 Today's priority done! You nailed it!",
       "priorityToastDoing": "Today's priority · ● In progress",
       "priorityToastCarry": "Today's priority · → Carried to tomorrow",
       "priorityToastCancel": "Today's priority · Marked × Cancelled",
@@ -505,6 +507,7 @@
       "commentsDeletePermission": "このコメントは削除できません。",
       "commentsAnon": "匿名",
       "priorityToastDone": "今日の優先順位 · ✓ 完了にしました",
+      "goalDoneFanfare": "🎉 今日の優先順位を完了！お見事です！",
       "priorityToastDoing": "今日の優先順位 · ● 進行中にしました",
       "priorityToastCarry": "今日の優先順位 · → 明日へ繰り越しました",
       "priorityToastCancel": "今日の優先順位 · × キャンセルにしました",
