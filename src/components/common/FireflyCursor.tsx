@@ -1,5 +1,5 @@
 /**
- * FireflyCursor — 커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이 (공용 컴포넌트 · PR #18)
+ * FireflyCursor — 커서 좌측 상단(-30px, -30px)을 따라다니는 반딧불이 (공용 컴포넌트 · PR #18 · 고도화 PR #41)
  *
  * PR #17 의 `useCaretFirefly.ts` 측정/위치 계산과 반딧불이 DOM(`.caret-firefly` · `.caret-mirror`)을
  * 자체 포함(self-contained) 컴포넌트로 캡슐화했다. 다른 프로젝트에도 이 파일 + `src/styles/firefly-cursor.css`
@@ -50,8 +50,8 @@ import type { RefObject } from 'react';
 /** 반딧불이 중심을 커서에서 기본(-30px, -30px) 옮기는 거리(px) — CSS `.caret-firefly` 와 맞춘다 */
 export const FIREFLY_DEFAULT_OFFSET_X = -30;
 export const FIREFLY_DEFAULT_OFFSET_Y = -30;
-/** 금빛 코어 지름(px) — CSS `.caret-firefly` width/height 와 맞춘다 */
-export const CARET_FIREFLY_CORE = 8;
+/** 반딧불이 코어 지름(px, 라이트 Red · 다크 Yellow) — CSS `.caret-firefly` width/height 와 맞춘다 (PR #41 · 8→10) */
+export const CARET_FIREFLY_CORE = 10;
 /** 마지막 입력 후 자동으로 숨기까지의 유휴 시간(ms) */
 export const CARET_FIREFLY_IDLE_MS = 1600;
 /** `is-pulsing` 펄스 클래스 유지 시간(ms) — CSS 애니메이션 길이와 맞춘다 */

@@ -1,13 +1,20 @@
-/* 커서 반딧불이 — 공용 스타일 (FireflyCursor · PR #18)
+/* 커서 반딧불이 — 공용 스타일 (FireflyCursor · PR #18 · 고도화 PR #41)
  * PR #17 에서 src/styles/diary.css 의 [data-view="diary"] 스코프 안에 있던 규칙을
  * 뷰와 무관한 공용 클래스로 옮겼다. `FireflyCursor.tsx` 와 이 파일 한 쌍을 복사하면
  * 다른 프로젝트에서도 그대로 동작한다 (기준 컨테이너에 `position: relative` 필요).
  *
  *   - .caret-mirror: 입력 요소의 스타일을 복사해 커서(selectionEnd) 좌표를 재는 hidden mirror
- *   - .caret-firefly: 8px 금빛 코어 + ::before 28px 방사형 후광 + ::after 입력 펄스(is-pulsing)
+ *   - .caret-firefly: 10px 코어 + ::before 방사형 다중 스톱 후광(라이트 44px Red · 다크 48px Yellow) + ::after 입력 펄스(is-pulsing)
  *     · .is-visible → opacity 1 (1600ms 유휴 · blur 시 opacity 0 으로 페이드아웃)
- *     · 다크 모드: 밤하늘 반딧불이처럼 #ffe27a / rgba(255,214,72, …) 로 더 또렷하게 발광
- *     · prefers-reduced-motion: reduce → 깜빡임·펄스 애니메이션 최소화
+ *     · 라이트 모드(기본): 진한 레드 코어 #ff2a3c · 번짐 rgba(255,42,60,…) — 밝은 유리판 위 시인성 확보(PR #41)
+ *     · 다크 모드: 진한 옐로우·골드 코어 #ffe600 · 번짐 rgba(255,234,0,…) — 어두운 배경에서 또렷하게 발광(PR #41)
+ *     · 저사양·성능 제한 폰: ::before 의 filter: blur() 제거(다중 스톱 radial-gradient 가 번짐을 대신) ·
+ *       box-shadow 는 짧은 림 글로우만 · 애니메이션은 transform + opacity GPU 합성 속성만
+ *     · prefers-reduced-motion: reduce → 깜빡임·펄스 애니메이션 정지, ::before 정적 이중 후광(opacity .92) 유지
+ *
+ * 테마 판정은 `html[data-theme="dark"]` 하나다 — 앱 테마는 화이트 기본 + 저장값(tld_theme)으로만
+ * 결정되고(prefers-color-scheme 은 스플래시·theme-color 메타에만 사용) 시스템 다크에서도 라이트면
+ * 레드 반딧불이가 맞다. 그래서 prefers-color-scheme: dark 미디어 쿼리는 의도적으로 두지 않는다.
  */
 .caret-mirror {position: absolute;
   left: 0;
@@ -25,35 +32,36 @@
 .caret-firefly {position: absolute;
   left: 0;
   top: 0;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 999px;
   pointer-events: none;
   z-index: 5;
   opacity: 0;
   transform: translate3d(8px, 8px, 0);
-  background: radial-gradient(circle at 35% 35%, #fffbe0 0%, #ffd84a 44%, #f0a400 82%, rgba(240, 164, 0, 0) 100%);
-  box-shadow: 0 0 10px 2px rgba(255, 206, 64, .72), 0 0 22px 6px rgba(255, 184, 24, .34);
+  /* 화이트 모드(기본) — 진한 레드 코어 · 짧은 림 글로우만 남긴 box-shadow(PR #41) */
+  background: radial-gradient(circle at 35% 35%, #fff0f0 0%, #ff2a3c 46%, #c91224 84%, rgba(201, 18, 36, 0) 100%);
+  box-shadow: 0 0 8px 1px rgba(255, 42, 60, .55);
   will-change: transform, opacity;
   transition: transform .14s cubic-bezier(.22, 1, .36, 1), opacity .32s ease;}
 .caret-firefly::before {content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
   border-radius: 999px;
   pointer-events: none;
   z-index: -1;
-  background: radial-gradient(circle, rgba(255, 224, 112, .74) 0%, rgba(255, 196, 40, .38) 42%, rgba(255, 190, 30, 0) 72%);
-  filter: blur(1.5px);}
+  /* filter: blur() 를 쓰지 않는다 — 다중 스톱 radial-gradient 가 안쪽 밝은 후광 + 바깥 번짐의 이중 후광을 만든다 */
+  background: radial-gradient(circle, rgba(255, 42, 60, .62) 0%, rgba(220, 20, 50, .34) 38%, rgba(200, 16, 46, .12) 64%, transparent 76%);
+  opacity: .92;}
 .caret-firefly::after {content: '';
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  border: 1.4px solid rgba(255, 204, 60, .86);
-  box-shadow: 0 0 8px rgba(255, 198, 48, .55);
+  border: 1.8px solid rgba(255, 42, 60, .90);
   opacity: 0;
   transform: scale(1);
   pointer-events: none;}
@@ -63,21 +71,26 @@
 @keyframes caretFireflyPulse {0% {opacity: .9; transform: scale(1);}
   100% {opacity: 0; transform: scale(3.6);}}
 @keyframes caretFireflyBreathe {0%, 100% {opacity: .86; transform: scale(1);}
-  50% {opacity: 1; transform: scale(1.12);}}
-html[data-theme="dark"] .caret-firefly {background: radial-gradient(circle at 35% 35%, #fffbe6 0%, #ffe27a 46%, #ffd648 82%, rgba(255, 214, 72, 0) 100%);
-  box-shadow: 0 0 12px 3px rgba(255, 226, 122, .82), 0 0 26px 8px rgba(255, 214, 72, .40);}
-html[data-theme="dark"] .caret-firefly::before {background: radial-gradient(circle, rgba(255, 232, 148, .74) 0%, rgba(255, 214, 72, .36) 44%, rgba(255, 214, 72, 0) 74%);}
-html[data-theme="dark"] .caret-firefly::after {border-color: rgba(255, 226, 122, .9);
-  box-shadow: 0 0 10px rgba(255, 214, 72, .65);}
+  50% {opacity: 1; transform: scale(1.14);}}
+/* 다크 모드 — 진한 옐로우·골드 코어 · 48px 번짐(PR #41) */
+html[data-theme="dark"] .caret-firefly {background: radial-gradient(circle at 35% 35%, #fffce0 0%, #ffe600 46%, #ffb700 84%, rgba(255, 183, 0, 0) 100%);
+  box-shadow: 0 0 9px 1px rgba(255, 230, 0, .58);}
+html[data-theme="dark"] .caret-firefly::before {width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  background: radial-gradient(circle, rgba(255, 234, 0, .68) 0%, rgba(255, 196, 0, .38) 38%, rgba(255, 168, 0, .14) 64%, transparent 76%);}
+html[data-theme="dark"] .caret-firefly::after {border-color: rgba(255, 230, 0, .92);}
 @media (prefers-reduced-motion: reduce) {
   .caret-firefly {transition: opacity .2s ease;}
-  .caret-firefly.is-visible::before {animation: none;}
+  .caret-firefly.is-visible::before {animation: none;
+    opacity: .92;
+    transform: none;}
   .caret-firefly.is-pulsing::after {animation: none; opacity: 0;}
 }
 
 /* ── 인터랙티브 터치 · 컨텍스트 메뉴 (PR #20 · Step 2) ─────────────────────────
  *  - contextMenuEnabled 인 호출부에서만 .caret-firefly 에 is-interactive 가 붙는다(is-visible 일 때).
- *  - 코어는 8px 그대로, 투명 히트 영역(.caret-firefly-hit) 38×38px 로 손가락 터치를 쉽게 한다.
+ *  - 코어는 10px(PR #41 · 8px→10px), 투명 히트 영역(.caret-firefly-hit) 38×38px 로 손가락 터치를 쉽게 한다.
  *  - .firefly-context-menu: 반딧불이 근처(컨테이너 경계 안으로 JS 클램핑)에 뜨는 유리 팝오버.
  */
 .caret-firefly.is-interactive {pointer-events: auto;
