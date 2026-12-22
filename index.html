@@ -49,6 +49,10 @@
         var t = localStorage.getItem('tld_theme');
         if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
       } catch (_e) {}
+      // 첫 페인트 전 손글씨체 플래그(PR #39 확장) — 기본 정자체('system')만 빼고 손글씨체 6종이면 앱 전체 기본 Bold(700).
+      try {
+        if (localStorage.getItem('tld_font') !== 'system') document.documentElement.setAttribute('data-handwriting', '1');
+      } catch (_e) {}
     </script>
   </head>
   <body>

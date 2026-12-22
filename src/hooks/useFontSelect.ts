@@ -14,6 +14,13 @@ export const FONT_SELECT_STORAGE_KEY = 'tld_font';
 export const FONT_SELECT_DEFAULT_ID = 'gaegu';
 export const FONT_SELECT_CSS_VAR = '--app-font';
 export const FONT_SELECT_SCALE_VAR = '--font-scale';
+// PR #39 — 손글씨체 6종(개구쟁이 · 감자꽃 · 하이멜로디 · 나눔손글씨 펜 · 온글잎 류류체 · 교보 손글씨 김혜남)을
+// 고르는 동안 html[data-handwriting="1"] 을 켜서 앱 전체 기본 Bold(700)를 켠다(기본 정자체 system 일 때는 제거).
+export const FONT_SELECT_HANDWRITING_ATTR = 'data-handwriting';
+export const FONT_SELECT_SYSTEM_ID = 'system';
+// PR #39 — 웨이트 확인: Google Fonts 는 Gaegu 만 400·700 을 모두 제공한다(wght@400;700 로 진짜 Bold 로드).
+// Gamja Flower · Hi Melody · Nanum Pen Script(및 CDN @font-face 의 OngleipRyuryu · KyoboHandwriting2022khn)는
+// 400 단일 웨이트라 Bold(700)는 app.css 의 font-synthesis: weight 로 브라우저 합성 굵게를 쓴다.
 export const FONT_SELECT_GOOGLE_FONTS_URL =
   'https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gamja+Flower&family=Hi+Melody&family=Nanum+Pen+Script&display=swap';
 
@@ -106,9 +113,19 @@ export function injectFontSelectAssets(): void {
   document.head.appendChild(link);
 }
 
+function applyHandwritingFlag(font: FontOption): void {
+  const root = document.documentElement;
+  if (font.id === FONT_SELECT_SYSTEM_ID) {
+    root.removeAttribute(FONT_SELECT_HANDWRITING_ATTR);
+  } else {
+    root.setAttribute(FONT_SELECT_HANDWRITING_ATTR, '1');
+  }
+}
+
 function applyCssVars(font: FontOption, cssVar: string, scaleVar: string): void {
   document.documentElement.style.setProperty(cssVar, font.family);
   document.documentElement.style.setProperty(scaleVar, String(font.scale || 1));
+  applyHandwritingFlag(font);
 }
 
 function readInitialFontId(storageKey: string, defaultFontId: string): string {
