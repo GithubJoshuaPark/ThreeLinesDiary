@@ -21,6 +21,7 @@ import {
   labelOfDate,
   nextStatus,
   readItem,
+  removeCarriedText,
   removeItem,
   resolveMinSwipeDateKey,
   setRank as setRankStorage,
@@ -38,6 +39,7 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 오늘의 세 줄 입력(300ms 디바운스 자동 저장 · 줄 위 작은 회색 타이틀 .line-title(PR #15) · 3줄 상한 없는 동적 세로 확장 autoGrow(PR #14) · ✨ 이모지 꾸미기)
  *  · 3번째 줄 우선순위 등급 A→B→C 순환(#rankBtn) · 실행 기호 ○→✓→●→→→× 순환(#statusCycleBtn)
  *  · 오늘의 우선순위 단일 배너(#priorityChip · 전날 3번째 줄에서 이어짐) — 탭 순환 ○→✓→●→→→×→○ · 상태별 토스트(success/info/error) · → 이월 시 오늘 3번째 줄로
+ *    (PR #30 후속: 이월(→)에서 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원)
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionSheet) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -57,6 +59,10 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    끄면 무음. 카드가 넘어갈 때 스와이프 → `triggerPageFlip()`(사각 + 슥- 2단 합성음 · 약 215ms).
  *  · 날짜 풍선 팝(PR #25) — 첫 마운트를 제외하고 `activeDateKey` 가 바뀔 때 상단 `#dateLabel` 에 `is-date-pop`(약 460ms · scale 1→1.19→1)
  *    을 붙였다 떼며, `prefers-reduced-motion: reduce` 에서는 재생하지 않는다.
+ *  · 각 줄 입력 중 Reset(×) 버튼(PR #30) — 각 줄 라벨 행(`.line-title-row`) 오른쪽 끝에, 그 줄에 텍스트가 있을 때만
+ *    원형 `×` SVG 버튼(`.line-clear-btn` · `data-testid="line-clear-1|2|3"`)이 부드럽게 나타난다. 누르면 그 줄만 즉시 비우고
+ *    (`setLine` + `flush`) 바로 그 줄 `<textarea>` 에 포커스를 유지해 이어서 입력할 수 있으며, `lineCleared` 토스트를 띄운다.
+ *    `onPointerDown` 에서 `preventDefault()` 로 모바일 키보드·포커스가 튕겨 내려가지 않게 한다.
  */
 
 /** PR #24 스와이프 판정 상수 — |dx| >= 56px 이고 |dx| > |dy| * 1.35 인 명확한 수평 스와이프만 인식 */
@@ -435,18 +441,31 @@ export default function DiaryView() {
 
   const cycleYesterdayStatus = () => {
     if (!showPriority) return;
+    // 300ms 디바운스 대기 중인 입력을 먼저 저장해 이월/해제가 최신 오늘 3번째 줄 내용으로 동작하게 한다
+    flush();
     const next: DiaryStatus = nextStatus(yStatus);
     setStatusStorage(yKey, next);
+    const todayLine3Key = storageKey(today, 3);
     if (next === 'carry') {
       // → 이월: 오늘 우선순위(전날 3번째 줄) 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
-      const curToday = readItem(storageKey(today, 3)) || '';
+      const curToday = readItem(todayLine3Key) || '';
       const existing = curToday.trim();
       let newVal = curToday;
       if (!existing) newVal = yText;
       else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
       const todayRankRaw = readItem('j|' + today + '|rank');
       if (!existing || !todayRankRaw) setRankStorage(today, yRank);
-      if (newVal !== curToday) writeItem(storageKey(today, 3), newVal);
+      if (newVal !== curToday) writeItem(todayLine3Key, newVal);
+    } else if (yStatus === 'carry') {
+      // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ✓ 완료 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
+      // 전날 우선순위 텍스트를 안전하게 회수한다 — 사용자가 덧붙여 쓴 다른 문장은 그대로 둔다.
+      const curToday = readItem(todayLine3Key) || '';
+      const cleaned = removeCarriedText(curToday, yText);
+      if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
+      // 오늘 3번째 줄이 완전히 비었고 등급이 전날 등급과 같으면 기본값 A로 깔끔하게 되돌린다
+      if (!cleaned.trim() && readItem('j|' + today + '|rank') === yRank) {
+        setRankStorage(today, 'A');
+      }
     }
     // 단일 배너 — 모든 5개 상태 전환마다 명확한 하단 토스트 (한/En/日 i18n)
     if (next === 'done') showToast(t('priorityToastDone') || '오늘 우선순위 · ✓ 완료로 표시했어요', { type: 'success' });
@@ -504,12 +523,15 @@ export default function DiaryView() {
     .filter(Boolean)
     .join(' ');
 
-  /* ── 줄 입력 필드 (PR #15) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
+  /* ── 줄 입력 필드 (PR #15 · PR #30) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
         <textarea> 의 placeholder 는 제거해 빈 칸에서 타이틀과 중복되지 않게 한다(aria-label 유지 ·
         라벨 클릭 시 htmlFor → 해당 textarea 포커스). 3번째 줄은 .line3-wrap 이 textarea 와 #rankBtn 만
-        감싸 타이틀이 등급 버튼과 겹치지 않는다. ── */
+        감싸 타이틀이 등급 버튼과 겹치지 않는다.
+        PR #30: 라벨 행(.line-title-row) 오른쪽 끝에, 그 줄에 텍스트가 있을 때만 Reset(×) 버튼(.line-clear-btn)을
+        렌더한다. 세 줄 모두 같은 위치(라벨 행 우측 끝)에 정렬되고 3번째 줄 #rankBtn(textarea 우측)과 겹치지 않는다. ── */
   const renderLine = (n: DiaryLineIndex, extra?: ReactNode) => {
     const title = t(`phLine${n}`) || ['오늘 마음에 남은 것', '감사한 것 하나', '내일의 우선순위 하나'][n - 1];
+    const hasText = (lines[n - 1] || '').trim().length > 0;
     const textarea = (
       <textarea
         key={n}
@@ -540,9 +562,37 @@ export default function DiaryView() {
     );
     return (
       <div className="line-field" key={n}>
-        <label className="line-title" htmlFor={`diaryLine${n}`}>
-          {title}
-        </label>
+        <div className="line-title-row">
+          <label className="line-title" htmlFor={`diaryLine${n}`}>
+            {title}
+          </label>
+          {hasText ? (
+            <button
+              type="button"
+              className="line-clear-btn"
+              data-testid={`line-clear-${n}`}
+              aria-label={t('lineClearAria') || '이 줄 지우기'}
+              title={t('lineClearAria') || '이 줄 지우기'}
+              onPointerDown={(event) => {
+                // 눌러도 포커스가 버튼으로 옮겨가지 않게 해 모바일 키보드가 내려가지 않도록 한다 (PR #30)
+                event.preventDefault();
+              }}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                // 그 줄만 즉시 비우고 바로 저장 — 포커스는 그대로 두어 이어서 입력할 수 있다
+                setLine(n, '');
+                flush();
+                lineRefs.current[n - 1]?.focus();
+                showToast(t('lineCleared') || '줄을 비웠어요', { type: 'info' });
+              }}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
         {extra ? (
           <div className="line3-wrap">
             {textarea}
