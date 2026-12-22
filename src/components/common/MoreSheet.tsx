@@ -3,7 +3,8 @@ import { LANG_LABEL, UI_LANGS, useApp } from '../../context/AppContext';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDiaryContext } from '../../context/DiaryContext';
 import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
-import { cycleFlipSound, getFlipSound, playPageFlipSound, preloadBookFlipAudio, type FlipSoundKind } from '../../lib/typingPulse';
+import { cycleFlipSound, FLIP_SOUND_KINDS, getFlipSound, playPageFlipSound, preloadBookFlipAudio, type FlipSoundKind } from '../../lib/typingPulse';
+import FlipSoundRow from './FlipSoundRow';
 
 /**
  * MoreSheet — 공통 더보기 시트 1벌 (Step 3)
@@ -14,7 +15,7 @@ import { cycleFlipSound, getFlipSound, playPageFlipSound, preloadBookFlipAudio, 
  *   2) (Step 4 슬롯)     — 글씨체 · 글자 크기 자리는 `step4Slot` prop 으로 준비만 해 둔다 (지금은 비어 있음)
  *   3) `☀️ / 🌙 테마 전환` — 라이트 ↔ 다크 (tld_theme 공유)
  *   3b) `✨ 효과음 · 리액션` — 입력 시 반딧불이·아바타·계이름 + 책장 넘김 소리 on/off (PR #17 · PR #25 · tld_typing_fx_v1)
- *   3b-2) `🃏 카드 넘김 소리` — 효과음 · 리액션이 켜져 있을 때만 바로 아래에 보이는 1줄 순환 행 (PR #31 · tld_flip_sound_v1).
+ *   3b-2) `🃏 카드 넘김 소리` — 효과음 · 리액션이 켜져 있을 때만 바로 아래에 보이는 1줄 순환 행 (PR #31 · tld_flip_sound_v1 · PR #36 공용 `FlipSoundRow`).
  *         탭할 때마다 기본 → 책 → 빗자루 → 기본 순환 + 저장 + 그 자리에서 바로 미리 듣기 + info 토스트
  *   3c) `📲 앱 설치 안내` — 홈 화면에 바로가기 아이콘 추가 안내 시트 열기 (PR #19 · more-pwa-install)
  *   4) `🌐 UI 언어`       — 한국어 → English → 日本語 순환 (ko → en → ja)
@@ -272,34 +273,17 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
             </span>
           </button>
 
-          {/* PR #31 — 🃏 카드 넘김 소리 (효과음 · 리액션이 켜져 있을 때만 바로 아래에 표시 · 꺼지면 숨김) */}
-          {typingFxEnabled ? (
-            <button
-              type="button"
-              className="app-more-item app-more-flip-sound"
-              data-testid="flip-sound-cycle"
-              data-kind={flipKind}
-              data-step={flipKindIndex}
-              aria-label={`${t('flipSoundTitle') || '카드 넘김 소리'} — ${t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}`}
-              title={t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}
-              onClick={onCycleFlipSound}
-            >
-              <span className="app-more-main">
-                <span className="app-more-label">
-                  <span aria-hidden="true">🃏</span> {t('flipSoundTitle') || '카드 넘김 소리'}
-                </span>
-                <span className="app-more-desc">{t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}</span>
-              </span>
-              <span className="app-more-state app-more-flip-state" data-testid="flip-sound-state">
-                <span className="app-more-flip-name" data-testid="flip-sound-name">
-                  {flipLabelOf(flipKind)}
-                </span>
-                <span className="app-more-flip-step" aria-hidden="true">
-                  {flipKindIndex}/3
-                </span>
-              </span>
-            </button>
-          ) : null}
+          {/* PR #31 · PR #36 — 🃏 카드 넘김 소리 (효과음 · 리액션이 켜져 있을 때만 바로 아래에 표시 · 꺼지면 숨김) — 공용 FlipSoundRow */}
+          <FlipSoundRow
+            visible={typingFxEnabled}
+            kind={flipKind}
+            step={flipKindIndex}
+            total={FLIP_SOUND_KINDS.length}
+            title={t('flipSoundTitle') || '카드 넘김 소리'}
+            desc={t('flipSoundDesc') || '탭해 변경 · 바로 미리 듣기'}
+            valueLabel={flipLabelOf(flipKind)}
+            onCycle={onCycleFlipSound}
+          />
 
           <button
             type="button"
