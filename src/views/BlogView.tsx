@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import EssayComments from '../components/blog/EssayComments';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import { buildRelated, type RelatedPost } from '../components/blog/related';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -192,6 +193,7 @@ export default function BlogView() {
     setMoreShare,
     showToast,
     t,
+    lang,
   } = useApp();
   const essay = useEssayContext();
   const auth = useAuthContext();
@@ -205,6 +207,12 @@ export default function BlogView() {
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [toggling, setToggling] = useState(false);
+  /* PR #51 — 상단 공개 범위 배지 1탭 메뉴(작성자 전용) · 삭제 확인 다이얼로그 */
+  const [visMenuOpen, setVisMenuOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const visMenuRef = useRef<HTMLDivElement | null>(null);
+  const visBtnRef = useRef<HTMLButtonElement | null>(null);
   const [shotSrcs, setShotSrcs] = useState<ShotSrcs>({});
   const [cardBgSrcs, setCardBgSrcs] = useState<ShotSrcs>({});
   const [directState, setDirectState] = useState<DirectState | null>(null);
@@ -593,11 +601,39 @@ export default function BlogView() {
     };
   }, [lightbox]);
 
-  // 글을 바꾸면 삭제 확인 상태 해제
+  // 글을 바꾸면 삭제 확인 상태 · 상단 배지 메뉴 닫기
   useEffect(() => {
     setDeleteArmed(false);
     setLightbox(null);
+    setVisMenuOpen(false);
+    setConfirmDeleteOpen(false);
   }, [postId]);
+
+  // PR #51 — 상단 공개 범위 배지 팝오버: 바깥 클릭 · Escape 로 닫기 (Escape 시 배지로 포커스 복귀)
+  useEffect(() => {
+    if (!visMenuOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = visMenuRef.current;
+      if (root && event.target instanceof Node && root.contains(event.target)) return;
+      setVisMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setVisMenuOpen(false);
+      try {
+        visBtnRef.current?.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [visMenuOpen]);
 
   // 삭제 두 번 확인 — 3초 안에 한 번 더 누르면 삭제
   useEffect(() => {
@@ -626,8 +662,8 @@ export default function BlogView() {
   /* ── 작성자 액션 ────────────────────────────────────────────────────── */
   const isOwner = (post: EssayPost | null): boolean => !!(post && uid && post.authorUid && post.authorUid === uid);
 
-  const onToggleVisibility = () => {
-    const post = currentPost;
+  /** 공개 범위 원탭 전환 — 🌐 ↔ 🔒 (하단 #toggleVisBtn · 상단 배지 팝오버 공용) */
+  const togglePostVisibility = (post: EssayPost | null) => {
     if (!post) return;
     const src = srcOf(post);
     if (!(src === 'public' || src === 'private')) return;
@@ -635,6 +671,7 @@ export default function BlogView() {
       showToast('로그인한 작성자만 공개 범위를 바꿀 수 있어요', { type: 'warning' });
       return;
     }
+    if (toggling) return;
     setToggling(true);
     essay
       .toggleVisibility(post.id)
@@ -647,9 +684,41 @@ export default function BlogView() {
       .finally(() => setToggling(false));
   };
 
+  const onToggleVisibility = () => {
+    togglePostVisibility(currentPost);
+  };
+
+  /** PR #51 — 팝오버에서 고른 공개 범위로 전환 (이미 그 상태면 그대로 닫기만) */
+  const onSelectVisibility = (target: 'public' | 'private') => {
+    setVisMenuOpen(false);
+    const post = currentPost;
+    if (!post) return;
+    if (srcOf(post) === target) return;
+    togglePostVisibility(post);
+  };
+
   const onEdit = () => {
     if (!currentPost || !isOwner(currentPost)) return;
     openWrite(currentPost.id);
+  };
+
+  /** 실제 삭제 실행 — 하단 두 번 확인 · 상단 팝오버 ConfirmDialog 공용 */
+  const runDeletePost = (post: EssayPost) => {
+    const src = srcOf(post);
+    const storage = storageOf(post);
+    setDeleting(true);
+    essay
+      .removeEssay(post.id, src, storage, post.images)
+      .then(() => {
+        setConfirmDeleteOpen(false);
+        showToast(src === 'private' ? '🔒 나만보기 글을 삭제했어요' : '🌐 모두보기 글을 삭제했어요', { type: 'success' });
+        goBlogList();
+      })
+      .catch((err: unknown) => {
+        setConfirmDeleteOpen(false);
+        showToast((err as Error)?.message || '삭제하지 못했어요.', { type: 'error' });
+      })
+      .finally(() => setDeleting(false));
   };
 
   const onDelete = () => {
@@ -661,17 +730,28 @@ export default function BlogView() {
       return;
     }
     setDeleteArmed(false);
-    const src = srcOf(post);
-    const storage = storageOf(post);
-    essay
-      .removeEssay(post.id, src, storage, post.images)
-      .then(() => {
-        showToast(src === 'private' ? '🔒 나만보기 글을 삭제했어요' : '🌐 모두보기 글을 삭제했어요', { type: 'success' });
-        goBlogList();
-      })
-      .catch((err: unknown) => {
-        showToast((err as Error)?.message || '삭제하지 못했어요.', { type: 'error' });
-      });
+    runDeletePost(post);
+  };
+
+  /** PR #51 — 팝오버 메뉴 항목 처리 (공유 · 수정 · 삭제) */
+  const onMenuShare = () => {
+    setVisMenuOpen(false);
+    if (currentPost) openShareCard(currentPost);
+  };
+  const onMenuEdit = () => {
+    setVisMenuOpen(false);
+    onEdit();
+  };
+  const onMenuDelete = () => {
+    setVisMenuOpen(false);
+    setDeleteArmed(false);
+    if (!currentPost || !isOwner(currentPost)) return;
+    setConfirmDeleteOpen(true);
+  };
+  const onConfirmDelete = () => {
+    const post = currentPost;
+    if (!post || deleting) return;
+    runDeletePost(post);
   };
 
   /* ── 관련 글 (이어서 읽기 · 비슷한 여백) ───────────────────────────────── */
@@ -913,9 +993,90 @@ export default function BlogView() {
                 {currentPost.title || ''}
               </h1>
               <p className="post-sub">
-                <span className={`vis-badge ${badge.cls}`} id="postVisBadge">
-                  {badge.text}
-                </span>
+                {editable ? (
+                  /* PR #51 — 작성자에게는 상단 배지를 1탭 액션 메뉴(모두보기 · 나만보기 · 공유 · 수정 · 삭제)로 승격.
+                     비작성자·게스트는 아래 읽기 전용 정적 배지를 그대로 본다. */
+                  <div className="vis-menu-wrap" ref={visMenuRef}>
+                    <button
+                      type="button"
+                      className={`vis-badge vis-badge-btn ${badge.cls}${visMenuOpen ? ' is-open' : ''}`}
+                      id="postVisBadge"
+                      data-testid="post-vis-badge"
+                      aria-haspopup="menu"
+                      aria-expanded={visMenuOpen}
+                      aria-controls="postVisMenu"
+                      aria-label={t('postMenuAria') || '공개 범위 · 글 메뉴 열기'}
+                      disabled={toggling}
+                      ref={visBtnRef}
+                      onClick={() => setVisMenuOpen((open) => !open)}
+                    >
+                      <span className="vis-badge-txt">
+                        {currentIsPrivate ? t('postMenuPrivate') || '🔒 나만보기' : t('postMenuPublic') || '🌐 모두보기'}
+                      </span>
+                      <svg className="vis-badge-caret" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                        <path d="M3 4.6L6 7.6L9 4.6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                    {visMenuOpen ? (
+                      <div className="vis-popover" id="postVisMenu" role="menu" aria-labelledby="postVisBadge" data-testid="post-vis-menu">
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={!currentIsPrivate}
+                          className={`vis-pop-item${!currentIsPrivate ? ' is-active' : ''}`}
+                          data-testid="post-menu-public"
+                          onClick={() => onSelectVisibility('public')}
+                        >
+                          <span className="vis-pop-label">{t('postMenuPublic') || '🌐 모두보기'}</span>
+                          <span className="vis-pop-check" aria-hidden="true">{!currentIsPrivate ? '✓' : ''}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={currentIsPrivate}
+                          className={`vis-pop-item${currentIsPrivate ? ' is-active' : ''}`}
+                          data-testid="post-menu-private"
+                          onClick={() => onSelectVisibility('private')}
+                        >
+                          <span className="vis-pop-label">{t('postMenuPrivate') || '🔒 나만보기'}</span>
+                          <span className="vis-pop-check" aria-hidden="true">{currentIsPrivate ? '✓' : ''}</span>
+                        </button>
+                        <div className="vis-pop-sep" role="separator" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="vis-pop-item"
+                          data-testid="post-menu-share"
+                          onClick={onMenuShare}
+                        >
+                          <span className="vis-pop-label">{t('postMenuShare') || '✨ 공유'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="vis-pop-item"
+                          data-testid="post-menu-edit"
+                          onClick={onMenuEdit}
+                        >
+                          <span className="vis-pop-label">{t('postMenuEdit') || '✏️ 수정'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="vis-pop-item is-danger"
+                          data-testid="post-menu-delete"
+                          onClick={onMenuDelete}
+                        >
+                          <span className="vis-pop-label">{t('postMenuDelete') || '🗑 삭제'}</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span className={`vis-badge ${badge.cls}`} id="postVisBadge">
+                    {badge.text}
+                  </span>
+                )}
                 <span className="post-location" id="postLocation">
                   {authorLine(currentPost)}
                 </span>
@@ -1132,6 +1293,22 @@ export default function BlogView() {
           </figcaption>
         </figure>
       </div>
+
+      {/* PR #51 — 상단 배지 메뉴의 🗑 삭제는 즉시 지우지 않고 공용 ConfirmDialog 로 한 번 확인한다 */}
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={t('postDeleteTitle') || '이 글을 삭제할까요?'}
+        message={t('postDeleteMsg') || '삭제하면 되돌릴 수 없어요.'}
+        confirmLabel={t('postDeleteConfirm') || '🗑 삭제'}
+        cancelLabel={t('confirmCancel') || '취소'}
+        danger
+        busy={deleting}
+        onConfirm={onConfirmDelete}
+        onCancel={() => {
+          if (!deleting) setConfirmDeleteOpen(false);
+        }}
+        lang={lang}
+      />
 
       {/* ✨ 공유 카드 모달 — src/lib/blogShareCard.js 가 이 root 안의 요소를 조작한다 */}
       <div ref={shareRootRef} data-testid="blog-share-root">

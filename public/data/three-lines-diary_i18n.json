@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 27,
-  "updatedAt": "2026-12-23T21:38:06+09:00",
+  "version": 28,
+  "updatedAt": "2026-12-24T00:18:45+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -212,7 +212,16 @@
       "draftRestoreBtn": "이어 쓰기",
       "draftDiscardBtn": "버리기",
       "commentsMore": "댓글 더 보기",
-      "commentsMoreLoading": "불러오는 중…"
+      "commentsMoreLoading": "불러오는 중…",
+      "postMenuAria": "공개 범위 · 글 메뉴 열기",
+      "postMenuPublic": "🌐 모두보기",
+      "postMenuPrivate": "🔒 나만보기",
+      "postMenuShare": "✨ 공유",
+      "postMenuEdit": "✏️ 수정",
+      "postMenuDelete": "🗑 삭제",
+      "postDeleteTitle": "이 글을 삭제할까요?",
+      "postDeleteMsg": "삭제하면 되돌릴 수 없어요.",
+      "postDeleteConfirm": "🗑 삭제"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -417,7 +426,16 @@
       "draftRestoreBtn": "Restore",
       "draftDiscardBtn": "Discard",
       "commentsMore": "Load more comments",
-      "commentsMoreLoading": "Loading…"
+      "commentsMoreLoading": "Loading…",
+      "postMenuAria": "Open visibility & post menu",
+      "postMenuPublic": "🌐 Public",
+      "postMenuPrivate": "🔒 Only me",
+      "postMenuShare": "✨ Share",
+      "postMenuEdit": "✏️ Edit",
+      "postMenuDelete": "🗑 Delete",
+      "postDeleteTitle": "Delete this post?",
+      "postDeleteMsg": "This can't be undone.",
+      "postDeleteConfirm": "🗑 Delete"
     },
     "ja": {
       "appTitle": "三行",
@@ -622,7 +640,16 @@
       "draftRestoreBtn": "続きから書く",
       "draftDiscardBtn": "破棄する",
       "commentsMore": "コメントをもっと見る",
-      "commentsMoreLoading": "読み込み中…"
+      "commentsMoreLoading": "読み込み中…",
+      "postMenuAria": "公開範囲・記事メニューを開く",
+      "postMenuPublic": "🌐 みんなに見せる",
+      "postMenuPrivate": "🔒 自分のみ",
+      "postMenuShare": "✨ 共有",
+      "postMenuEdit": "✏️ 編集",
+      "postMenuDelete": "🗑 削除",
+      "postDeleteTitle": "この記事を削除しますか？",
+      "postDeleteMsg": "削除すると元に戻せません。",
+      "postDeleteConfirm": "🗑 削除"
     }
   }
 }
