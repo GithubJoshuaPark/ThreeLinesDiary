@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import EssayComments from '../components/blog/EssayComments';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import ConfirmDialog from '../components/common/ConfirmDialog';
@@ -6,7 +6,9 @@ import { buildRelated, type RelatedPost } from '../components/blog/related';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
+import { useFontContext } from '../context/FontContext';
 import BlogShareCard from '../lib/blogShareCard';
+import { fitPostTitle } from '../lib/postTitleFit';
 import { useBlogSearch } from '../hooks/useBlogSearch';
 import { imagePublicUrl, shortDate, storageOf } from '../lib/essayStore';
 import { PickleImageCache } from '../lib/imageCache';
@@ -197,6 +199,7 @@ export default function BlogView() {
   } = useApp();
   const essay = useEssayContext();
   const auth = useAuthContext();
+  const font = useFontContext();
   const { posts, summary, loading, hasMore, loadingMore, loadMore } = essay;
   const user = auth.user;
   const uid = user?.uid || null;
@@ -218,6 +221,9 @@ export default function BlogView() {
   const [directState, setDirectState] = useState<DirectState | null>(null);
   const shareRootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLElement | null>(null);
+  /* PR #54 — 상세 제목 1줄 동적 맞춤(`#postTitle` · `src/lib/postTitleFit.ts`) */
+  const postTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const postMetaRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLLIElement | null>(null);
   /* PR #48 — 목록 카드 대표 이미지 지연 로딩 상태 · DOM object URL 단일 정리 지점 */
   const cardBgSrcsRef = useRef<ShotSrcs>({});
@@ -281,6 +287,69 @@ export default function BlogView() {
   const showDetail = !!postId && !!currentPost;
   const showList = !showDetail && !waiting;
   const showMore = hasMore && !blogSearch.active;
+
+  /* ── PR #54 — 상세 제목 `#postTitle` 1줄 동적 폰트 피팅 ─────────────────────
+   *  · 기본 28px × --font-scale + 글자 크기 delta → 1줄에 들어올 때까지 0.5px 스텝 축소 → 18px 하한
+   *  · 18px 에서도 넘치면 `.is-fit-wrap`(word-break: keep-all · text-wrap: balance) 으로 균형 줄바꿈
+   *  · 재계산: 제목 변경 · 웹폰트(`document.fonts.ready` · `loadingdone`) · `.post-meta` 리사이즈
+   *    · 글씨체/글자 크기 변경(fontRevision · delta · html[style|data-font] MutationObserver) */
+  useLayoutEffect(() => {
+    if (!showDetail) return undefined;
+    const el = postTitleRef.current;
+    if (!el) return undefined;
+    const meta = postMetaRef.current;
+    const delta = font.delta;
+    let rafId = 0;
+    let lastWidth = -1;
+    const run = () => {
+      rafId = 0;
+      fitPostTitle(postTitleRef.current, { delta });
+    };
+    const schedule = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(run);
+    };
+    // 첫 페인트 전 즉시 1회 — 기본 크기로 1줄에 들어오면 그대로, 아니면 바로 축소
+    fitPostTitle(el, { delta });
+    schedule();
+    // 손글씨체 웹폰트 로드 완료 후 글자 폭 재측정
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fonts) {
+      try {
+        fonts.ready.then(schedule).catch(() => {});
+      } catch {
+        /* ignore */
+      }
+      fonts.addEventListener?.('loadingdone', schedule);
+    }
+    // 컨테이너 폭 변경(기기 회전 · 창 크기)
+    let ro: ResizeObserver | null = null;
+    if (meta && typeof ResizeObserver !== 'undefined') {
+      lastWidth = meta.getBoundingClientRect().width;
+      ro = new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect.width ?? -1;
+        if (w >= 0 && Math.abs(w - lastWidth) < 0.5) return;
+        lastWidth = w;
+        schedule();
+      });
+      ro.observe(meta);
+    }
+    // `--font-scale` · `--app-font`(html style) · `data-font` 변경 감지
+    let mo: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(schedule);
+      mo.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style', 'data-font', 'data-handwriting'],
+      });
+    }
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+      fonts?.removeEventListener?.('loadingdone', schedule);
+    };
+  }, [showDetail, currentPost?.id, currentPost?.title, font.delta, font.fontRevision, font.fontId]);
 
   /* ── 본문 인라인 사진(Step 3) · 하단 갤러리 소스 — IndexedDB 캐시 히트 우선 ───────
    *  · `![alt](storage://{path}#w={pct})` 토큰은 본문 그 자리에 지정 폭으로 렌더링
@@ -988,8 +1057,8 @@ export default function BlogView() {
             </button>
           </header>
           <div className="post-inner">
-            <div className="post-meta">
-              <h1 className="post-title" id="postTitle">
+            <div className="post-meta" ref={postMetaRef}>
+              <h1 className="post-title" id="postTitle" data-fs-lock="1" ref={postTitleRef}>
                 {currentPost.title || ''}
               </h1>
               <p className="post-sub">

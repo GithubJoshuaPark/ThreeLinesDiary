@@ -360,11 +360,19 @@ html[data-theme="dark"] [data-view="blog"] .vis-pop-item.is-danger {color: #ff9b
   overflow: hidden;}
 [data-view="blog"] .post-meta {padding-top: clamp(24px, 5vh, 46px);}
 [data-view="blog"] .post-title {margin: 0;
+  max-width: 100%;
   font-size: calc(28px * var(--font-scale, 1));
   font-weight: 400;
   line-height: 1.42;
   letter-spacing: -.005em;
-  color: var(--ink);}
+  color: var(--ink);
+  /* PR #54 — 1줄 동적 맞춤: 기본 1줄(nowrap) · 18px 하한에서도 넘치면 .is-fit-wrap 으로 균형 줄바꿈
+     (text-wrap: balance 는 text-wrap-mode 를 wrap 으로 되돌리므로 nowrap 기본 규칙에는 넣지 않는다) */
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: break-word;}
+[data-view="blog"] .post-title.is-fit-wrap {white-space: normal;
+  text-wrap: balance;}
 [data-view="blog"] .post-location {margin: 0;
   min-width: 0;
   font-size: calc(13px * var(--font-scale, 1));
