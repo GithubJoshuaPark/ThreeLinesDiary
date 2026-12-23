@@ -82,8 +82,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // 상세 상단 공개 범위 배지 버튼(.vis-badge-btn)과 그 1탭 팝오버 메뉴 항목(.vis-pop-item)도
       // 자체 유리·라운드 스타일을 쓰므로 제외한다 (PR #51).
       // 컴팩트 이모지 팔레트의 이모지 버튼·닫기 버튼(.emoji-pal-btn)도 자체 스타일을 쓰므로 제외한다 (PR #52).
+      // 오늘의 우선순위 팝업 메뉴 항목(.priority-menu-item)도 자체 유리·라운드 스타일을 쓰므로 제외한다 (PR #53).
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(#backTodayChip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(#backTodayChip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,

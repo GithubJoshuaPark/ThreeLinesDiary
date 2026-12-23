@@ -781,7 +781,8 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   text-decoration-thickness: 1.2px;
   opacity: .78;}
 /* 오늘의 우선순위 단일 배너 — 오른쪽 작은 상태 버튼 없이 #priorityChip 하나가 390px 전체 폭을 쓴다 */
-:is([data-view="diary"],[data-view="past"]) .priority-row {display: flex;
+:is([data-view="diary"],[data-view="past"]) .priority-row {position: relative;
+  display: flex;
   align-items: stretch;
   width: 100%;
   margin: 0 0 10px;}
@@ -801,6 +802,78 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   font-size: 13px;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner .pc-text {flex: 1 1 auto;
   min-width: 0;}
+/* PR #53 — 오늘의 우선순위 배너(#priorityChip) 1탭 상태 선택 유리 팝업 메뉴(#priorityMenu) — PR #51 .vis-popover 톤 재사용.
+ * 항목 44px · 현재 상태 활성 강조 + ✓ · 긴 라벨(`오늘의 세 째 줄: 내일 우선순위로 복사`)은 1~2줄 자연 줄바꿈(말줄임·가로 넘침 0) */
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-menu-open {z-index: 40;}
+:is([data-view="diary"],[data-view="past"]) .priority-menu {position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  width: 100%;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .95) 0%, rgba(244, 249, 247, .90) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, .16), inset 0 1px 0 rgba(255, 255, 255, .72);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top left;
+  animation: priorityPopIn .16s cubic-bezier(.22, 1, .36, 1) both;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-menu {background: linear-gradient(160deg, rgba(24, 30, 39, .98) 0%, rgba(15, 19, 26, .97) 100%);
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);}
+:is([data-view="diary"],[data-view="past"]) .priority-menu.is-above {top: auto;
+  bottom: calc(100% + 8px);
+  transform-origin: bottom left;}
+@keyframes priorityPopIn {from {opacity: 0; transform: translate3d(0, -4px, 0) scale(.97);}
+  to {opacity: 1; transform: translate3d(0, 0, 0) scale(1);}}
+:is([data-view="diary"],[data-view="past"]) .priority-menu-item {appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(14.5px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: .01em;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .14s ease, color .14s ease;}
+:is([data-view="diary"],[data-view="past"]) .priority-menu-item:active {background: var(--press);}
+:is([data-view="diary"],[data-view="past"]) .priority-menu-item:focus-visible {outline: 2px solid var(--accent); outline-offset: -2px;}
+@media (hover: hover) and (pointer: fine) {
+  :is([data-view="diary"],[data-view="past"]) .priority-menu-item:hover {background: var(--press);}
+}
+:is([data-view="diary"],[data-view="past"]) .priority-menu-item .pm-label {flex: 1 1 auto;
+  min-width: 0;}
+:is([data-view="diary"],[data-view="past"]) .priority-menu-item.is-active {color: var(--accent);
+  font-weight: 700;
+  background: var(--press);}
+:is([data-view="diary"],[data-view="past"]) .priority-menu-item .pm-check {flex: 0 0 auto;
+  width: 14px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent);}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .priority-menu {animation: none;}
+}
 :is([data-view="diary"],[data-view="past"]) .line3-wrap {position: relative;}
 :is([data-view="diary"],[data-view="past"]) .line3-wrap .line {padding-right: 44px;}
 :is([data-view="diary"],[data-view="past"]) #rankBtn {position: absolute;
