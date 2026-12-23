@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 32,
-  "updatedAt": "2026-12-24T06:12:02+09:00",
+  "version": 33,
+  "updatedAt": "2026-12-24T06:37:38+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -233,7 +233,14 @@
       "postMenuDelete": "🗑 삭제",
       "postDeleteTitle": "이 글을 삭제할까요?",
       "postDeleteMsg": "삭제하면 되돌릴 수 없어요.",
-      "postDeleteConfirm": "🗑 삭제"
+      "postDeleteConfirm": "🗑 삭제",
+      "goalModalTitle": "새 오늘의 목표",
+      "goalModalPlaceholder": "오늘 이루고 싶은 목표 하나를 적어 보세요",
+      "goalModalHint": "어제 목표는 그대로 남겨 두고, 오늘의 새 목표만 이 기기에 보관돼요",
+      "goalCancel": "취소",
+      "goalSave": "저장",
+      "goalSavedToast": "🎯 새 오늘의 목표를 세웠어요",
+      "goalEmptyError": "목표를 한 줄 적어 주세요"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -459,7 +466,14 @@
       "postMenuDelete": "🗑 Delete",
       "postDeleteTitle": "Delete this post?",
       "postDeleteMsg": "This can't be undone.",
-      "postDeleteConfirm": "🗑 Delete"
+      "postDeleteConfirm": "🗑 Delete",
+      "goalModalTitle": "New Goal for Today",
+      "goalModalPlaceholder": "Write one goal you'd like to reach today",
+      "goalModalHint": "Yesterday's goal stays as it is — only today's new goal is kept on this device",
+      "goalCancel": "Cancel",
+      "goalSave": "Save",
+      "goalSavedToast": "🎯 New goal for today is set",
+      "goalEmptyError": "Please write a goal in one line"
     },
     "ja": {
       "appTitle": "三行",
@@ -685,7 +699,14 @@
       "postMenuDelete": "🗑 削除",
       "postDeleteTitle": "この記事を削除しますか？",
       "postDeleteMsg": "削除すると元に戻せません。",
-      "postDeleteConfirm": "🗑 削除"
+      "postDeleteConfirm": "🗑 削除",
+      "goalModalTitle": "新しい今日の目標",
+      "goalModalPlaceholder": "今日かなえたい目標をひとつ書いてみましょう",
+      "goalModalHint": "昨日の目標はそのまま、今日の新しい目標だけこの端末に保存されます",
+      "goalCancel": "キャンセル",
+      "goalSave": "保存",
+      "goalSavedToast": "🎯 新しい今日の目標を立てました",
+      "goalEmptyError": "目標を一行書いてください"
     }
   }
 }

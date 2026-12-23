@@ -177,6 +177,36 @@ export function nextStatus(cur: DiaryStatus): DiaryStatus {
   return STATUS_ORDER[(STATUS_ORDER.indexOf(cur) + 1) % STATUS_ORDER.length];
 }
 
+/* ── PR #55 — 오늘 전용 새 목표 오버라이드 ──
+ * `× 취소` 뒤 새 오늘의 목표를 적으면 어제 일기 원본(`j|어제|3`)은 절대 건드리지 않고
+ * 오늘 날짜 전용 키 `j|YYYY-MM-DD|goalOverride` 와 `j|YYYY-MM-DD|goalOverrideStatus` 에 저장한다.
+ * 기존 `j|YYYY-MM-DD|*` 네이밍을 따르며 줄 1~3 · rank · status 스캔에는 잡히지 않는다. */
+export function goalOverrideKey(dk: string): string {
+  return 'j|' + dk + '|goalOverride';
+}
+
+export function getGoalOverride(dk: string): string {
+  return (readItem(goalOverrideKey(dk)) || '').trim();
+}
+
+export function setGoalOverride(dk: string, v: string): void {
+  const clean = String(v || '').replace(/\s+/g, ' ').trim();
+  if (clean) writeItem(goalOverrideKey(dk), clean);
+  else {
+    removeItem(goalOverrideKey(dk));
+    removeItem('j|' + dk + '|goalOverrideStatus');
+  }
+}
+
+export function getGoalOverrideStatus(dk: string): DiaryStatus {
+  const s = readItem('j|' + dk + '|goalOverrideStatus');
+  return s === 'done' || s === 'doing' || s === 'carry' || s === 'cancel' ? s : '';
+}
+
+export function setGoalOverrideStatus(dk: string, s: DiaryStatus | ''): void {
+  writeItem('j|' + dk + '|goalOverrideStatus', s || '');
+}
+
 export function getMission(): string {
   return (readItem(MISSION_KEY) || '').trim();
 }

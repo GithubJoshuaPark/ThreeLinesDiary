@@ -4,6 +4,7 @@ import CalendarSheet from '../components/diary/CalendarSheet';
 import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../components/diary/FaceSheet';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import MissionModal from '../components/common/MissionModal';
+import NewGoalModal from '../components/common/NewGoalModal';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
@@ -17,6 +18,8 @@ import { disposeFaceReaction, playMissionSavedTone, playPageFlipSound, playRiffl
 import {
   addDaysKey,
   dateFromKey,
+  getGoalOverride,
+  getGoalOverrideStatus,
   getRank,
   getStatus,
   labelOfDate,
@@ -24,6 +27,8 @@ import {
   removeCarriedText,
   removeItem,
   resolveMinSwipeDateKey,
+  setGoalOverride,
+  setGoalOverrideStatus,
   setRank as setRankStorage,
   setStatus as setStatusStorage,
   storageKey,
@@ -158,6 +163,8 @@ export default function DiaryView() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   /** PR #53 — 오늘의 우선순위 배너 1탭 상태 선택 팝업 메뉴(role="menu") 열림 여부 + 뷰포트 클램핑 */
   const [priorityMenuOpen, setPriorityMenuOpen] = useState(false);
+  /** PR #55 — `× 취소` 직후 바로 열리는 새 오늘의 목표 입력 모달 */
+  const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [priorityMenuShift, setPriorityMenuShift] = useState(0);
   const [priorityMenuAbove, setPriorityMenuAbove] = useState(false);
   const priorityRowRef = useRef<HTMLDivElement | null>(null);
@@ -593,11 +600,15 @@ export default function DiaryView() {
     return () => setMoreShare(null);
   }, [setMoreShare]);
 
-  /* ── 오늘의 우선순위 배너 (오늘 날짜일 때만 — 전날 3번째 줄에서 이어짐) ──────────────── */
+  /* ── 오늘의 우선순위 배너 (오늘 날짜일 때만 — 전날 3번째 줄에서 이어짐) ──
+   *  PR #55: `× 취소` 뒤 새 오늘의 목표를 적으면 어제 원본(`j|어제|3`)은 그대로 두고
+   *  오늘 전용 `j|오늘|goalOverride` · `j|오늘|goalOverrideStatus` 를 배너에 표시한다. */
   const yKey = addDaysKey(today, -1);
-  const yText = (readItem(storageKey(yKey, 3)) || '').trim();
-  const yStatus = getStatus(yKey);
-  const yRank = getRank(yKey);
+  const overrideText = isToday ? getGoalOverride(today) : '';
+  const hasOverride = isToday && !!overrideText;
+  const yText = hasOverride ? overrideText : (readItem(storageKey(yKey, 3)) || '').trim();
+  const yStatus = hasOverride ? getGoalOverrideStatus(today) : getStatus(yKey);
+  const yRank = hasOverride ? getRank(today) : getRank(yKey);
   void revision;
   const showPriority = isToday && !!yText;
   const yGlyph = STATUS_GLYPH[yStatus] || '○';
@@ -669,11 +680,17 @@ export default function DiaryView() {
     return () => window.removeEventListener('resize', clamp);
   }, [priorityMenuOpen, priorityMenuAbove]);
 
-  /** PR #53 — 팝업 메뉴에서 상태 1탭 선택. 같은 상태면 메뉴만 닫고 토스트·팡파레·저장 변경 0건. */
+  /** PR #53 — 팝업 메뉴에서 상태 1탭 선택. 같은 상태면 메뉴만 닫고 토스트·팡파레·저장 변경 0건.
+   *  PR #55 — `× 취소` 를 고르면(이미 × 취소여도 다시 골라도) 저장 직후 새 오늘의 목표 입력 모달을 연다.
+   *  오버라이드(`goalOverride`)가 있으면 상태 키는 `j|오늘|goalOverrideStatus`, 어제 원본·어제 상태는 건드리지 않는다. */
   const applyYesterdayStatus = (next: DiaryStatus) => {
     setPriorityMenuOpen(false);
     if (!showPriority) return;
     if (next === yStatus) {
+      if (next === 'cancel') {
+        setGoalModalOpen(true);
+        return;
+      }
       try {
         priorityChipRef.current?.focus({ preventScroll: true });
       } catch {
@@ -683,27 +700,45 @@ export default function DiaryView() {
     }
     // 300ms 디바운스 대기 중인 입력을 먼저 저장해 이월/해제가 최신 오늘 3번째 줄 내용으로 동작하게 한다
     flush();
-    setStatusStorage(yKey, next);
     const todayLine3Key = storageKey(today, 3);
-    if (next === 'carry') {
-      // → 이월: 오늘 우선순위(전날 3번째 줄) 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
-      const curToday = readItem(todayLine3Key) || '';
-      const existing = curToday.trim();
-      let newVal = curToday;
-      if (!existing) newVal = yText;
-      else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
-      const todayRankRaw = readItem('j|' + today + '|rank');
-      if (!existing || !todayRankRaw) setRankStorage(today, yRank);
-      if (newVal !== curToday) writeItem(todayLine3Key, newVal);
-    } else if (yStatus === 'carry') {
-      // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ✓ 완료 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
-      // 전날 우선순위 텍스트를 안전하게 회수한다 — 사용자가 덧붙여 쓴 다른 문장은 그대로 둔다.
-      const curToday = readItem(todayLine3Key) || '';
-      const cleaned = removeCarriedText(curToday, yText);
-      if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
-      // 오늘 3번째 줄이 완전히 비었고 등급이 전날 등급과 같으면 기본값 A로 깔끔하게 되돌린다
-      if (!cleaned.trim() && readItem('j|' + today + '|rank') === yRank) {
-        setRankStorage(today, 'A');
+    if (hasOverride) {
+      setGoalOverrideStatus(today, next);
+      if (next === 'carry') {
+        // → 이월: 오버라이드된 오늘의 목표를 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
+        const curToday = readItem(todayLine3Key) || '';
+        const existing = curToday.trim();
+        let newVal = curToday;
+        if (!existing) newVal = yText;
+        else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
+        if (newVal !== curToday) writeItem(todayLine3Key, newVal);
+      } else if (yStatus === 'carry') {
+        // 오버라이드 상태에서 carry 회수 시에도 오늘 3번째 줄의 새 목표 텍스트만 안전 회수
+        const curToday = readItem(todayLine3Key) || '';
+        const cleaned = removeCarriedText(curToday, yText);
+        if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
+      }
+    } else {
+      setStatusStorage(yKey, next);
+      if (next === 'carry') {
+        // → 이월: 오늘 우선순위(전날 3번째 줄) 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
+        const curToday = readItem(todayLine3Key) || '';
+        const existing = curToday.trim();
+        let newVal = curToday;
+        if (!existing) newVal = yText;
+        else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
+        const todayRankRaw = readItem('j|' + today + '|rank');
+        if (!existing || !todayRankRaw) setRankStorage(today, yRank);
+        if (newVal !== curToday) writeItem(todayLine3Key, newVal);
+      } else if (yStatus === 'carry') {
+        // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ✓ 완료 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
+        // 전날 우선순위 텍스트를 안전하게 회수한다 — 사용자가 덧붙여 쓴 다른 문장은 그대로 둔다.
+        const curToday = readItem(todayLine3Key) || '';
+        const cleaned = removeCarriedText(curToday, yText);
+        if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
+        // 오늘 3번째 줄이 완전히 비었고 등급이 전날 등급과 같으면 기본값 A로 깔끔하게 되돌린다
+        if (!cleaned.trim() && readItem('j|' + today + '|rank') === yRank) {
+          setRankStorage(today, 'A');
+        }
       }
     }
     // 단일 배너 — 모든 5개 상태 전환마다 명확한 하단 토스트 (한/En/日 i18n)
@@ -721,6 +756,11 @@ export default function DiaryView() {
     else if (next === 'cancel') showToast(t('priorityToastCancel') || '오늘 우선순위 · × 취소로 표시했어요', { type: 'error' });
     else showToast(t('priorityToastReset') || '오늘 우선순위 · ○ 기본으로 되돌렸어요', { type: 'info' });
     diary.reload();
+    if (next === 'cancel') {
+      // 상태를 × 취소로 저장한 직후 새 오늘의 목표 입력 모달을 즉시 연다 (모달이 포커스를 가져간다)
+      setGoalModalOpen(true);
+      return;
+    }
     try {
       priorityChipRef.current?.focus({ preventScroll: true });
     } catch {
@@ -761,6 +801,26 @@ export default function DiaryView() {
     setMissionOpen(false);
     if (typingFxEnabled) playMissionSavedTone();
     showToast(resolveText('missionSavedToast', '🧭 사명 선언문을 새겼어요'), { type: 'success' });
+  };
+
+  /* ── PR #55: 새 오늘의 목표 저장 — 어제 원본 `j|어제|3` · 어제 상태는 절대 건드리지 않는다.
+        오늘 전용 `j|오늘|goalOverride` 에 저장하고 `goalOverrideStatus` 는 초기 '' 로 리셋(배너 ○) ── */
+  const onSaveNewGoal = (v: string) => {
+    const clean = String(v || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    setGoalOverride(today, clean);
+    setGoalOverrideStatus(today, '');
+    setGoalModalOpen(false);
+    diary.reload();
+    showToast(resolveText('goalSavedToast', '🎯 새 오늘의 목표를 세웠어요'), { type: 'success' });
+    try {
+      priorityChipRef.current?.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+  };
+  const onCloseNewGoal = () => {
+    setGoalModalOpen(false);
   };
 
   const openCalendar = () => {
@@ -957,6 +1017,7 @@ export default function DiaryView() {
                 '오늘의 우선순위 상태 바꾸기 — 현재 ' + yGlyph + ' · 탭해서 바꾸기'
               }
               data-date={yKey}
+              data-source={hasOverride ? 'override' : 'yesterday'}
               data-status={yStatus}
               data-testid="priority-chip"
               onClick={() => setPriorityMenuOpen((open) => !open)}
@@ -1187,6 +1248,8 @@ export default function DiaryView() {
         onClose={() => setMissionOpen(false)}
         onSave={onSaveMission}
       />
+
+      <NewGoalModal open={goalModalOpen} onClose={onCloseNewGoal} onSave={onSaveNewGoal} />
 
       <EmojiPopup
         open={emojiOpen}

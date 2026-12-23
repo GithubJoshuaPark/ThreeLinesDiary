@@ -149,6 +149,7 @@
 - [ ] 16. ⚡ 1,000건+ 지난 일기(tld-v39) — `지난 일기`가 열렸을 때만 검색 1줄(`#pastSearchWrap`)이 보이고 닫히면 화면 변화 0인가 · 초기 `li.past-item` 20건 + 센티넬(`div.past-sentinel`, `<li>` 아님) + `더 보기`로 20건씩 이어 붙이는가 · 검색은 `PickleTextSimilarity.search()` 즉시 필터(0건 빈 상태) · 저장 시 그 날짜 1건만 `upsert()` · 닮은 기록 칩은 유사도 ≥0.15 최대 2건(없으면 숨김 · 탭 시 해당 날짜 일기로 이동) · 《여백의 기록》 `이어서 읽기 · 비슷한 여백`은 `relatedIds` 우선 → 온디맨드 코사인 유사도 최대 2편(없으면 섹션 숨김)인가?
 ```
 
+- [ ] 53. 🎯 `× 취소` → 새 오늘의 목표 입력 모달(PR #55 · i18n v33 231키) — `#priorityChip` 팝업에서 `× 취소`를 고르면 상태를 `cancel`로 저장한 직후(이미 `cancel`이어도 다시 고르면) `NewGoalModal`(`role=dialog` · `aria-modal` · `MissionModal` `mm-*` 유리 톤 · 🎯 엠블럼 · `goal-input` 최대 120자 자동 포커스 · `goal-cancel`·`goal-save`·`goal-close` 44px+ · `Escape`·바깥 탭 닫힘 · `prefers-reduced-motion` · `--font-scale` 존중)이 열리는가? 공백만 입력하고 저장하면 `goal-error` 인라인 안내로 막고 닫지 않으며, 닫으면 배너는 `× 취소` 상태 그대로 유지되는가? 저장 시 `j|어제|3`·어제 `status` 원본은 절대 바뀌지 않고 오늘 전용 `j|오늘|goalOverride`에 저장 · `j|오늘|goalOverrideStatus`는 `''` 리셋(배너 ○·등급 A) · 새로고침 유지 · 오버라이드에서도 팝업 4항목(done 팡파레/doing/carry/cancel) 동작 · carry 회수 시 오늘 3번째 줄의 새 목표 텍스트만 안전 회수 · ko/en/ja · 라이트/다크 · 390px 가로 넘침 0px · 콘솔 에러 0인가?
 ---
 
 ## 11. UI i18n 후속 규칙 (필수 · 2026-12-19 · Step 5 현행화)
