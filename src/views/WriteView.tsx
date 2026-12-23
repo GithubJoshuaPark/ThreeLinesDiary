@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import EmojiPalette, {
+  readRecentEmojis,
+  rememberRecentEmoji,
+  writeRecentEmojis,
+  type EmojiAnchor,
+} from '../components/common/EmojiPalette';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
@@ -36,6 +42,12 @@ import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
  *  · 커서 반딧불이 (PR #18) — 공용 `FireflyCursor` 를 제목·본문 에디터 카드(`.fw-card`)에 붙인다.
  *    더보기 `✨ 효과음 · 리액션`(`typingFxEnabled`) 을 끄면 이 화면에서도 꺼진다.
  *  · 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2) — 로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 메뉴를 연다.
+ *  · 반딧불이 컨텍스트 메뉴에 `😊 이모지 삽입` 추가 (PR #52) — 항목 선택 시 커서 스냅샷을 `pendingInsertRef` 에
+ *    보관하고 반딧불이 위치에 컴팩트 이모지 팔레트(`EmojiPalette` · 36개 6열 + 최근 사용 `tld_recent_emojis_v1` 최대 6개)를
+ *    띄운다. 이모지 탭 → 스냅샷의 정확한 커서 위치(선택 텍스트는 치환)에 삽입 · 입력란 포커스 + 커서를 이모지 바로 뒤로 ·
+ *    최근 사용 갱신 · 팔레트 닫기. Escape · 바깥 클릭 · 닫기(×) → 입력란으로 포커스 복귀.
+ *  · 반딧불이 메뉴 `💾 발행하기` / `💾 수정 저장` (PR #52 · 사용자 추가 요청) — 기존 `submitSave` 검증·저장 흐름을
+ *    그대로 호출한다(새 글 → 발행하기 · 고치기 → 수정 저장 · `saving` 중엔 비활성으로 중복 제출 방지).
  *  · 인라인 이미지 삽입 · 크기 조절 · 지연 업로드/삭제 (Step 3 · PR #21):
  *      - `📷 이미지 삽입`(또는 `📷 사진 추가`) → 파일 피커(`accept="image/*"`, 최대 5장) → PickleImageCompress WebP(1600px·≤350KB)
  *      - Storage 에 바로 올리지 않고 `pendingImages` 에 `localId` 와 함께 보관하며 커서 자리(`pendingInsertRef`)에
@@ -204,8 +216,14 @@ export default function WriteView() {
   const [photoRemove, setPhotoRemove] = useState<{ kind: PhotoKind; key: string | number } | null>(null);
   /** 공용 ConfirmDialog — 본문 textarea 편집으로 사진 토큰이 사라졌을 때 확인 (Step 3) */
   const [tokenDelete, setTokenDelete] = useState<TokenDeletePending | null>(null);
-  /** 반딧불이 컨텍스트 메뉴로 `📷 이미지 삽입` 을 연 순간의 커서 스냅샷 — 토큰을 이 자리에 넣는다 */
+  /** 반딧불이 컨텍스트 메뉴로 `📷 이미지 삽입` · `😊 이모지 삽입` 을 연 순간의 커서 스냅샷 — 토큰·이모지를 이 자리에 넣는다 */
   const pendingInsertRef = useRef<FireflyContextSnapshot | null>(null);
+  /** PR #52: 컴팩트 이모지 팔레트 — 열림 · 앵커(반딧불이 중심 뷰포트 좌표) · 최근 사용(최대 6개) */
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [emojiAnchor, setEmojiAnchor] = useState<EmojiAnchor | null>(null);
+  const [recentEmojis, setRecentEmojis] = useState<string[]>(() => readRecentEmojis());
+  /** PR #52: 이모지 삽입 직후 상태 커밋 뒤 입력란 포커스 · 커서를 삽입된 이모지 바로 뒤로 옮긴다 */
+  const pendingCaretRef = useRef<{ target: HTMLElement; pos: number } | null>(null);
 
   /* ── PR #49: 초안 자동저장(IndexedDB `tld_draft_db`) 상태 ─────────────────
    *  · 키: 새 글 `'new'` · 수정 모드 `'edit:' + editId`
@@ -271,6 +289,27 @@ export default function WriteView() {
   useEffect(() => {
     autoGrow();
   }, [body, viewMode, autoGrow]);
+
+  /* ── PR #52: 이모지 삽입 직후 — 상태 커밋 뒤 입력란 포커스 · 커서를 삽입된 이모지 바로 뒤로 ── */
+  useEffect(() => {
+    const pc = pendingCaretRef.current;
+    if (!pc) return;
+    pendingCaretRef.current = null;
+    const el = pc.target as HTMLInputElement | HTMLTextAreaElement;
+    if (!el || !el.isConnected) return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+    if (typeof el.setSelectionRange === 'function') {
+      try {
+        el.setSelectionRange(pc.pos, pc.pos);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [title, body]);
 
   useEffect(() => {
     const onResize = () => autoGrow();
@@ -367,6 +406,9 @@ export default function WriteView() {
       setTokenDelete(null);
       setPhotoRemove(null);
       pendingInsertRef.current = null;
+      setEmojiPickerOpen(false);
+      setEmojiAnchor(null);
+      pendingCaretRef.current = null;
       const kept: KeptPhoto[] = (Array.isArray(post.images) ? post.images : []).map((img) => ({
         path: img.path,
         url: img.url,
@@ -434,6 +476,9 @@ export default function WriteView() {
     setTokenDelete(null);
     setPhotoRemove(null);
     pendingInsertRef.current = null;
+    setEmojiPickerOpen(false);
+    setEmojiAnchor(null);
+    pendingCaretRef.current = null;
     const saved = essay.getSavedAuthor ? essay.getSavedAuthor() : '';
     const dn = user?.displayName ? String(user.displayName).trim() : '';
     const emailName = user?.email ? String(user.email).split('@')[0] : '';
@@ -990,19 +1035,148 @@ export default function WriteView() {
 
   const saveLabel = saving ? (mode === 'new' ? '발행하는 중…' : '저장하는 중…') : mode === 'new' ? '발행하기' : '수정 저장';
 
-  /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2 → Step 3 인라인 이미지 삽입) ──
-   *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` 항목을 연다.
-   *  항목 선택 시 커서 스냅샷을 `pendingInsertRef` 에 보관하고 파일 피커를 연다 —
-   *  사진은 WebP 압축 후 그 자리에 `![사진](local://${localId}#w=70)` 토큰으로 들어간다. */
+  /* ── PR #52: 컴팩트 이모지 팔레트 — 스냅샷 자리에 삽입 · 포커스/커서 복원 · 닫기 ── */
+  const focusInputAt = useCallback((target: HTMLElement | null, pos?: number) => {
+    if (!target || !target.isConnected) return;
+    const el = target as HTMLInputElement | HTMLTextAreaElement;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+    if (typeof el.setSelectionRange === 'function') {
+      const len = typeof el.value === 'string' ? el.value.length : 0;
+      const p = typeof pos === 'number' ? Math.min(Math.max(pos, 0), len) : len;
+      try {
+        el.setSelectionRange(p, p);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
+  /** 팔레트 닫기(Escape · 바깥 클릭 · ×) — 커서 스냅샷 위치로 입력란 포커스를 되돌린다. */
+  const closeEmojiPalette = useCallback(() => {
+    setEmojiPickerOpen(false);
+    const snap = pendingInsertRef.current;
+    pendingInsertRef.current = null;
+    const target = snap?.target && snap.target.isConnected ? snap.target : bodyRef.current;
+    const pos = snap ? snap.selectionEnd ?? snap.selectionStart : undefined;
+    const restore = () => focusInputAt(target, typeof pos === 'number' ? pos : undefined);
+    restore();
+    /* 바깥 클릭의 기본 동작(비포커스 요소 탭 시 포커스 해제) 뒤에도 — 다른 입력란을 탭한 게 아니라면 — 입력란으로 복귀 */
+    window.setTimeout(() => {
+      if (!target || !target.isConnected) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement) return;
+      restore();
+    }, 0);
+  }, [focusInputAt]);
+
+  /** 이모지 탭 — `pendingInsertRef`(커서 selectionStart/End)의 정확한 위치에 삽입(선택 텍스트는 치환).
+   *  삽입 직후 입력란 포커스 + 커서를 이모지 바로 뒤로 옮기고(`pendingCaretRef`), 최근 사용 갱신 · 팔레트 닫기.
+   *  본문은 `applyUserBodyChange` 로 반영해 사진 토큰 삭제 감지 · 초안 자동저장(`draftStore`)이 그대로 돈다. */
+  const insertEmojiFromPalette = (emoji: string) => {
+    const snap = pendingInsertRef.current;
+    const target =
+      snap?.target && snap.target.isConnected
+        ? (snap.target as HTMLInputElement | HTMLTextAreaElement)
+        : bodyRef.current;
+    if (!target) {
+      pendingInsertRef.current = null;
+      setEmojiPickerOpen(false);
+      return;
+    }
+    const isTitle = target === titleRef.current || target.id === 'titleInput';
+    const base = isTitle ? title : body;
+    const limit = isTitle ? LIMITS.title : LIMITS.body;
+    const sameTarget = !!snap && snap.target === target;
+    let start = sameTarget && typeof snap?.selectionStart === 'number' ? snap.selectionStart : base.length;
+    let end = sameTarget && typeof snap?.selectionEnd === 'number' ? snap.selectionEnd : start;
+    start = Math.min(Math.max(start, 0), base.length);
+    end = Math.min(Math.max(end, start), base.length);
+    const next = base.slice(0, start) + emoji + base.slice(end);
+
+    pendingInsertRef.current = null;
+    setEmojiPickerOpen(false);
+
+    if (next.length > limit) {
+      focusInputAt(target, end);
+      return;
+    }
+
+    pendingCaretRef.current = { target, pos: start + emoji.length };
+    if (isTitle) {
+      setTitle(next);
+    } else {
+      applyUserBodyChange(next);
+      syncCountAndGrow();
+    }
+
+    const nextRecents = rememberRecentEmoji(recentEmojis, emoji);
+    setRecentEmojis(nextRecents);
+    writeRecentEmojis(nextRecents);
+  };
+
+  /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2 → Step 3 인라인 이미지 삽입 → PR #52 이모지 삽입 · 저장) ──
+   *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` · `😊 이모지 삽입` · `💾 발행하기/수정 저장` 3항목을 연다.
+   *  · `insert-image` — 커서 스냅샷을 `pendingInsertRef` 에 보관하고 파일 피커를 연다 —
+   *    사진은 WebP 압축 후 그 자리에 `![사진](local://${localId}#w=70)` 토큰으로 들어간다(기존 그대로).
+   *  · `insert-emoji` — 커서 스냅샷을 `pendingInsertRef` 에 보관하고 반딧불이 위치에 컴팩트 이모지 팔레트를 띄운다.
+   *  · `save-essay` — 새 글은 `발행하기` · 고치기는 `수정 저장`. 기존 `submitSave` 검증·저장 로직을 그대로 호출한다. */
+  const saveMenuItemLabel = saving
+    ? mode === 'new'
+      ? t('fireflyPublishing') || '발행하는 중…'
+      : t('fireflySavingEdit') || '저장하는 중…'
+    : mode === 'new'
+      ? t('fireflyPublish') || '발행하기'
+      : t('fireflySaveEdit') || '수정 저장';
   const fireflyMenuItems = useMemo<FireflyContextMenuItem[]>(
-    () => [{ id: 'insert-image', icon: '📷', label: t('insertImage') || '이미지 삽입' }],
-    [t],
+    () => [
+      { id: 'insert-image', icon: '📷', label: t('insertImage') || '이미지 삽입' },
+      { id: 'insert-emoji', icon: '😊', label: t('insertEmoji') || '이모지 삽입' },
+      {
+        id: 'save-essay',
+        icon: '💾',
+        label: saveMenuItemLabel,
+        disabled: saving,
+      },
+    ],
+    [t, saveMenuItemLabel, saving],
   );
 
   const onFireflyMenuSelect = (itemId: string, snap: FireflyContextSnapshot) => {
-    if (itemId !== 'insert-image') return;
-    pendingInsertRef.current = snap;
-    openImagePicker();
+    if (itemId === 'insert-image') {
+      pendingInsertRef.current = snap;
+      openImagePicker();
+      return;
+    }
+    if (itemId === 'insert-emoji') {
+      pendingInsertRef.current = snap;
+      setRecentEmojis(readRecentEmojis());
+      /* 팔레트 앵커 — 반딧불이 중심(뷰포트 좌표). 반딧불이가 없으면 대상 입력란 위쪽 */
+      let anchor: EmojiAnchor | null = null;
+      const fireflyEl = writeCardRef.current
+        ? (writeCardRef.current.querySelector('.caret-firefly') as HTMLElement | null)
+        : null;
+      if (fireflyEl) {
+        const r = fireflyEl.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) anchor = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+      if (!anchor && snap.target && snap.target.isConnected) {
+        const tr = snap.target.getBoundingClientRect();
+        anchor = { x: tr.left + tr.width / 2, y: tr.top + Math.min(Math.max(tr.height / 2, 24), 80) };
+      }
+      setEmojiAnchor(anchor);
+      setEmojiPickerOpen(true);
+      return;
+    }
+    if (itemId === 'save-essay') {
+      /* 반딧불이 메뉴는 이미 닫혔다 — 기존 저장 핸들러(검증 · 사진 압축 확인 · saving 중복 가드)를 그대로 실행 */
+      pendingInsertRef.current = null;
+      setEmojiPickerOpen(false);
+      submitSave();
+    }
   };
 
   /* ── ConfirmDialog 문구 ─────────────────────────────────────────────── */
@@ -1387,6 +1561,18 @@ export default function WriteView() {
         cancelLabel={t('draftDiscardBtn') || '버리기'}
         onCancel={discardDraft}
         onConfirm={restoreDraft}
+      />
+
+      {/* PR #52: 컴팩트 이모지 팔레트 — 반딧불이 메뉴 `😊 이모지 삽입` → 커서 스냅샷 자리에 삽입 */}
+      <EmojiPalette
+        open={emojiPickerOpen && viewMode === 'form' && signedIn}
+        anchor={emojiAnchor}
+        recents={recentEmojis}
+        title={t('emojiPickerTitle') || '이모지 삽입'}
+        recentLabel={t('emojiRecentLabel') || '최근 사용'}
+        closeLabel={t('close') || '닫기'}
+        onSelect={insertEmojiFromPalette}
+        onClose={closeEmojiPalette}
       />
 
       <EmojiPopup

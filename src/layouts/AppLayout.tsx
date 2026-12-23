@@ -81,8 +81,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // 과거 카드의 `오늘로` 버튼(#backTodayChip)은 민트 틴트 글래스 필 리디자인을 쓰므로 제외한다 (PR #34).
       // 상세 상단 공개 범위 배지 버튼(.vis-badge-btn)과 그 1탭 팝오버 메뉴 항목(.vis-pop-item)도
       // 자체 유리·라운드 스타일을 쓰므로 제외한다 (PR #51).
+      // 컴팩트 이모지 팔레트의 이모지 버튼·닫기 버튼(.emoji-pal-btn)도 자체 스타일을 쓰므로 제외한다 (PR #52).
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(#backTodayChip):not(.vis-badge-btn):not(.vis-pop-item), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(#backTodayChip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,
