@@ -792,7 +792,7 @@ export default function DiaryView() {
     const v = t(key);
     return v && v !== key ? v : fallback;
   };
-  const defaultMission = resolveText('missionDefault', '나를 통해 그리스도가 사시게 하는 삶');
+  const defaultMission = resolveText('missionDefault', '나의 사명 선언문 작성하기…');
   const missionDisplay = diary.mission || defaultMission;
   const missionTriggerAria = t('missionTriggerAria', { mission: missionDisplay });
   const onSaveMission = (v: string) => {

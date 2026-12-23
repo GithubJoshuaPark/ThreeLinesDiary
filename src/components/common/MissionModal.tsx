@@ -24,7 +24,7 @@ export interface MissionModalProps {
 }
 
 export const MISSION_MAX_LENGTH = 80;
-export const MISSION_FALLBACK_TEXT = '나를 통해 그리스도가 사시게 하는 삶';
+export const MISSION_FALLBACK_TEXT = '나의 사명 선언문 작성하기…';
 
 export default function MissionModal({ open, mission, onClose, onSave }: MissionModalProps) {
   const { t } = useApp();
