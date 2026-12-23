@@ -90,6 +90,29 @@ export function formatPastDate(dateKey: string): string {
   return labelOfDate(d);
 }
 
+/* ── PR #49: localStorage 저장 실패 알림 이벤트 ──
+ * `writeItem` 이 용량 초과(QuotaExceededError) 등으로 쓰기에 실패하면 `window` 로 이 CustomEvent 를 발사한다.
+ * AppContext(공용 토스트가 연결된 최상위)가 수신해 `storageFullToast`(warning) 토스트를 띄운다. */
+export const STORAGE_ERROR_EVENT = 'tld:storage-error';
+
+export interface StorageErrorDetail {
+  key: string;
+  /** QuotaExceededError 계열이면 true, 그 밖의 쓰기 실패면 false */
+  quota: boolean;
+  message: string;
+}
+
+/** QuotaExceededError 계열 판별 — name · legacy code(22 · 1014) · message 로 구분 */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err) return false;
+  const e = err as { name?: string; code?: number; message?: string };
+  const name = String(e.name || '');
+  const code = Number(e.code);
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED') return true;
+  if (code === 22 || code === 1014) return true;
+  return /quota/i.test(name + ' ' + String(e.message || ''));
+}
+
 /* ── 원시 read/write (실패해도 예외를 던지지 않는다 — 라이브와 동일) ── */
 export function readItem(k: string): string | null {
   try {
@@ -102,8 +125,14 @@ export function readItem(k: string): string | null {
 export function writeItem(k: string, v: string): void {
   try {
     window.localStorage.setItem(k, v);
-  } catch {
-    /* ignore */
+  } catch (err) {
+    /* PR #49 — 조용히 삼키지 않고 저장 실패를 알린다(호출부 예외는 계속 던지지 않는다). */
+    try {
+      const detail: StorageErrorDetail = { key: k, quota: isQuotaExceededError(err), message: String(err) };
+      window.dispatchEvent(new CustomEvent<StorageErrorDetail>(STORAGE_ERROR_EVENT, { detail }));
+    } catch {
+      /* ignore */
+    }
   }
 }
 

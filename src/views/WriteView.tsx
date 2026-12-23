@@ -7,6 +7,7 @@ import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../componen
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
+import { deleteDraft, loadDraft, saveDraft, type DraftRecord } from '../lib/draftStore';
 import {
   INLINE_IMAGE_DEFAULT_WIDTH,
   INLINE_IMAGE_MAX_WIDTH,
@@ -79,6 +80,18 @@ interface KeptPhoto {
 
 type ViewMode = 'loading' | 'form' | 'missing';
 type WriteMode = 'new' | 'edit';
+/** PR #49 — 초안 확인 게이트: 저장된 초안 확인 중 → 복원/버리기 선택 대기 → 자동저장 준비 완료 */
+type DraftGate = 'checking' | 'prompt' | 'ready';
+
+interface DraftSnapshot {
+  gate: DraftGate;
+  key: string;
+  title: string;
+  body: string;
+  author: string;
+  vis: EssayVisibility;
+  pendingImages: PendingPhoto[];
+}
 
 interface TokenDeletePending {
   tokens: InlineImageToken[];
@@ -98,6 +111,64 @@ function mimeFromPath(path: string): string {
 function photoMetaLabel(mime: string, bytes: number): string {
   const type = mime === 'image/jpeg' ? 'JPEG' : mime === 'image/png' ? 'PNG' : 'WebP';
   return type + ' · ' + formatKB(bytes);
+}
+
+/* ── PR #49: 초안 지문·저장 도우미 ─────────────────────────────────────── */
+function draftSignature(title: string, body: string, author: string, vis: EssayVisibility, imgs: PendingPhoto[]): string {
+  return JSON.stringify([
+    title,
+    body,
+    author,
+    vis,
+    imgs.map((p) => [p.localId, p.fileName, p.mimeType, p.width, p.height, p.compressedBytes]),
+  ]);
+}
+
+function draftHasContent(title: string, body: string, imgs: ArrayLike<unknown>): boolean {
+  return !!(String(title || '').trim() || String(body || '').trim() || (imgs && imgs.length > 0));
+}
+
+function draftRecordOf(snap: {
+  key: string;
+  title: string;
+  body: string;
+  author: string;
+  vis: EssayVisibility;
+  pendingImages: PendingPhoto[];
+}): DraftRecord {
+  return {
+    id: snap.key,
+    title: snap.title,
+    body: snap.body,
+    author: snap.author,
+    visibility: snap.vis,
+    pendingImages: snap.pendingImages.map((p) => ({
+      localId: p.localId,
+      name: p.fileName,
+      blob: p.blob,
+      width: p.width,
+      height: p.height,
+      sizeBytes: p.compressedBytes,
+      mimeType: p.mimeType,
+    })),
+    updatedAt: Date.now(),
+  };
+}
+
+function persistDraftSnapshot(snap: {
+  key: string;
+  title: string;
+  body: string;
+  author: string;
+  vis: EssayVisibility;
+  pendingImages: PendingPhoto[];
+}): void {
+  if (!snap.key) return;
+  if (draftHasContent(snap.title, snap.body, snap.pendingImages)) {
+    void saveDraft(draftRecordOf(snap));
+  } else {
+    void deleteDraft(snap.key);
+  }
 }
 
 export default function WriteView() {
@@ -135,6 +206,24 @@ export default function WriteView() {
   const [tokenDelete, setTokenDelete] = useState<TokenDeletePending | null>(null);
   /** 반딧불이 컨텍스트 메뉴로 `📷 이미지 삽입` 을 연 순간의 커서 스냅샷 — 토큰을 이 자리에 넣는다 */
   const pendingInsertRef = useRef<FireflyContextSnapshot | null>(null);
+
+  /* ── PR #49: 초안 자동저장(IndexedDB `tld_draft_db`) 상태 ─────────────────
+   *  · 키: 새 글 `'new'` · 수정 모드 `'edit:' + editId`
+   *  · 입력(title·body·author·visibility·pendingImages) 변경 시 800ms 디바운스 자동저장
+   *  · 진입 시(로그인 가드 통과 · 수정 글 로드 완료 후) 저장된 초안이 있으면 ConfirmDialog 로 복원/버리기 선택
+   *  · 저장 성공 시 초안 자동 삭제 */
+  const draftKey = editId ? 'edit:' + editId : 'new';
+  const draftKeyRef = useRef(draftKey);
+  draftKeyRef.current = draftKey;
+  const [draftGate, setDraftGate] = useState<DraftGate>('checking');
+  const [pendingDraft, setPendingDraft] = useState<DraftRecord | null>(null);
+  const draftCheckedRef = useRef<string | null>(null);
+  const draftTimerRef = useRef<number | null>(null);
+  const draftLastSavedSigRef = useRef<string>('');
+  /** 저장 성공 후 언마운트 플러시가 다시 초안을 쓰지 않도록 막는다 */
+  const savedRef = useRef(false);
+  const draftStateRef = useRef<DraftSnapshot>({ gate: draftGate, key: draftKey, title, body, author, vis, pendingImages });
+  draftStateRef.current = { gate: draftGate, key: draftKey, title, body, author, vis, pendingImages };
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   const writeCardRef = useRef<HTMLDivElement | null>(null);
@@ -353,6 +442,144 @@ export default function WriteView() {
     setViewMode('form');
     window.requestAnimationFrame(() => syncCountAndGrow());
   }, [uid, editId, user?.displayName, user?.email, essay, applyEditPost, showMissing]);
+
+  /* ── PR #49: 초안 확인 — 로그인 가드 통과 · 수정 글 로드 완료(form) 후 1회 ── */
+  useEffect(() => {
+    if (!uid || viewMode !== 'form') return undefined;
+    const checkId = uid + '|' + draftKey;
+    if (draftCheckedRef.current === checkId) return undefined;
+    draftCheckedRef.current = checkId;
+    savedRef.current = false;
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    let cancelled = false;
+    setPendingDraft(null);
+    setDraftGate('checking');
+    loadDraft(draftKey)
+      .then((rec) => {
+        if (cancelled) return;
+        if (rec && draftHasContent(rec.title || '', rec.body || '', rec.pendingImages || [])) {
+          setPendingDraft(rec);
+          setDraftGate('prompt');
+          return;
+        }
+        const cur = draftStateRef.current;
+        draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+        setDraftGate('ready');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const cur = draftStateRef.current;
+        draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+        setDraftGate('ready');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, viewMode, draftKey]);
+
+  /* ── PR #49: `이어 쓰기` — 제목·본문·작성자·공개설정·사진 Blob(+ 미리보기 URL)을 원복 ── */
+  const restoreDraft = useCallback(() => {
+    const rec = pendingDraft;
+    setPendingDraft(null);
+    if (!rec) {
+      setDraftGate('ready');
+      return;
+    }
+    const imgs = Array.isArray(rec.pendingImages) ? rec.pendingImages : [];
+    let maxSeq = photoSeqRef.current;
+    imgs.forEach((img) => {
+      const m = /(\d+)\s*$/.exec(String(img && img.localId ? img.localId : ''));
+      if (m) maxSeq = Math.max(maxSeq, Number(m[1]) || 0);
+    });
+    photoSeqRef.current = maxSeq;
+    const restored: PendingPhoto[] = [];
+    imgs.forEach((img) => {
+      if (!img || !(img.blob instanceof Blob)) return;
+      photoSeqRef.current += 1;
+      restored.push({
+        uid: photoSeqRef.current,
+        localId: String(img.localId || 'p' + photoSeqRef.current),
+        blob: img.blob,
+        fileName: img.name || 'photo',
+        mimeType: img.mimeType || img.blob.type || 'image/webp',
+        width: Number(img.width) || 0,
+        height: Number(img.height) || 0,
+        originalBytes: Number(img.sizeBytes) || img.blob.size || 0,
+        compressedBytes: Number(img.sizeBytes) || img.blob.size || 0,
+        ratio: 1,
+        previewUrl: URL.createObjectURL(img.blob),
+      });
+    });
+    const nextTitle = rec.title || '';
+    const nextBody = rec.body || '';
+    const nextAuthor = rec.author || '';
+    const nextVis: EssayVisibility = rec.visibility === 'public' ? 'public' : 'private';
+    setTitle(nextTitle);
+    setBody(nextBody);
+    setAuthor(nextAuthor);
+    setVis(nextVis);
+    setPendingImages(restored);
+    setTokenDelete(null);
+    setPhotoRemove(null);
+    pendingInsertRef.current = null;
+    draftLastSavedSigRef.current = draftSignature(nextTitle, nextBody, nextAuthor, nextVis, restored);
+    setDraftGate('ready');
+    window.requestAnimationFrame(() => autoGrow());
+  }, [pendingDraft, autoGrow]);
+
+  /* ── PR #49: `버리기` — 초안을 지우고 현재 상태 유지 ── */
+  const discardDraft = useCallback(() => {
+    setPendingDraft(null);
+    void deleteDraft(draftKey);
+    const cur = draftStateRef.current;
+    draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+    setDraftGate('ready');
+  }, [draftKey]);
+
+  /* ── PR #49: 페이지 이탈·숨김 시 대기 중인 초안 저장을 먼저 흘려보낸다(언마운트 포함 · 선언 순서 중요) ── */
+  useEffect(() => {
+    const flushPendingDraft = () => {
+      if (draftTimerRef.current === null) return;
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+      const cur = draftStateRef.current;
+      if (cur.gate === 'ready' && !savedRef.current) persistDraftSnapshot(cur);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPendingDraft();
+    };
+    window.addEventListener('pagehide', flushPendingDraft);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingDraft);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushPendingDraft();
+    };
+  }, []);
+
+  /* ── PR #49: 입력 변경 800ms 디바운스 자동저장 — 전부 비면 삭제 ── */
+  useEffect(() => {
+    if (!uid || viewMode !== 'form' || draftGate !== 'ready' || savedRef.current) return undefined;
+    const sig = draftSignature(title, body, author, vis, pendingImages);
+    if (sig === draftLastSavedSigRef.current) return undefined;
+    if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = window.setTimeout(() => {
+      draftTimerRef.current = null;
+      const cur = draftStateRef.current;
+      if (cur.gate !== 'ready' || savedRef.current) return;
+      persistDraftSnapshot(cur);
+      draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+    }, 800);
+    return () => {
+      if (draftTimerRef.current !== null) {
+        window.clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = null;
+      }
+    };
+  }, [uid, viewMode, draftGate, title, body, author, vis, pendingImages]);
 
   /* ── 공개 범위 순환토글 ────────────────────────────────────────────── */
   const isPub = vis === 'public';
@@ -697,6 +924,13 @@ export default function WriteView() {
         })
         .then((res) => {
           essay.saveAuthor(au);
+          /* PR #49: 저장 성공 → 남은 초안 삭제(다시 뜨지 않게) */
+          savedRef.current = true;
+          if (draftTimerRef.current !== null) {
+            window.clearTimeout(draftTimerRef.current);
+            draftTimerRef.current = null;
+          }
+          void deleteDraft(draftKey);
           showToast('긴 글을 발행했어요', { type: 'success' });
           openPost(res.post.id);
         })
@@ -738,6 +972,13 @@ export default function WriteView() {
       })
       .then((res) => {
         essay.saveAuthor(au);
+        /* PR #49: 저장 성공 → 남은 초안 삭제 */
+        savedRef.current = true;
+        if (draftTimerRef.current !== null) {
+          window.clearTimeout(draftTimerRef.current);
+          draftTimerRef.current = null;
+        }
+        void deleteDraft(draftKey);
         showToast('수정 내용을 저장했어요', { type: 'success' });
         openPost(res.post.id);
       })
@@ -1135,6 +1376,17 @@ export default function WriteView() {
         danger
         onCancel={cancelTokenDelete}
         onConfirm={confirmTokenDelete}
+      />
+
+      {/* 공용 ConfirmDialog — PR #49: 저장된 초안 복원 제안 (이어 쓰기 / 버리기) */}
+      <ConfirmDialog
+        open={draftGate === 'prompt' && !!pendingDraft}
+        title={t('draftRestoreTitle') || '임시저장된 글이 있어요'}
+        message={t('draftRestoreBody') || '이전에 작성하던 글과 사진이 남아 있어요. 이어서 쓸까요?'}
+        confirmLabel={t('draftRestoreBtn') || '이어 쓰기'}
+        cancelLabel={t('draftDiscardBtn') || '버리기'}
+        onCancel={discardDraft}
+        onConfirm={restoreDraft}
       />
 
       <EmojiPopup

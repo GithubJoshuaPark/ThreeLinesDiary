@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 25,
-  "updatedAt": "2026-12-23T20:03:38+09:00",
+  "version": 26,
+  "updatedAt": "2026-12-23T21:04:33+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -205,7 +205,12 @@
       "missionSave": "저장하기",
       "missionSavedToast": "🧭 사명 선언문을 새겼어요",
       "blogMore": "더 보기",
-      "blogMoreLoading": "불러오는 중…"
+      "blogMoreLoading": "불러오는 중…",
+      "storageFullToast": "저장 공간이 가득 차 일부 내용을 저장하지 못했어요",
+      "draftRestoreTitle": "임시저장된 글이 있어요",
+      "draftRestoreBody": "이전에 작성하던 글과 사진이 남아 있어요. 이어서 쓸까요?",
+      "draftRestoreBtn": "이어 쓰기",
+      "draftDiscardBtn": "버리기"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -403,7 +408,12 @@
       "missionSave": "Save",
       "missionSavedToast": "🧭 Mission statement saved",
       "blogMore": "Show more",
-      "blogMoreLoading": "Loading…"
+      "blogMoreLoading": "Loading…",
+      "storageFullToast": "Storage is full — some changes could not be saved",
+      "draftRestoreTitle": "Saved draft found",
+      "draftRestoreBody": "Your unfinished post and photos are still here. Continue writing?",
+      "draftRestoreBtn": "Restore",
+      "draftDiscardBtn": "Discard"
     },
     "ja": {
       "appTitle": "三行",
@@ -601,7 +611,12 @@
       "missionSave": "保存する",
       "missionSavedToast": "🧭 使命宣言を刻みました",
       "blogMore": "もっと見る",
-      "blogMoreLoading": "読み込み中…"
+      "blogMoreLoading": "読み込み中…",
+      "storageFullToast": "保存容量がいっぱいで、一部の内容を保存できませんでした",
+      "draftRestoreTitle": "下書きが見つかりました",
+      "draftRestoreBody": "書きかけの記事と写真が残っています。続けて書きますか？",
+      "draftRestoreBtn": "続きから書く",
+      "draftDiscardBtn": "破棄する"
     }
   }
 }
