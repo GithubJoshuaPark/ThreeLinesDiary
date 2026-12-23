@@ -358,6 +358,31 @@ html[data-theme="dark"] [data-view="blog"] .vis-pop-item.is-danger {color: #ff9b
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;}
+/* PR #58 — 상세 읽기 뷰(#postView) 상단 헤더 배경 이미지: 목록 카드(.post-card-bg · PR #26)와 같은 첫 이미지를
+   ←/··· 헤더 · #postTitle · 배지 영역 뒤에 낮은 투명도로 깔고 아래쪽은 은은하게 페이드아웃한다.
+   · 추가 네트워크 요청 0회 — 이미 로드된 object URL(cardBgSrcs · shotSrcs)을 그대로 재사용한다.
+   · 상단은 main 패딩(18px · safe-area)만큼 올려 뷰포트 끝까지, 좌우는 main 22px 패딩 밖으로 풀블리드.
+   · 이미지가 없는 글은 .has-hero-bg · .post-hero-bg 자체가 없다(DOM 0건 · 기존과 100% 동일). */
+[data-view="blog"] #postView.has-hero-bg {position: relative;}
+[data-view="blog"] .post-hero-bg {position: absolute;
+  inset: 0 0 auto 0;
+  height: 210px;
+  margin: calc(-1 * max(env(safe-area-inset-top, 0px), 18px)) -22px 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;}
+[data-view="blog"] .post-hero-bg-img {display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .24;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 25%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 25%, rgba(0, 0, 0, 0) 100%);}
+html[data-theme="dark"] [data-view="blog"] .post-hero-bg-img {opacity: .22;}
+[data-view="blog"] #postView.has-hero-bg > .head,
+[data-view="blog"] #postView.has-hero-bg > .post-inner {position: relative; z-index: 1;}
 [data-view="blog"] .post-meta {padding-top: clamp(24px, 5vh, 46px);}
 [data-view="blog"] .post-title {margin: 0;
   max-width: 100%;

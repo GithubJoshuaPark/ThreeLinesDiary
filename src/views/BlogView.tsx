@@ -405,6 +405,22 @@ export default function BlogView() {
     return map;
   }, [shots]);
 
+  /* ── PR #58 — 상세 읽기 뷰(#postView) 상단 헤더 배경 이미지 ────────────────────
+   *  · 목록 카드(`.post-card-bg` · PR #26)와 같은 첫 이미지를 상단 헤더 뒤에 은은하게 보여 준다.
+   *  · 추가 네트워크 요청 0회 — 이미 상세에서 불러오는 `shotSrcs`(첫 이미지) 또는 목록에서
+   *    이미 로드돼 있는 `cardBgSrcs[currentPost.id]` 를 그대로 재사용한다(새 fetch 없음).
+   *  · 이미지가 없는 글은 heroBgSrc === null → 배경 요소를 렌더하지 않는다(기존과 100% 동일). */
+  const heroBgSrc = useMemo<ShotSrc | null>(() => {
+    if (!currentPost) return null;
+    const card = cardBgSrcs[currentPost.id];
+    if (card && card.url) return card;
+    for (const shot of shots) {
+      const hit = shotSrcs[shot.path];
+      if (hit && hit.url) return hit;
+    }
+    return null;
+  }, [currentPost, cardBgSrcs, shots, shotSrcs]);
+
   useEffect(() => {
     setShotSrcs({});
     if (!currentPost) return undefined;
@@ -1038,7 +1054,30 @@ export default function BlogView() {
 
       {/* ── 읽기 뷰 ── */}
       {showDetail && currentPost && badge ? (
-        <article id="postView" aria-label="글 읽기" data-testid="post-view" data-post-id={currentPost.id}>
+        <article
+          id="postView"
+          className={heroBgSrc ? 'has-hero-bg' : undefined}
+          aria-label="글 읽기"
+          data-testid="post-view"
+          data-post-id={currentPost.id}
+        >
+          {heroBgSrc ? (
+            <div className="post-hero-bg" aria-hidden="true" data-testid="post-hero-bg">
+              <img
+                className="post-hero-bg-img"
+                src={heroBgSrc.url}
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                draggable={false}
+                data-testid="post-hero-bg-img"
+                data-cache={heroBgSrc.fromCache ? 'hit' : 'miss'}
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none';
+                }}
+              />
+            </div>
+          ) : null}
           <header className="head">
             <button className="icon-btn prj-btn" id="backBtn" type="button" aria-label="목록으로 돌아가기" onClick={() => goBlogList()}>
               ←
