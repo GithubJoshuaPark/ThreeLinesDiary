@@ -24,12 +24,17 @@ function icsEscape(s: string): string {
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
+    .replace(/\r\n|\r|\n/g, '\\n');
+}
+
+function icsOctets(s: string): number {
+  return new TextEncoder().encode(s).length;
 }
 
 function foldIcsLine(line: string): string {
   // RFC 5545 — 75 옥텟 초과 시 접기 (UTF-8 안전하게 코드포인트 단위로)
-  if (line.length <= 75) return line;
+  // 한글은 1자가 3옥텟이라 length(UTF-16 코드 단위)가 아닌 실제 옥텟 수로 판정한다(PR #45).
+  if (icsOctets(line) <= 75) return line;
   const out: string[] = [];
   let chunk = '';
   let bytes = 0;
@@ -86,15 +91,32 @@ function triggerDownload(filename: string, content: string, mime: string): void 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * 3번째 줄(내일의 우선순위)을 일정 제목·메모로 나눈다 (PR #45 — 다중 줄 보존).
+ *  · 첫 비어 있지 않은 줄 → 일정 제목(SUMMARY / text)
+ *  · 2행 이후에 빈 줄 외의 내용이 있으면 전체 3번째 줄을 `우선순위:` 블록으로
+ *    DESCRIPTION / details 에 그대로 넣어 어떤 줄도 유실되지 않게 한다.
+ */
 function priorityParts(lines: [string, string, string]) {
   const l1 = (lines[0] || '').trim();
   const l2 = (lines[1] || '').trim();
   const l3 = (lines[2] || '').trim();
-  const title = (l3.split(/\r?\n/)[0] || '').trim() || '내일의 우선순위';
+  const rawLines = l3 ? l3.split(/\r?\n/) : [];
+  const firstIdx = rawLines.findIndex((ln) => ln.trim().length > 0);
+  const firstLine = firstIdx >= 0 ? rawLines[firstIdx].trim() : '';
+  const title = firstLine || '내일의 우선순위';
+  const extraCount = firstIdx >= 0 ? rawLines.slice(firstIdx + 1).filter((ln) => ln.trim().length > 0).length : 0;
+  const hasMore = extraCount > 0;
   const memo: string[] = [];
   if (l1) memo.push('마음에 남은 것: ' + l1);
   if (l2) memo.push('감사한 것: ' + l2);
-  return { title, memo, l3 };
+  if (hasMore) memo.push('우선순위:\n' + l3);
+  return { title, memo, l3, firstLine, extraCount, hasMore };
+}
+
+function priorityPreview(firstLine: string, extraCount: number): string {
+  // 1줄이면 기존과 동일 — 2행 이상(빈 줄 제외)일 때만 `외 N줄` 을 붙인다.
+  return extraCount > 0 ? `「${firstLine}」 외 ${extraCount}줄` : `「${firstLine}」`;
 }
 
 function buildPriorityIcs(lines: [string, string, string], sourceDateKey: string): string {
@@ -167,10 +189,10 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
   const l3 = (lines[2] || '').trim();
   const nextKey = addDaysKey(activeDateKey || today, 1);
   const nextLabel = labelOfDate(dateFromKey(nextKey));
-  const firstLine = l3.split(/\r?\n/)[0] || '';
-  const icsDesc = l3
-    ? `${nextLabel} 08:30–09:00 · 「${firstLine}」`
-    : '3번째 줄에 내일의 우선순위를 적으면 내일 08:30 일정으로 담아요';
+  const priority = priorityParts(lines);
+  const firstLine = priority.firstLine;
+  const icsLine = l3 ? `${nextLabel} 08:30–09:00 · ${priorityPreview(firstLine, priority.extraCount)}` : '';
+  const icsDesc = l3 ? icsLine : '3번째 줄에 내일의 우선순위를 적으면 내일 08:30 일정으로 담아요';
 
   const collect = () => {
     flush();
@@ -329,7 +351,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
             </button>
           </div>
           <p className="cal-pick-desc" id="calPickDesc">
-            {l3 ? `${nextLabel} 08:30–09:00 · 「${firstLine}」` : ''}
+            {icsLine}
           </p>
           <div className="fs-list">
             <button
