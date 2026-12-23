@@ -255,6 +255,100 @@ html[data-theme="dark"] [data-view="blog"] .post-card-bg-img {opacity: .22;}
 [data-view="blog"] .vis-badge.vis-private {color: var(--ink);}
 [data-view="blog"] .vis-badge.vis-default {color: var(--soft);}
 html[data-theme="dark"] [data-view="blog"] .vis-badge.vis-public {border-color: rgba(62, 201, 174, .45);}
+/* PR #51 — 상세 상단 공개 범위 배지(#postVisBadge)를 작성자에게 1탭 액션 메뉴로 승격.
+   비작성자·게스트는 위 기존 정적 .vis-badge 그대로. 팝오버는 기존 글래스/라운드 톤 · 라이트/다크 대응. */
+[data-view="blog"] .vis-menu-wrap {position: relative; display: inline-flex; align-items: center; flex-shrink: 0;}
+[data-view="blog"] .vis-badge-btn {appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 3px 7px 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--past-bg);
+  font-family: inherit;
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  color: var(--soft);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition: transform .14s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease;}
+[data-view="blog"] .vis-badge-btn:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
+[data-view="blog"] .vis-badge-btn:active {transform: scale(.96);}
+[data-view="blog"] .vis-badge-btn:disabled {opacity: .6; cursor: default;}
+[data-view="blog"] .vis-badge-btn.vis-public {color: var(--accent); border-color: rgba(11, 143, 122, .38); background: var(--press);}
+[data-view="blog"] .vis-badge-btn.vis-private {color: var(--ink);}
+html[data-theme="dark"] [data-view="blog"] .vis-badge-btn.vis-public {border-color: rgba(62, 201, 174, .45);}
+[data-view="blog"] .vis-badge-btn .vis-badge-txt {min-width: 0;}
+[data-view="blog"] .vis-badge-btn .vis-badge-caret {flex: 0 0 auto; opacity: .72; transition: transform .18s ease;}
+[data-view="blog"] .vis-badge-btn.is-open .vis-badge-caret {transform: rotate(180deg);}
+[data-view="blog"] .vis-popover {position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  min-width: 192px;
+  max-width: min(268px, calc(100vw - 44px));
+  padding: 6px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .95) 0%, rgba(244, 249, 247, .90) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, .16), inset 0 1px 0 rgba(255, 255, 255, .72);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top left;
+  animation: visPopIn .16s cubic-bezier(.22, 1, .36, 1) both;}
+html[data-theme="dark"] [data-view="blog"] .vis-popover {background: linear-gradient(160deg, rgba(24, 30, 39, .98) 0%, rgba(15, 19, 26, .97) 100%);
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);}
+@keyframes visPopIn {from {opacity: 0; transform: translate3d(0, -4px, 0) scale(.97);}
+  to {opacity: 1; transform: translate3d(0, 0, 0) scale(1);}}
+[data-view="blog"] .vis-pop-item {appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(14px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .14s ease, color .14s ease;}
+[data-view="blog"] .vis-pop-item:active {background: var(--press);}
+[data-view="blog"] .vis-pop-item:focus-visible {outline: 2px solid var(--accent); outline-offset: -2px;}
+@media (hover: hover) and (pointer: fine) {
+  [data-view="blog"] .vis-pop-item:hover {background: var(--press);}
+}
+[data-view="blog"] .vis-pop-item.is-active {color: var(--accent); font-weight: 700; background: var(--press);}
+[data-view="blog"] .vis-pop-item.is-danger {color: #b3261e;}
+html[data-theme="dark"] [data-view="blog"] .vis-pop-item.is-danger {color: #ff9b8f;}
+[data-view="blog"] .vis-pop-check {flex: 0 0 auto; width: 14px; text-align: center; font-size: 13px; font-weight: 800; color: var(--accent);}
+[data-view="blog"] .vis-pop-sep {height: 1px; margin: 4px 8px; background: var(--line);}
+@media (prefers-reduced-motion: reduce) {
+  [data-view="blog"] .vis-popover {animation: none;}
+  [data-view="blog"] .vis-badge-btn .vis-badge-caret {transition: none;}
+}
 [data-view="blog"] .card-excerpt {margin: 0;
   font-size: calc(15.5px * var(--font-scale, 1));
   font-weight: 400;
