@@ -35,6 +35,11 @@ import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../
 type VisBadge = { cls: string; text: string };
 type ShotSrc = { url: string; fromCache: boolean };
 type ShotSrcs = Record<string, ShotSrc>;
+/** PR #47 — 현재 로드된 페이지에 없는 글의 직링크(`?post={id}`) 단건 조회 폴백 상태 */
+type DirectState =
+  | { id: string; status: 'loading' }
+  | { id: string; status: 'ok'; post: EssayPost }
+  | { id: string; status: 'missing' };
 
 interface PostShot {
   key: string;
@@ -180,7 +185,7 @@ export default function BlogView() {
   } = useApp();
   const essay = useEssayContext();
   const auth = useAuthContext();
-  const { posts, summary, loading } = essay;
+  const { posts, summary, loading, hasMore, loadingMore, loadMore } = essay;
   const user = auth.user;
   const uid = user?.uid || null;
 
@@ -192,7 +197,9 @@ export default function BlogView() {
   const [toggling, setToggling] = useState(false);
   const [shotSrcs, setShotSrcs] = useState<ShotSrcs>({});
   const [cardBgSrcs, setCardBgSrcs] = useState<ShotSrcs>({});
+  const [directState, setDirectState] = useState<DirectState | null>(null);
   const shareRootRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLLIElement | null>(null);
   const missingToastRef = useRef<string | null>(null);
   const authCheckedRef = useRef(false);
   const authWaitUntilRef = useRef(Date.now() + 6000);
@@ -232,15 +239,22 @@ export default function BlogView() {
   }, []);
 
   /* ── 현재 글 · 로딩 판단 ────────────────────────────────────────────── */
-  const currentPost = postId ? posts.find((p) => p.id === postId) || null : null;
+  const directForPost = postId && directState && directState.id === postId ? directState : null;
+  const currentPost = postId
+    ? posts.find((p) => p.id === postId) ||
+      (directForPost && directForPost.status === 'ok' ? directForPost.post : null)
+    : null;
   const storeIsLoading = () => {
     if (!summary.staticLoaded) return true;
-    if (!authCheckedRef.current && Date.now() < authWaitUntilRef.current) return true;
+    if (!authCheckedRef.current && auth.state.status !== 'error' && Date.now() < authWaitUntilRef.current) return true;
     return summary.firestore.status === 'loading';
   };
-  const waiting = !!postId && !currentPost && storeIsLoading();
+  /* 직링크 글을 첫 페이지에서 못 찾았으면 단건 조회(getEssay)가 끝날 때까지 로딩을 유지한다 */
+  const waiting =
+    !!postId && !currentPost && (storeIsLoading() || !directForPost || directForPost.status === 'loading');
   const showDetail = !!postId && !!currentPost;
   const showList = !showDetail && !waiting;
+  const showMore = hasMore && !blogSearch.active;
 
   /* ── 본문 인라인 사진(Step 3) · 하단 갤러리 소스 — IndexedDB 캐시 히트 우선 ───────
    *  · `![alt](storage://{path}#w={pct})` 토큰은 본문 그 자리에 지정 폭으로 렌더링
@@ -404,6 +418,58 @@ export default function BlogView() {
       showToast('글을 찾을 수 없어요', { type: 'warning' });
     }
   }, [postId, currentPost, waiting, showToast]);
+
+  /* ── 직링크 단건 조회 폴백 (PR #47) — 로드된 페이지(20건)에 없는 옛 글도 `?post=` 로 연다 ──
+   *  · 목록 로딩이 끝나고도 현재 페이지 캐시에 없으면 getEssay(id) 가 Firestore `essays/{id}` 를 단건 조회한다.
+   *  · 찾으면 directState 에 담아 상세로, 없으면 missing → 목록 + `글을 찾을 수 없어요` 토스트. */
+  useEffect(() => {
+    if (!postId) {
+      setDirectState((prev) => (prev ? null : prev));
+      return undefined;
+    }
+    if (posts.some((p) => p.id === postId)) return undefined;
+    if (storeIsLoading()) return undefined;
+    if (directState && directState.id === postId) return undefined;
+    let alive = true;
+    setDirectState({ id: postId, status: 'loading' });
+    essay
+      .getEssay(postId)
+      .then((res) => {
+        if (!alive) return;
+        if (res && res.status === 'ok' && res.post) {
+          setDirectState({ id: postId, status: 'ok', post: res.post });
+        } else {
+          setDirectState({ id: postId, status: 'missing' });
+        }
+      })
+      .catch(() => {
+        if (!alive) return;
+        setDirectState({ id: postId, status: 'missing' });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [postId, posts, directState, summary.staticLoaded, summary.firestore.status, auth.state.ready, auth.state.status, essay]);
+
+  /* ── 목록 센티넬 — 하단이 보이면 다음 20건을 이어 붙인다(PastView 와 같은 패턴) ── */
+  useEffect(() => {
+    if (!showList || !showMore || loadingMore) return undefined;
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            void loadMore();
+            break;
+          }
+        }
+      },
+      { root: null, rootMargin: '0px 0px 200px 0px', threshold: 0.01 },
+    );
+    obs.observe(sentinel);
+    return () => obs.disconnect();
+  }, [showList, showMore, loadingMore, posts.length, loadMore]);
 
   // 라이트박스 — 열려 있으면 배경 스크롤 잠금 + Esc 닫기
   useEffect(() => {
@@ -685,7 +751,31 @@ export default function BlogView() {
                 </li>
               );
             })}
+            {showMore ? (
+              <li
+                className="blog-sentinel"
+                id="blogSentinel"
+                data-testid="blog-sentinel"
+                aria-hidden="true"
+                ref={sentinelRef}
+              />
+            ) : null}
           </ol>
+          {showMore ? (
+            <button
+              className="blog-more prj-btn"
+              id="blogMoreBtn"
+              type="button"
+              data-testid="blog-more"
+              disabled={loadingMore}
+              aria-busy={loadingMore || undefined}
+              onClick={() => {
+                void loadMore();
+              }}
+            >
+              {loadingMore ? t('blogMoreLoading') || '불러오는 중…' : t('blogMore') || '더 보기'}
+            </button>
+          ) : null}
         </section>
       ) : null}
 
