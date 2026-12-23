@@ -485,6 +485,34 @@ html[data-theme="dark"] .mm-reset:hover {
   color: var(--ink, #eef1f6);
 }
 
+/* PR #55 — 새 오늘의 목표 모달: 빈 값 인라인 안내 */
+.mm-quote-card.is-invalid {
+  border-color: rgba(190, 48, 60, 0.72);
+  box-shadow: 0 0 0 3px rgba(220, 80, 90, 0.16), 0 10px 26px rgba(140, 40, 50, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme="dark"] .mm-quote-card.is-invalid {
+  border-color: rgba(248, 140, 150, 0.7);
+  box-shadow: 0 0 0 3px rgba(248, 140, 150, 0.14), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.mm-error {
+  position: relative;
+  z-index: 1;
+  margin: 12px 4px 0;
+  text-align: center;
+  font-family: inherit;
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.45;
+  color: #b4232f;
+  word-break: keep-all;
+}
+
+html[data-theme="dark"] .mm-error {
+  color: #fca5ad;
+}
+
 .mm-actions {
   display: flex;
   gap: 10px;
