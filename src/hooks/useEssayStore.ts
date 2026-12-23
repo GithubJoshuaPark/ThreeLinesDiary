@@ -30,9 +30,14 @@ export interface UseEssayStoreResult {
   summary: EssaySummary;
   total: number;
   loading: boolean;
+  /** PR #47 — 다음 페이지(20건)가 남아 있는가 · 더 불러오는 중인가 */
+  hasMore: boolean;
+  loadingMore: boolean;
   webpSupported: boolean;
   reloadAll: () => Promise<EssaySummary>;
   reloadCloud: () => Promise<EssaySummary>;
+  /** PR #47 — 다음 20건을 이어 붙인다(공개 · 내 비공개 커서 startAfter) */
+  loadMore: () => Promise<EssaySummary>;
   getEssay: (id: string) => Promise<EssayGetResult>;
   createEssay: (input: EssayCreateInput) => Promise<EssayMutationResult>;
   updateEssay: (input: EssayUpdateInput) => Promise<EssayMutationResult>;
@@ -55,6 +60,7 @@ export function useEssayStore(): UseEssayStoreResult {
   const [posts, setPosts] = useState<EssayPost[]>(() => essayStore.merged());
   const [summary, setSummary] = useState<EssaySummary>(() => essayStore.summary());
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const reloadAll = useCallback(async (): Promise<EssaySummary> => {
     setLoading(true);
@@ -78,6 +84,19 @@ export function useEssayStore(): UseEssayStoreResult {
     return s;
   }, []);
 
+  const loadMore = useCallback(async (): Promise<EssaySummary> => {
+    if (essayStore.isLoadingMoreEssays()) return essayStore.summary();
+    setLoadingMore(true);
+    try {
+      const s = await essayStore.loadMoreEssays();
+      setPosts(essayStore.merged());
+      setSummary(s);
+      return s;
+    } finally {
+      setLoadingMore(false);
+    }
+  }, []);
+
   // 첫 마운트: 정적 글(번들 포함) → Firestore 공개 글(+ 로그인 시 본인 🔒 글)
   useEffect(() => {
     void reloadAll();
@@ -89,9 +108,12 @@ export function useEssayStore(): UseEssayStoreResult {
       summary,
       total: posts.length,
       loading,
+      hasMore: essayStore.hasMoreEssays(),
+      loadingMore,
       webpSupported: supportsWebp(),
       reloadAll,
       reloadCloud,
+      loadMore,
       getEssay: essayStore.getEssay,
       createEssay: essayStore.createEssay,
       updateEssay: essayStore.updateEssay,
@@ -109,7 +131,7 @@ export function useEssayStore(): UseEssayStoreResult {
       saveAuthor: essayStore.saveAuthor,
       buildExcerpt: essayStore.buildExcerpt,
     }),
-    [posts, summary, loading, reloadAll, reloadCloud],
+    [posts, summary, loading, loadingMore, reloadAll, reloadCloud, loadMore],
   );
 }
 

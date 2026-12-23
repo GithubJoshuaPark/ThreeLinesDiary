@@ -56,6 +56,8 @@ const VISIBILITY_BATCH_MAX = 20; /* Callable `updateEssayImageVisibility` 한 �
 
 export const PRIVATE_KEY = 'tld_private_essays_v1'; /* 예전 🔒 나만보기 글 배열 (JSON) — 하위 호환으로 읽기만 */
 export const AUTHOR_KEY = 'tld_essay_author_v1'; /* 마지막으로 쓴 닉네임 (편의용) */
+/** PR #47 — Firestore `essays` 커서 페이지네이션 한 페이지 크기(공개 · 내 비공개 각각) */
+export const ESSAYS_PAGE_SIZE = 20;
 const FS_TIMEOUT_MS = 9000;
 const UPLOAD_TIMEOUT_MS = 30000;
 const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
@@ -383,9 +385,24 @@ let fbPromise: Promise<{
   fn: FirebaseModule;
   functions: unknown;
 }> | null = null;
-let cloudCache: EssayPost[] = []; /* 공개 글 + 로그인한 본인의 비공개 글 */
+let cloudCache: EssayPost[] = []; /* 공개 글 + 로그인한 본인의 비공개 글 (현재까지 로드된 페이지 누적) */
 let cloudStatus = 'idle'; /* idle | loading | ok | permission-denied | unavailable | timeout | offline | error */
 let cloudError: string | null = null;
+
+/* PR #47 — 커서 페이지네이션 상태
+ *  · 공개   : visibility == 'public' · orderBy(date desc) · orderBy(createdAt desc) · limit(20)
+ *  · 비공개 : visibility == 'private' · authorUid == uid · orderBy(date desc) · orderBy(createdAt desc) · limit(20)
+ *  두 쿼리는 joshua-24f46 `essays` 복합 인덱스 2종(READY)을 그대로 쓴다. */
+let publicCursor: AnyRecord | null = null;
+let privateCursor: AnyRecord | null = null;
+let hasMorePublic = false;
+let hasMorePrivate = false;
+let publicLoaded = false; /* 공개 첫 페이지를 성공적으로 받았는가 — 로그인 시 공개 목록 중복 조회 판정 */
+let privateLoadedUid: string | null = null; /* 비공개 첫 페이지를 받은 uid (로그아웃 시 null) */
+let loadingMore = false; /* loadMoreEssays 동시 호출 방지 */
+let cloudInitPromise: Promise<void> | null = null; /* 진행 중인 fetchCloud() (중복 조회 방지용) */
+let privateFetchPromise: Promise<void> | null = null;
+let privateFetchUid: string | null = null;
 
 type FirebaseBundle = {
   fs: FirebaseModule;
@@ -854,58 +871,267 @@ function fetchCloudDoc(id: string): Promise<EssayPost | null> {
       if ((data.trackId || TRACK) !== TRACK) return null;
       const rec = normalizeRecord(data, snap.id);
       if (rec.visibility === 'private' && !ownedByUser(rec, authUser())) return null;
-      return upsertCloudCache(rec);
+      const item = upsertCloudCache(rec);
+      emit(); /* 직링크 단건 폴백으로 찾은 글을 목록·구독자에도 반영 */
+      return item;
     });
 }
 
-/* 목록 — 누구의 것이든 🌐 공개 글 전부 + 로그인한 본인의 🔒 비공개 글 (규칙을 만족하는 두 쿼리)
- *  동시 호출(로그인 복원 중 loadAll 과 reloadCloud)이 겹쳐도 마지막 요청의 결과만 반영한다(cloudSeq). */
+/* ── 커서 페이지네이션 공통 헬퍼 (PR #47) ─────────────────────────────── */
+function buildPublicPageQuery(fb: FirebaseBundle, F: FirebaseModule): AnyRecord {
+  return F.query(
+    F.collection(fb.db, COLLECTION),
+    F.where('visibility', '==', 'public'),
+    F.orderBy('date', 'desc'),
+    F.orderBy('createdAt', 'desc'),
+    F.limit(ESSAYS_PAGE_SIZE),
+  );
+}
+
+function buildPrivatePageQuery(fb: FirebaseBundle, F: FirebaseModule, uid: string): AnyRecord {
+  return F.query(
+    F.collection(fb.db, COLLECTION),
+    F.where('visibility', '==', 'private'),
+    F.where('authorUid', '==', uid),
+    F.orderBy('date', 'desc'),
+    F.orderBy('createdAt', 'desc'),
+    F.limit(ESSAYS_PAGE_SIZE),
+  );
+}
+
+function pageDocs(snap: AnyRecord): AnyRecord[] {
+  return snap && Array.isArray(snap.docs) ? (snap.docs as AnyRecord[]) : [];
+}
+
+function pageCursor(snap: AnyRecord): AnyRecord | null {
+  const docs = pageDocs(snap);
+  return docs.length ? docs[docs.length - 1] : null;
+}
+
+function docsToCloudPosts(snap: AnyRecord, user: { uid?: string } | null): EssayPost[] {
+  const out: EssayPost[] = [];
+  for (const docSnap of pageDocs(snap)) {
+    const data = (docSnap && docSnap.data && docSnap.data()) || {};
+    if ((data.trackId || TRACK) !== TRACK) continue;
+    const rec = normalizeRecord(data, docSnap.id);
+    if (rec.visibility === 'private' && !ownedByUser(rec, user)) continue;
+    out.push(withSource(rec, rec.visibility === 'public' ? 'public' : 'private', 'cloud'));
+  }
+  return out;
+}
+
+/* ID 기준 중복 제거(Map) — 앞선 그룹의 항목을 우선 유지 */
+function mergeCloudPosts(...groups: EssayPost[][]): EssayPost[] {
+  const byId = new Map<string, EssayPost>();
+  for (const group of groups) {
+    for (const p of group) {
+      if (!p || !p.id || byId.has(p.id)) continue;
+      byId.set(p.id, p);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/* 첫 페이지 — 공개 1페이지 + (auth 가 이미 복원됐으면) 내 비공개 1페이지를 함께 읽는다.
+ *  auth 복원이 늦으면 공개만 먼저 읽고, 로그인 이벤트의 reloadCloud 가 비공개만 추가 조회한다(공개 중복 조회 0).
+ *  동시 호출이 겹쳐도 마지막 요청의 결과만 반영한다(cloudSeq). */
 let cloudSeq = 0;
 function fetchCloud(): Promise<EssayPost[]> {
   const seq = ++cloudSeq;
   cloudStatus = 'loading';
-  return loadFirebase()
+  const run = loadFirebase()
     .then((fb) => {
       const F = fb.fs;
-      const col = F.collection(fb.db, COLLECTION);
-      const jobs: Array<Promise<AnyRecord>> = [
-        withTimeout(F.getDocs(F.query(col, F.where('visibility', '==', 'public'))), FS_TIMEOUT_MS),
-      ];
       const u = authUser();
+      const jobs: Array<Promise<{ kind: 'public' | 'private'; snap: AnyRecord }>> = [
+        withTimeout(F.getDocs(buildPublicPageQuery(fb, F)), FS_TIMEOUT_MS).then((snap: AnyRecord) => ({
+          kind: 'public' as const,
+          snap,
+        })),
+      ];
       if (u) {
         jobs.push(
-          withTimeout(
-            F.getDocs(F.query(col, F.where('visibility', '==', 'private'), F.where('authorUid', '==', u.uid))),
-            FS_TIMEOUT_MS,
-          ),
+          withTimeout(F.getDocs(buildPrivatePageQuery(fb, F, u.uid)), FS_TIMEOUT_MS).then((snap: AnyRecord) => ({
+            kind: 'private' as const,
+            snap,
+          })),
         );
       }
-      return Promise.all(jobs).then((snaps) => ({ snaps, user: u }));
+      return Promise.all(jobs).then((res) => ({ res, user: u }));
     })
-    .then((res) => {
+    .then(({ res, user }) => {
       if (seq !== cloudSeq) return cloudCache; /* 뒤늦게 도착한 이전 요청 결과는 버린다 */
-      const out: EssayPost[] = [];
-      res.snaps.forEach((snap: AnyRecord) => {
-        snap.forEach((docSnap: AnyRecord) => {
-          const data = docSnap.data() || {};
-          if ((data.trackId || TRACK) !== TRACK) return;
-          const rec = normalizeRecord(data, docSnap.id);
-          if (rec.visibility === 'private' && !ownedByUser(rec, res.user)) return;
-          out.push(withSource(rec, rec.visibility === 'public' ? 'public' : 'private', 'cloud'));
-        });
+      let publicPosts: EssayPost[] = [];
+      let privatePosts: EssayPost[] = [];
+      let pubSnap: AnyRecord | null = null;
+      let privSnap: AnyRecord | null = null;
+      res.forEach(({ kind, snap }) => {
+        if (kind === 'public') pubSnap = snap;
+        else if (kind === 'private') privSnap = snap;
       });
-      cloudCache = out;
+      if (pubSnap) {
+        publicPosts = docsToCloudPosts(pubSnap, user);
+        publicCursor = pageCursor(pubSnap);
+        hasMorePublic = pageDocs(pubSnap).length === ESSAYS_PAGE_SIZE;
+        publicLoaded = true;
+      }
+      if (privSnap && user) {
+        privatePosts = docsToCloudPosts(privSnap, user);
+        privateCursor = pageCursor(privSnap);
+        hasMorePrivate = pageDocs(privSnap).length === ESSAYS_PAGE_SIZE;
+        privateLoadedUid = user.uid;
+      } else {
+        privateCursor = null;
+        hasMorePrivate = false;
+        privateLoadedUid = null;
+      }
+      loadingMore = false;
+      cloudCache = mergeCloudPosts(publicPosts, privatePosts);
       cloudStatus = 'ok';
       cloudError = null;
-      return out;
+      return cloudCache;
     })
     .catch((err) => {
       if (seq !== cloudSeq) return cloudCache;
       cloudStatus = classifyFsError(err);
       cloudError = String((err && err.message) || err);
       cloudCache = [];
+      publicLoaded = false;
+      publicCursor = null;
+      privateCursor = null;
+      hasMorePublic = false;
+      hasMorePrivate = false;
+      privateLoadedUid = null;
+      loadingMore = false;
       return [];
     });
+  cloudInitPromise = run
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .then(() => {
+      cloudInitPromise = null;
+    });
+  return run;
+}
+
+/* 로그인 직후 내 🔒 비공개 첫 페이지만 추가 조회 — 이미 받은 공개 목록은 다시 읽지 않는다(PR #47). */
+function fetchPrivateFirstPage(uid: string): Promise<void> {
+  if (privateFetchPromise && privateFetchUid === uid) return privateFetchPromise;
+  const seq = ++cloudSeq;
+  privateFetchUid = uid;
+  const run = loadFirebase()
+    .then((fb) => {
+      const F = fb.fs;
+      return withTimeout(F.getDocs(buildPrivatePageQuery(fb, F, uid)), FS_TIMEOUT_MS);
+    })
+    .then((snap: AnyRecord) => {
+      if (seq !== cloudSeq) return;
+      const u = authUser();
+      if (!u || u.uid !== uid) return;
+      const posts = docsToCloudPosts(snap, u);
+      cloudCache = mergeCloudPosts(
+        cloudCache.filter((p) => p.source !== 'private'),
+        posts,
+      );
+      privateCursor = pageCursor(snap);
+      hasMorePrivate = pageDocs(snap).length === ESSAYS_PAGE_SIZE;
+      privateLoadedUid = uid;
+      cloudStatus = 'ok';
+      cloudError = null;
+    })
+    .catch((err) => {
+      if (seq !== cloudSeq) return;
+      /* 공개 목록은 이미 표시 중이므로 상태를 무너뜨리지 않고 오류만 기록한다 */
+      cloudError = String((err && err.message) || err);
+    });
+  privateFetchPromise = run
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .then(() => {
+      if (privateFetchUid === uid) {
+        privateFetchPromise = null;
+        privateFetchUid = null;
+      }
+    });
+  return privateFetchPromise;
+}
+
+/* 다음 20건을 이어 붙인다 — 공개·내 비공개 커서를 각각 startAfter 로 진행하고 ID 기준 중복을 제거한다. */
+export function loadMoreEssays(): Promise<EssaySummary> {
+  const u = authUser();
+  const wantPublic = publicLoaded && hasMorePublic && !!publicCursor;
+  const wantPrivate = !!u && hasMorePrivate && !!privateCursor && privateLoadedUid === u.uid;
+  if (loadingMore || cloudStatus !== 'ok' || (!wantPublic && !wantPrivate)) {
+    return Promise.resolve(summary());
+  }
+  loadingMore = true;
+  const seq = cloudSeq;
+  return loadFirebase()
+    .then((fb) => {
+      const F = fb.fs;
+      const jobs: Array<Promise<{ kind: 'public' | 'private'; snap: AnyRecord }>> = [];
+      if (wantPublic && publicCursor) {
+        jobs.push(
+          withTimeout(F.getDocs(F.query(buildPublicPageQuery(fb, F), F.startAfter(publicCursor))), FS_TIMEOUT_MS).then(
+            (snap: AnyRecord) => ({ kind: 'public' as const, snap }),
+          ),
+        );
+      }
+      if (wantPrivate && privateCursor && u) {
+        jobs.push(
+          withTimeout(
+            F.getDocs(F.query(buildPrivatePageQuery(fb, F, u.uid), F.startAfter(privateCursor))),
+            FS_TIMEOUT_MS,
+          ).then((snap: AnyRecord) => ({ kind: 'private' as const, snap })),
+        );
+      }
+      return Promise.all(jobs).then((res) => ({ res, user: u }));
+    })
+    .then(({ res, user }) => {
+      if (seq !== cloudSeq) return;
+      const nextPublic: EssayPost[] = [];
+      const nextPrivate: EssayPost[] = [];
+      res.forEach(({ kind, snap }) => {
+        const docs = pageDocs(snap);
+        const posts = docsToCloudPosts(snap, user);
+        if (kind === 'public') {
+          publicCursor = pageCursor(snap);
+          hasMorePublic = docs.length === ESSAYS_PAGE_SIZE;
+          nextPublic.push(...posts);
+        } else {
+          privateCursor = pageCursor(snap);
+          hasMorePrivate = docs.length === ESSAYS_PAGE_SIZE;
+          nextPrivate.push(...posts);
+        }
+      });
+      cloudCache = mergeCloudPosts(cloudCache, nextPublic, nextPrivate);
+      cloudError = null;
+      emit();
+    })
+    .catch((err) => {
+      if (seq !== cloudSeq) return;
+      cloudError = String((err && err.message) || err);
+    })
+    .then(() => {
+      loadingMore = false;
+      return summary();
+    });
+}
+
+/* UI용 상태 조회 — 공개 또는 (로그인 시) 내 비공개에 다음 페이지가 남아 있는가 */
+export function hasMoreEssays(): boolean {
+  const u = authUser();
+  const pub = publicLoaded && hasMorePublic;
+  const priv = !!(u && privateLoadedUid === u.uid && hasMorePrivate);
+  return pub || priv;
+}
+
+export function isLoadingMoreEssays(): boolean {
+  return loadingMore;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1020,8 +1246,33 @@ export function loadAll(onUpdate?: (posts: EssayPost[], sum: EssaySummary) => vo
     });
 }
 
-/* 로그인·로그아웃 뒤 Firestore 목록 다시 불러오기 (🌐 공개 + 본인 🔒 비공개) */
+/* 로그인·로그아웃 뒤 Firestore 목록 갱신 — PR #47 부터 공개 목록 재조회 0회.
+ *  · 로그인  : 이미 받은 공개 페이지는 그대로 두고 '내 🔒 비공개' 첫 페이지만 추가 조회
+ *  · 로그아웃: 캐시에서 비공개 글만 제거(네트워크 0)
+ *  · 아직 공개 첫 페이지가 없거나(로딩 중·실패) 있을 때만 fetchCloud() 로 처음부터 읽는다. */
 export function reloadCloud(): Promise<EssaySummary> {
+  if (!publicLoaded && cloudInitPromise) return cloudInitPromise.then(() => reloadCloud());
+  const u = authUser();
+  if (publicLoaded && cloudStatus === 'ok') {
+    if (u) {
+      if (privateLoadedUid === u.uid) {
+        emit();
+        return Promise.resolve(summary());
+      }
+      return fetchPrivateFirstPage(u.uid).then(() => {
+        emit();
+        return summary();
+      });
+    }
+    if (privateLoadedUid !== null || cloudCache.some((p) => p.source === 'private')) {
+      cloudCache = cloudCache.filter((p) => p.source !== 'private');
+      privateCursor = null;
+      hasMorePrivate = false;
+      privateLoadedUid = null;
+      emit();
+    }
+    return Promise.resolve(summary());
+  }
   return fetchCloud().then(() => {
     emit();
     return summary();
@@ -1458,6 +1709,7 @@ export const EssayStore = {
   FIREBASE_SDK_VERSION: '11.10.0',
   COLLECTION,
   TRACK,
+  ESSAYS_PAGE_SIZE,
   PRIVATE_KEY,
   AUTHOR_KEY,
   LIMITS,
@@ -1473,6 +1725,9 @@ export const EssayStore = {
   imagePublicUrl,
   loadAll,
   reloadCloud,
+  loadMoreEssays,
+  hasMoreEssays,
+  isLoadingMoreEssays,
   refresh,
   merged,
   summary,
