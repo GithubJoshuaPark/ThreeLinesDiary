@@ -193,7 +193,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 ) : null}
                 {showBlog ? (
                   <button type="button" className="app-more-item" data-testid="more-blog" onClick={onBlog}>
-                    <span className="app-more-label">{t('moreBlog') || '✍️ 긴 글'}</span>
+                    <span className="app-more-label">{t('moreBlog') || '✍️ 긴 글 (여백의 기록)'}</span>
                     <span className="app-more-chev" aria-hidden="true">
                       ›
                     </span>
