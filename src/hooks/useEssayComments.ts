@@ -8,10 +8,17 @@
  *  · 추가(addComment)  : authorUid == 로그인 uid · author 1~30자 · body 1~1,000자(trim)
  *  · 수정(updateComment): body · author · updatedAt(serverTimestamp) 만 갱신 (authorUid · createdAt 불변)
  *  · 삭제(deleteComment): 댓글 작성자(uid === comment.authorUid) 또는 원글 작성자(uid === essay.authorUid)
- *  · 구독: onSnapshot 으로 실시간 반영 → 최신순 정렬(serverTimestamp 반영 전 낙관 댓글은 맨 위)
+ *  · 구독: onSnapshot 은 `query(col, orderBy('createdAt','desc'), limit(COMMENTS_PAGE_SIZE=20))` 으로
+ *    최신 COMMENTS_PAGE_SIZE 건만 실시간 반영한다(무제한 컬렉션 구독 금지 — 단일 필드 createdAt 정렬은
+ *    Firestore 자동 단일 필드 인덱스를 쓰므로 복합 인덱스/IAM 작업 0). serverTimestamp 반영 전 낙관 댓글은 맨 위.
+ *  · 페이지네이션(PR #50): `loadMore()` 가 최신 창의 마지막 문서 커서(lastDoc)로 `startAfter(cursor)` +
+ *    `limit(COMMENTS_PAGE_SIZE)` 를 한 번 더 읽어 과거 댓글(`olderComments`)에 이어 붙인다. 실시간 최신 창
+ *    (`liveComments`)과 ID 기준 중복 제거·병합해 최신순 정렬 반환 · 응답이 PAGE_SIZE 보다 적으면 hasMore=false.
+ *    새 댓글이 들어와 최신 창 밖으로 밀려난 댓글은 olderComments 에 보존하고, 서버에서 삭제된 댓글은
+ *    더 오래된 쪽에서도 제거한다. 글이 바뀌면(essayId) olderComments · hasMore · 커서를 모두 초기화한다.
  *  · 공개글(isPublic !== private)에서만 구독한다 — 비공개 글은 구독·렌더 모두 하지 않는다.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { loadFirebase } from '../lib/essayStore';
@@ -28,6 +35,8 @@ type FirebaseModule = any;
 type AnyRecord = Record<string, any>;
 
 export const COMMENTS_COLLECTION = 'comments';
+/** 한 페이지에 읽는 댓글 수 — 실시간 최신 창(limit) · loadMore(limit) 공용 */
+export const COMMENTS_PAGE_SIZE = 20;
 const COMMENTS_TIMEOUT_MS = 12000;
 
 export type EssayCommentErrorCode =
@@ -60,6 +69,12 @@ export interface UseEssayCommentsResult {
   user: AuthUser | null;
   /** 로그인 사용자의 댓글 작성자 이름 (displayName → 이메일 앞부분 → fallback, 30자) */
   authorName: string;
+  /** loadMore() 로 더 읽을 과거 댓글이 남아 있는지 (실시간 최신 창이 PAGE_SIZE 미만이면 false) */
+  hasMore: boolean;
+  /** loadMore() 요청 진행 중 */
+  loadingMore: boolean;
+  /** 커서(lastDoc) 다음 페이지(COMMENTS_PAGE_SIZE)를 읽어 과거 댓글에 이어 붙인다 */
+  loadMore: () => Promise<void>;
   addComment: (body: string) => Promise<void>;
   updateComment: (commentId: string, body: string) => Promise<void>;
   deleteComment: (commentId: string) => Promise<void>;
@@ -126,17 +141,32 @@ function normalizeComment(id: string, data: AnyRecord): EssayComment {
   };
 }
 
-/** 최신순 정렬 — serverTimestamp 반영 전(createdAt === null) 낙관 댓글은 맨 위 */
+/** 최신순 비교 — 음수면 a 가 더 위(최신). serverTimestamp 반영 전(createdAt === null) 낙관 댓글은 맨 위 */
+function compareComments(a: EssayComment, b: EssayComment): number {
+  const at = a.createdAt;
+  const bt = b.createdAt;
+  if (at === null && bt === null) return a.id < b.id ? 1 : -1;
+  if (at === null) return -1;
+  if (bt === null) return 1;
+  if (bt !== at) return bt - at;
+  return a.id < b.id ? 1 : -1;
+}
+
+/** 최신순 정렬(새 배열 반환) */
 function sortComments(list: EssayComment[]): EssayComment[] {
-  return list.sort((a, b) => {
-    const at = a.createdAt;
-    const bt = b.createdAt;
-    if (at === null && bt === null) return a.id < b.id ? 1 : -1;
-    if (at === null) return -1;
-    if (bt === null) return 1;
-    if (bt !== at) return bt - at;
-    return a.id < b.id ? 1 : -1;
-  });
+  return [...list].sort(compareComments);
+}
+
+/** ID 기준 중복 제거 — 뒤에 온 항목이 앞의 같은 ID 를 덮어쓴다 */
+function dedupeById(list: EssayComment[]): EssayComment[] {
+  const map = new Map<string, EssayComment>();
+  for (const c of list) map.set(c.id, c);
+  return Array.from(map.values());
+}
+
+/** 실시간 최신 창(live) + 과거 페이지(older) → ID 중복 제거 후 최신순 */
+function mergeComments(live: EssayComment[], older: EssayComment[]): EssayComment[] {
+  return sortComments(dedupeById([...older, ...live]));
 }
 
 function withTimeout<T>(promise: Promise<T> | T, ms: number): Promise<T> {
@@ -173,7 +203,10 @@ export function useEssayComments(essayId: string | null | undefined, isPublic: b
   const auth = useAuthContext();
   const { t } = useApp();
   const user = auth.user;
-  const [comments, setComments] = useState<EssayComment[]>([]);
+  const [liveComments, setLiveComments] = useState<EssayComment[]>([]);
+  const [olderComments, setOlderComments] = useState<EssayComment[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<EssayCommentErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,46 +214,101 @@ export function useEssayComments(essayId: string | null | undefined, isPublic: b
   const id = String(essayId || '');
   const enabled = !!id && isPublic;
 
-  /* 실시간 구독 — 컬렉션 전체를 받아 클라이언트에서 최신순 정렬(단일 필드 인덱스 불필요 · 낙관 댓글 포함) */
+  /* 최신 창·과거 페이지·커서는 콜백(loadMore · onSnapshot)에서 최신 값을 읽어야 해서 ref 로 들고 있는다. */
+  const liveRef = useRef<EssayComment[]>([]);
+  const olderRef = useRef<EssayComment[]>([]);
+  const lastDocRef = useRef<AnyRecord | null>(null);
+  const hasMoreRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  /* loadMore 가 응답 < PAGE_SIZE 로 끝을 확인했는지 — 이후 실시간 스냅샷이 와도 hasMore 를 되살리지 않는다 */
+  const exhaustedRef = useRef(false);
+  /* 구독 세대 — 글이 바뀌면 증가시켜 뒤늦게 도착한 loadMore 응답을 버린다 */
+  const genRef = useRef(0);
+
+  const comments = useMemo(() => mergeComments(liveComments, olderComments), [liveComments, olderComments]);
+
+  /* 실시간 구독 — 최신 COMMENTS_PAGE_SIZE 건만(무제한 onSnapshot 금지).
+     createdAt 단일 필드 내림차순이라 Firestore 자동 단일 필드 인덱스로 동작한다(복합 인덱스 불필요). */
   useEffect(() => {
+    const gen = ++genRef.current;
+    liveRef.current = [];
+    olderRef.current = [];
+    lastDocRef.current = null;
+    hasMoreRef.current = false;
+    loadingMoreRef.current = false;
+    exhaustedRef.current = false;
+    setLiveComments([]);
+    setOlderComments([]);
+    setHasMore(false);
+    setLoadingMore(false);
+
     if (!enabled) {
-      setComments([]);
       setLoading(false);
       setError(null);
       return undefined;
     }
     let alive = true;
     let unsubscribe: (() => void) | null = null;
-    setComments([]);
     setLoading(true);
     setError(null);
 
+    const applyOlder = (list: EssayComment[]) => {
+      olderRef.current = list;
+      setOlderComments(list);
+    };
+
     loadFirebase()
       .then((fb) => {
-        if (!alive) return;
+        if (!alive || gen !== genRef.current) return;
         const F: FirebaseModule = fb.fs;
         const col = F.collection(fb.db, 'essays', id, COMMENTS_COLLECTION);
+        const q = F.query(col, F.orderBy('createdAt', 'desc'), F.limit(COMMENTS_PAGE_SIZE));
         unsubscribe = F.onSnapshot(
-          col,
+          q,
           (snap: AnyRecord) => {
-            if (!alive) return;
+            if (!alive || gen !== genRef.current) return;
             const list: EssayComment[] = [];
             snap.forEach((docSnap: AnyRecord) => {
               list.push(normalizeComment(String(docSnap.id), (docSnap.data() || {}) as AnyRecord));
             });
-            setComments(sortComments(list));
+            const sorted = sortComments(list);
+            const prev = liveRef.current;
+            const nextIds = new Set(sorted.map((c) => c.id));
+            const prevIds = new Set(prev.map((c) => c.id));
+            const removed = prev.filter((c) => !nextIds.has(c.id));
+            if (removed.length) {
+              /* 새 댓글이 창 맨 위에 들어와 오래된 댓글이 밀려난 것인지(보존) vs 서버에서 삭제된 것인지(제거) */
+              const topPrev = prev[0];
+              const added = sorted.filter((c) => !prevIds.has(c.id));
+              const newArrived = added.some((c) => !topPrev || compareComments(c, topPrev) < 0);
+              if (newArrived) {
+                applyOlder(dedupeById([...olderRef.current, ...removed]));
+              } else {
+                const removedIds = new Set(removed.map((c) => c.id));
+                const nextOlder = olderRef.current.filter((c) => !removedIds.has(c.id));
+                if (nextOlder.length !== olderRef.current.length) applyOlder(nextOlder);
+              }
+            }
+            liveRef.current = sorted;
+            setLiveComments(sorted);
+            /* 커서: 최신 창의 마지막(가장 오래된) 문서 */
+            const docs: AnyRecord[] = Array.isArray(snap.docs) ? snap.docs : [];
+            lastDocRef.current = docs.length ? docs[docs.length - 1] : null;
+            const more = sorted.length >= COMMENTS_PAGE_SIZE && !!lastDocRef.current && !exhaustedRef.current;
+            hasMoreRef.current = more;
+            setHasMore(more);
             setLoading(false);
             setError(null);
           },
           (err: unknown) => {
-            if (!alive) return;
+            if (!alive || gen !== genRef.current) return;
             setLoading(false);
             setError(commentErrorCode(err));
           },
         );
       })
       .catch((err: unknown) => {
-        if (!alive) return;
+        if (!alive || gen !== genRef.current) return;
         setLoading(false);
         setError(commentErrorCode(err));
       });
@@ -235,6 +323,44 @@ export function useEssayComments(essayId: string | null | undefined, isPublic: b
         }
       }
     };
+  }, [enabled, id]);
+
+  const loadMore = useCallback(async (): Promise<void> => {
+    if (!enabled) return;
+    if (loadingMoreRef.current || !hasMoreRef.current) return;
+    const cursor = lastDocRef.current;
+    if (!cursor) return;
+    const gen = genRef.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const fb = await loadFirebase();
+      if (gen !== genRef.current) return;
+      const F: FirebaseModule = fb.fs;
+      const col = F.collection(fb.db, 'essays', id, COMMENTS_COLLECTION);
+      const q = F.query(col, F.orderBy('createdAt', 'desc'), F.startAfter(cursor), F.limit(COMMENTS_PAGE_SIZE));
+      const snap: AnyRecord = await F.getDocs(q);
+      if (gen !== genRef.current) return;
+      const list: EssayComment[] = [];
+      snap.forEach((docSnap: AnyRecord) => {
+        list.push(normalizeComment(String(docSnap.id), (docSnap.data() || {}) as AnyRecord));
+      });
+      const docs: AnyRecord[] = Array.isArray(snap.docs) ? snap.docs : [];
+      if (docs.length) lastDocRef.current = docs[docs.length - 1];
+      olderRef.current = dedupeById([...olderRef.current, ...list]);
+      setOlderComments(olderRef.current);
+      if (list.length < COMMENTS_PAGE_SIZE) exhaustedRef.current = true;
+      const more = list.length >= COMMENTS_PAGE_SIZE && !exhaustedRef.current;
+      hasMoreRef.current = more;
+      setHasMore(more);
+    } catch {
+      /* 실패하면 hasMore 를 유지해 버튼으로 다시 시도할 수 있게 둔다 */
+    } finally {
+      if (gen === genRef.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
+    }
   }, [enabled, id]);
 
   const authorName = commentAuthorName(user, t('commentsAnon'));
@@ -324,6 +450,9 @@ export function useEssayComments(essayId: string | null | undefined, isPublic: b
     signedIn: !!user && !!user.uid,
     user,
     authorName,
+    hasMore,
+    loadingMore,
+    loadMore,
     addComment,
     updateComment,
     deleteComment,

@@ -8,6 +8,7 @@
  *  · 비로그인: 안내 행 + `로그인하고 댓글 남기기` 버튼 → 공통 AuthModal(useApp().openAuth)
  *  · 목록: 아바타 · 작성자 · 시간(`방금 전` · `N분 전` · `YYYY.MM.DD` + `수정됨`) · 본문(overflow-wrap: anywhere)
  *           본인 댓글 `수정`/`삭제`(두 번 눌러 확인) · 원글 작성자 `삭제`
+ *  · 목록 하단: `hasMore` 일 때 기존 `.blog-more` 스타일(`댓글 더 보기` · `loadingMore` 시 `불러오는 중…` 비활성) — PR #50
  *  · 라이트/다크 · --app-font 상속 · 극단적 UI 단순화 · 390px 가로 넘침 0
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -102,6 +103,9 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
     signedIn,
     user,
     authorName,
+    hasMore,
+    loadingMore,
+    loadMore,
     addComment,
     updateComment,
     deleteComment,
@@ -358,6 +362,7 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
           {t('commentsEmpty')}
         </p>
       ) : (
+        <>
         <ul className="cm-list" id="commentList" aria-label={t('commentsListAria')} data-testid="comment-list">
           {comments.map((comment) => {
             const own = !!uid && comment.authorUid === uid;
@@ -468,6 +473,23 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
             );
           })}
         </ul>
+        {hasMore ? (
+          <button
+            type="button"
+            className="blog-more cm-more prj-btn"
+            id="commentsMoreBtn"
+            data-testid="comments-more"
+            aria-controls="commentList"
+            disabled={loadingMore}
+            aria-busy={loadingMore || undefined}
+            onClick={() => {
+              void loadMore();
+            }}
+          >
+            {loadingMore ? t('commentsMoreLoading') || '불러오는 중…' : t('commentsMore') || '댓글 더 보기'}
+          </button>
+        ) : null}
+        </>
       )}
     </section>
   );
