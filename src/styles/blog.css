@@ -185,6 +185,8 @@ html[data-boot="post"] [data-view="blog"] #postLoading {display: block !importan
 @keyframes rise {from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }}
 [data-view="blog"] .post-card {display: block;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 168px;
   padding: 24px 22px 22px;
   border-radius: 22px;
   background: var(--glass);

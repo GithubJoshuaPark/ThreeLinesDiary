@@ -93,6 +93,16 @@ interface CardHeaderImage {
 
 const INLINE_HTTPS_IMAGE_RE = /!\[[^\]]*\]\((https?:\/\/[^)\s#]+)(?:#[^)]*)?\)/;
 
+/** PR #48 — 목록 카드 대표 이미지의 `postId + key` 단위 로드 상태(재요청·깜빡임 방지) */
+interface CardBgEntry {
+  /** 대표 이미지 캐시 키 — Storage path 또는 직접 https 주소 */
+  key: string;
+  /** object URL 이면 정리용으로 보관 — 직접 https 주소는 null */
+  url: string | null;
+  fromCache: boolean;
+  loaded: boolean;
+}
+
 function firstCardImage(post: EssayPost): CardHeaderImage | null {
   const body = String(post.body || '');
   const tokens = parseInlineImageTokens(body);
@@ -199,7 +209,15 @@ export default function BlogView() {
   const [cardBgSrcs, setCardBgSrcs] = useState<ShotSrcs>({});
   const [directState, setDirectState] = useState<DirectState | null>(null);
   const shareRootRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLLIElement | null>(null);
+  /* PR #48 — 목록 카드 대표 이미지 지연 로딩 상태 · DOM object URL 단일 정리 지점 */
+  const cardBgSrcsRef = useRef<ShotSrcs>({});
+  const cardBgEntriesRef = useRef<Map<string, CardBgEntry>>(new Map());
+  const cardHeaderImagesRef = useRef<Record<string, CardHeaderImage>>({});
+  const postByIdRef = useRef<Map<string, EssayPost>>(new Map());
+  const essayRef = useRef(essay);
+  essayRef.current = essay;
   const missingToastRef = useRef<string | null>(null);
   const authCheckedRef = useRef(false);
   const authWaitUntilRef = useRef(Date.now() + 6000);
@@ -331,10 +349,10 @@ export default function BlogView() {
         .then((res: ImageCacheResolved | null) => {
           if (!res || !res.url) return;
           if (!alive) {
-            if (res.fromCache) revokeDisplayUrl(res.url);
+            revokeDisplayUrl(res.url);
             return;
           }
-          if (res.fromCache) created.push(res.url);
+          created.push(res.url);
           setShotSrcs((prev) => ({ ...prev, [path]: { url: res.url, fromCache: res.fromCache } }));
         })
         .catch(() => undefined);
@@ -345,8 +363,12 @@ export default function BlogView() {
     };
   }, [essay, currentPost, inlineTokens, galleryImages, imageByPath]);
 
-  /* ── 목록 카드 첫 이미지 헤더 배경 — IndexedDB 캐시 히트 우선 · 언마운트 시 object URL 정리
-   *    (상세 보기 인라인 사진과 같은 essay.getImageDisplayUrl · PickleImageCache 경로 · PR #26) */
+  /* ── 목록 카드 첫 이미지 헤더 배경 — IndexedDB 캐시 히트 우선 · 뷰포트 지연 로딩 (PR #26 → PR #48)
+   *  · PR #48: 모든 카드를 한꺼번에 요청하지 않고 IntersectionObserver(rootMargin 250px)로
+   *    화면에 가까워진 카드(`data-post-id`)만 essay.getImageDisplayUrl() 을 호출한다.
+   *  · postId+key 를 cardBgEntriesRef 로 추적해 `더 보기` 로 페이지가 붙어도 기존 카드의
+   *    object URL 을 재요청/초기화하지 않는다(깜빡임 0). 키가 바뀐 글(수정 등)만 다시 로드한다.
+   *  · 목록에서 사라진(!currentKeys.has) 항목과 BlogView 언마운트 시에만 revokeDisplayUrl() 로 정리한다. */
   const cardHeaderImages = useMemo(() => {
     const map: Record<string, CardHeaderImage> = {};
     visiblePosts.forEach((post) => {
@@ -355,57 +377,142 @@ export default function BlogView() {
     });
     return map;
   }, [visiblePosts]);
-  const cardBgSignature = useMemo(
-    () => Object.keys(cardHeaderImages).map((id) => id + '|' + cardHeaderImages[id].key).join('\n'),
-    [cardHeaderImages],
-  );
-  const cardHeaderImagesRef = useRef<Record<string, CardHeaderImage>>({});
   cardHeaderImagesRef.current = cardHeaderImages;
+  const postById = useMemo(() => new Map(posts.map((p) => [p.id, p] as const)), [posts]);
+  postByIdRef.current = postById;
 
-  useEffect(() => {
-    setCardBgSrcs({});
-    if (!showList) return undefined;
-    const entries = Object.entries(cardHeaderImagesRef.current);
-    if (!entries.length) return undefined;
-    const postById = new Map(posts.map((p) => [p.id, p] as const));
-    let alive = true;
-    const created: string[] = [];
-    entries.forEach(([postId, header]) => {
+  const setCardBg = useCallback((postId: string, src: ShotSrc | null) => {
+    const cur = cardBgSrcsRef.current;
+    if (src) {
+      const prev = cur[postId];
+      if (prev && prev.url === src.url && prev.fromCache === src.fromCache) return;
+      const next = { ...cur, [postId]: src };
+      cardBgSrcsRef.current = next;
+      setCardBgSrcs(next);
+      return;
+    }
+    if (!cur[postId]) return;
+    const next = { ...cur };
+    delete next[postId];
+    cardBgSrcsRef.current = next;
+    setCardBgSrcs(next);
+  }, []);
+
+  /** 항목 제거(검색으로 사라짐 · 키 변경 · 언마운트) — object URL 만 정확히 1회 정리한다 */
+  const releaseCardBgEntry = useCallback(
+    (postId: string) => {
+      const entry = cardBgEntriesRef.current.get(postId);
+      if (!entry) return;
+      cardBgEntriesRef.current.delete(postId);
+      if (entry.url) revokeDisplayUrl(entry.url);
+      setCardBg(postId, null);
+    },
+    [setCardBg],
+  );
+
+  /** 카드 1장의 대표 이미지를 (아직 로드 전일 때만) 불러온다 — observer 콜백에서 호출 */
+  const loadCardBg = useCallback(
+    (postId: string) => {
+      const header = cardHeaderImagesRef.current[postId];
+      if (!header) return;
+      const existing = cardBgEntriesRef.current.get(postId);
+      /* 이미 로드 완료했거나 진행 중인 postId+key — 재요청 0 */
+      if (existing && existing.key === header.key) return;
+      /* 대표 이미지 key 가 바뀐 글(수정 등)만 기존 항목을 정리하고 새로 로드 */
+      if (existing) releaseCardBgEntry(postId);
       if (header.directUrl) {
-        const url = header.directUrl;
-        setCardBgSrcs((prev) => ({ ...prev, [postId]: { url, fromCache: false } }));
+        cardBgEntriesRef.current.set(postId, { key: header.key, url: null, fromCache: false, loaded: true });
+        setCardBg(postId, { url: header.directUrl, fromCache: false });
         return;
       }
-      const post = postById.get(postId);
+      const post = postByIdRef.current.get(postId);
       if (!post) return;
-      essay
+      const entry: CardBgEntry = { key: header.key, url: null, fromCache: false, loaded: false };
+      cardBgEntriesRef.current.set(postId, entry);
+      essayRef.current
         .getImageDisplayUrl(post, header.meta)
         .then((res: ImageCacheResolved | null) => {
-          if (!res || !res.url) return;
-          if (!alive) {
+          if (!res || !res.url) {
+            if (cardBgEntriesRef.current.get(postId) === entry) cardBgEntriesRef.current.delete(postId);
+            return;
+          }
+          const stillCurrent =
+            cardBgEntriesRef.current.get(postId) === entry &&
+            cardHeaderImagesRef.current[postId]?.key === header.key;
+          if (!stillCurrent) {
+            /* 그사이 목록에서 사라졌거나 key 가 바뀜 — 늦게 도착한 object URL 정리 */
             revokeDisplayUrl(res.url);
             return;
           }
-          created.push(res.url);
-          setCardBgSrcs((prev) => ({ ...prev, [postId]: { url: res.url, fromCache: res.fromCache } }));
+          entry.url = res.url;
+          entry.fromCache = res.fromCache;
+          entry.loaded = true;
+          setCardBg(postId, { url: res.url, fromCache: res.fromCache });
         })
-        .catch(() => undefined);
-    });
-    return () => {
-      alive = false;
-      created.forEach(revokeDisplayUrl);
-    };
-  }, [essay, posts, showList, cardBgSignature]);
+        .catch(() => {
+          if (cardBgEntriesRef.current.get(postId) === entry) cardBgEntriesRef.current.delete(postId);
+        });
+    },
+    [releaseCardBgEntry, setCardBg],
+  );
+
+  /* 목록에서 사라진 항목(!currentKeys.has) · 대표 이미지 key 가 바뀐 항목의 object URL 정리 */
+  useEffect(() => {
+    if (!showList) return undefined;
+    const current = cardHeaderImages;
+    for (const [postId, entry] of Array.from(cardBgEntriesRef.current.entries())) {
+      const header = current[postId];
+      if (!header || header.key !== entry.key) releaseCardBgEntry(postId);
+    }
+    return undefined;
+  }, [cardHeaderImages, showList, releaseCardBgEntry]);
+
+  /* 뷰포트 근처(rootMargin 250px) 카드만 지연 로드 — 미지원 브라우저는 즉시 로드 폴백 */
+  useEffect(() => {
+    if (!showList) return undefined;
+    const ids = Object.keys(cardHeaderImages);
+    if (!ids.length) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      ids.forEach((postId) => loadCardBg(postId));
+      return undefined;
+    }
+    const section = listRef.current;
+    if (!section) return undefined;
+    const cards = Array.from(section.querySelectorAll<HTMLElement>('.post-card[data-post-id]'));
+    if (!cards.length) return undefined;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const id = (entry.target as HTMLElement).dataset.postId;
+          if (id) loadCardBg(id); /* 이미 로드/진행 중이면 내부에서 즉시 반환 */
+        }
+      },
+      { root: null, rootMargin: '250px 0px', threshold: 0.01 },
+    );
+    cards.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [showList, cardHeaderImages, loadCardBg]);
+
+  /* BlogView 언마운트 — 남아 있는 모든 카드 대표 이미지 object URL 정리(메모리 누수 0) */
+  useEffect(
+    () => () => {
+      cardBgEntriesRef.current.forEach((entry) => {
+        if (entry.url) revokeDisplayUrl(entry.url);
+      });
+      cardBgEntriesRef.current.clear();
+      cardBgSrcsRef.current = {};
+    },
+    [],
+  );
 
   /** 헤더 배경 이미지 로드 실패 — 조용히 숨기고 기존 카드 배경으로 자연 폴백 */
-  const dropCardBg = useCallback((postId: string) => {
-    setCardBgSrcs((prev) => {
-      if (!prev[postId]) return prev;
-      const next = { ...prev };
-      delete next[postId];
-      return next;
-    });
-  }, []);
+  const dropCardBg = useCallback(
+    (postId: string) => {
+      releaseCardBgEntry(postId);
+    },
+    [releaseCardBgEntry],
+  );
 
   // 글을 찾지 못했을 때(로딩이 끝난 뒤) 한 번만 안내
   useEffect(() => {
@@ -610,7 +717,7 @@ export default function BlogView() {
     <>
       {/* ── 목록 뷰: ←(《세 줄 일기》로 복귀) · 여백의 기록 · ✍️ 글쓰기 · ··· ── */}
       {showList ? (
-        <section id="listView" aria-label="글 목록" data-testid="blog-list">
+        <section id="listView" ref={listRef} aria-label="글 목록" data-testid="blog-list">
           <header className="head">
             <div className="head-left">
               <a
@@ -733,6 +840,7 @@ export default function BlogView() {
                           src={bg.url}
                           alt=""
                           aria-hidden="true"
+                          loading="lazy"
                           decoding="async"
                           draggable={false}
                           data-path={header?.key || ''}
@@ -843,6 +951,7 @@ export default function BlogView() {
                         className="post-inline-img"
                         src={src.url}
                         alt={token.alt || t('photoAlt') || '사진'}
+                        loading="lazy"
                         decoding="async"
                         data-path={token.ref}
                         data-width={String(width)}
