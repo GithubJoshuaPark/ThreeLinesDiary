@@ -12,6 +12,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useRtdbI18n } from '../hooks/useRtdbI18n';
 import { useTheme } from '../hooks/useTheme';
 import { buildRouteUrl, parseRoute, sameRoute } from '../lib/routing';
+import { STORAGE_ERROR_EVENT, type StorageErrorDetail } from '../lib/diaryStorage';
 import type {
   AppRoute,
   AppView,
@@ -63,6 +64,9 @@ export type PwaInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
 
 /** 토스트 자동 닫힘 기본(ms). */
 export const TOAST_DURATION_MS = 2400;
+
+/** PR #49 — localStorage 저장 실패(용량 초과 등) 경고 토스트 쿨다운(ms). 연속 실패로 토스트가 도배되지 않게 한다. */
+export const STORAGE_ERROR_COOLDOWN_MS = 15000;
 
 /** ✨ 효과음 · 리액션 on/off 저장 키 (PR #17 · PR #25) — '0' 이면 꺼짐, 그 외(기본 null)는 켜짐 */
 export const TYPING_FX_STORAGE_KEY = 'tld_typing_fx_v1';
@@ -319,6 +323,33 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     toastSeq.current += 1;
     setToast({ id: toastSeq.current, text, type: opts?.type || 'info', duration: opts?.duration });
   }, []);
+
+  /* ── PR #49: localStorage 저장 실패(QuotaExceededError 등) → warning 토스트 (15초 쿨다운) ──
+   * `diaryStorage.writeItem` 이 `tld:storage-error` CustomEvent 를 발사하면 수신한다.
+   * 쿨다운 안의 연속 실패는 조용히 묶어 중복 토스트 폭탄을 막는다. */
+  const storageErrorAtRef = useRef(0);
+  const i18nT = i18nHook.t;
+  useEffect(() => {
+    const onStorageError = (event: Event) => {
+      const now = Date.now();
+      if (now - storageErrorAtRef.current < STORAGE_ERROR_COOLDOWN_MS) return;
+      storageErrorAtRef.current = now;
+      try {
+        const detail = (event as CustomEvent<StorageErrorDetail>).detail;
+        if (detail && detail.key) {
+          /* 진단용 — 마지막 실패 구분(quota | write)만 DOM 에 남긴다(키 값·내용은 남기지 않음) */
+          document.documentElement.setAttribute('data-storage-error', detail.quota ? 'quota' : 'write');
+        }
+      } catch {
+        /* ignore */
+      }
+      const raw = i18nT('storageFullToast');
+      const text = raw && raw !== 'storageFullToast' ? raw : '저장 공간이 가득 차 일부 내용을 저장하지 못했어요';
+      showToast(text, { type: 'warning', duration: 4200 });
+    };
+    window.addEventListener(STORAGE_ERROR_EVENT, onStorageError);
+    return () => window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
+  }, [i18nT, showToast]);
 
   const cycleLang = useCallback((): UiLang => {
     let next: UiLang = 'en';
