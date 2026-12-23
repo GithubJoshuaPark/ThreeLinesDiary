@@ -256,35 +256,59 @@ function ensureFontLoaded(stack: string, sampleText: string): Promise<void> {
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string | null | undefined, maxW: number, maxRows: number): string[] {
-  const s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
-  if (!s) return [];
-  const chars = Array.from(s);
+  // PR #46 — `\r\n | \r | \n` 단위로 문단을 나눠 개행(`\n`)과 빈 줄(`\n\n`)을 행으로 보존한다.
+  // 문단 안은 기존과 100% 같은 글자 단위 래핑이라 단일 줄 텍스트는 결과가 같다.
+  const raw = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  if (!raw) return [];
+  const paragraphs = raw.split('\n');
   const rows: string[] = [];
-  let cur = '';
   let truncated = false;
-  for (let i = 0; i < chars.length; i++) {
-    const test = cur + chars[i];
-    if (cur && ctx.measureText(test).width > maxW) {
-      rows.push(cur);
-      cur = chars[i];
-      if (maxRows && rows.length >= maxRows) {
-        truncated = true;
-        break;
-      }
-    } else {
-      cur = test;
+
+  outer: for (let pi = 0; pi < paragraphs.length; pi++) {
+    const p = paragraphs[pi].replace(/\s+/g, ' ').trim();
+    if (!p) {
+      // 빈 문단(`\n\n` · 연속 개행)은 빈 행 하나로 남긴다. 끝 빈 줄은 아래에서 걷어낸다.
+      rows.push('');
+      continue;
     }
+    const chars = Array.from(p);
+    let cur = '';
+    for (let i = 0; i < chars.length; i++) {
+      const test = cur + chars[i];
+      if (cur && ctx.measureText(test).width > maxW) {
+        rows.push(cur);
+        cur = chars[i];
+        if (maxRows && rows.length >= maxRows) {
+          truncated = true;
+          break outer;
+        }
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) rows.push(cur);
   }
-  if (!truncated && cur) rows.push(cur);
+
+  // 끝 빈 줄만 제외한다 (`A\n\n` → `['A']`, `A\n\nB` → `['A','','B']`).
+  while (rows.length && rows[rows.length - 1] === '') rows.pop();
+
   if (maxRows) {
     if (rows.length > maxRows) {
       rows.length = maxRows;
       truncated = true;
     }
     if (truncated && rows.length) {
-      let last = rows[rows.length - 1];
-      while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
-      rows[rows.length - 1] = last.replace(/…+$/, '') + '…';
+      // 마지막 행이 빈 줄이면 그 위의 보이는 행에 말줄임을 붙인다.
+      let lastIdx = rows.length - 1;
+      while (lastIdx >= 0 && rows[lastIdx] === '') lastIdx--;
+      if (lastIdx >= 0) {
+        let last = rows[lastIdx];
+        while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+        rows[lastIdx] = last.replace(/…+$/, '') + '…';
+        rows.length = lastIdx + 1;
+      } else {
+        rows.push('…');
+      }
     }
   }
   return rows;
