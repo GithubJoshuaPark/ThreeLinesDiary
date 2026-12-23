@@ -46,10 +46,13 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    (PR #35: 카드 하단 좌측 `○ 기본` 실행 기호 버튼(`data-testid="status-cycle"` · `.status-cycle-btn`)은 삭제 —
  *     상태(`status`) 순환·표시는 상단 `오늘의 우선순위` 배너 `#priorityChip` 하나만 담당한다. 저장 모델·키는 그대로 유지)
  *  · 오늘의 우선순위 단일 배너(#priorityChip · 전날 3번째 줄에서 이어짐) — PR #53: 탭하면 유리 팝업 메뉴(#priorityMenu · role="menu")를 열어
- *    4개 상태(✓ 완료 · ● 진행 중 · → 오늘의 세 째 줄: 내일 우선순위로 복사 · × 취소) 중 1탭 선택 · `○ 기본('')` 항목은 메뉴에서 제외(저장 모델·STATUS_ORDER 유지 ·
- *    아직 아무 상태도 고르지 않은 초기 상태 yStatus === '' 이면 체크된 항목 없음) · 현재 상태는 menuitemradio aria-checked="true" + 활성 강조 ·
+ *    상태(✓ 완료 · ● 진행 중 · → 오늘의 세 째 줄: 내일 우선순위로 복사 · × 취소) 중 1탭 선택 · `○ 기본('')` 항목은 메뉴에서 제외(저장 모델·STATUS_ORDER 유지) ·
+ *    PR #57: 현재 배너에 표시 중인 상태(yStatus)는 메뉴 목록에서 제외(초기 '' 는 4개, 상태 선택 후 나머지 3개) · 각 행은 role="menuitem" +
+ *    오른쪽 상태색 원형 선택 유도 표시(›) · 행별 틴트 배경·은은한 테두리·액센트 텍스트(완료 에메랄드 · 진행 중 앰버 · 복사 라벤더 · 취소 로즈 · 라이트/다크) ·
+ *    키보드 탐색(ArrowUp/ArrowDown/Home/End/Escape — 필터된 목록 기준) ·
  *    같은 상태 재선택은 메뉴만 닫힘(토스트·팡파레·저장 0건) · 상태별 토스트(success/info/error) · 이월 선택 시 오늘 3번째 줄로 복사
- *    (PR #30 후속: 이월(→)에서 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원)
+ *    (PR #30 후속: 이월(→)에서 다른 상태로 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원 ·
+ *     PR #57: `carry → done(완료)` 전환은 오늘 3번째 줄 텍스트와 등급을 그대로 보존)
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionModal · PR #33 프리미엄 수정 모달) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -170,6 +173,8 @@ export default function DiaryView() {
   const priorityRowRef = useRef<HTMLDivElement | null>(null);
   const priorityChipRef = useRef<HTMLButtonElement | null>(null);
   const priorityMenuRef = useRef<HTMLDivElement | null>(null);
+  /** PR #57 — 키보드(ArrowDown/ArrowUp)로 메뉴를 열 때 포커스를 옮길 항목 인덱스(0 · -1=마지막). null 이면 포인터로 연 것 */
+  const pendingPriorityFocusRef = useRef<number | null>(null);
   /** 달력 하단 `✨ 이 달 회고 카드` 로 연 달 (null 이면 닫힘) */
   const [monthlyReview, setMonthlyReview] = useState<{ y: number; m: number } | null>(null);
 
@@ -622,6 +627,57 @@ export default function DiaryView() {
   };
   const priorityMenuAriaLabel = t('priorityMenuAria') || '오늘의 우선순위 상태 선택';
 
+  /** PR #57 — 현재 배너에 표시 중인 상태(yStatus)는 메뉴에서 제외한다(초기 '' → 4개 · 상태 선택 후 → 나머지 3개) */
+  const priorityMenuStatuses = PRIORITY_MENU_STATUSES.filter((v) => v !== yStatus);
+
+  /** PR #57 — 필터된 메뉴 항목으로 키보드 포커스 이동(음수·범위 초과는 순환) */
+  const focusPriorityMenuItem = (index: number) => {
+    const menu = priorityMenuRef.current;
+    if (!menu) return;
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    if (!items.length) return;
+    items[((index % items.length) + items.length) % items.length]?.focus({ preventScroll: true });
+  };
+
+  /** PR #57 — 메뉴 안 키보드 탐색: ArrowDown/ArrowUp 순환 · Home/End 양 끝 (Escape 는 아래 window 리스너가 닫고 배너로 포커스를 돌린다) */
+  const onPriorityMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+    const menu = priorityMenuRef.current;
+    if (!menu) return;
+    event.preventDefault();
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'Home') focusPriorityMenuItem(0);
+    else if (event.key === 'End') focusPriorityMenuItem(items.length - 1);
+    else if (event.key === 'ArrowDown') focusPriorityMenuItem(current < 0 ? 0 : current + 1);
+    else focusPriorityMenuItem(current < 0 ? items.length - 1 : current - 1);
+  };
+
+  /** PR #57 — 배너에서 ArrowDown/ArrowUp 을 누르면 메뉴를 열고 첫/마지막 항목으로 포커스를 옮긴다 */
+  const onPriorityChipKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    if (priorityMenuOpen) {
+      focusPriorityMenuItem(event.key === 'ArrowDown' ? 0 : -1);
+      return;
+    }
+    pendingPriorityFocusRef.current = event.key === 'ArrowDown' ? 0 : -1;
+    setPriorityMenuOpen(true);
+  };
+
+  /* PR #57 — 키보드로 연 메뉴가 렌더된 직후 첫/마지막 항목으로 포커스 이동 */
+  useEffect(() => {
+    if (!priorityMenuOpen) {
+      pendingPriorityFocusRef.current = null;
+      return;
+    }
+    const pending = pendingPriorityFocusRef.current;
+    if (pending === null) return;
+    pendingPriorityFocusRef.current = null;
+    focusPriorityMenuItem(pending);
+  }, [priorityMenuOpen]);
+
   /* ── PR #53: 팝업 메뉴 — Escape(배너로 포커스 복귀) · 바깥 클릭으로 닫힘 · 날짜/배너가 바뀌면 닫힘 ── */
   useEffect(() => {
     if (!priorityMenuOpen) return undefined;
@@ -711,8 +767,8 @@ export default function DiaryView() {
         if (!existing) newVal = yText;
         else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
         if (newVal !== curToday) writeItem(todayLine3Key, newVal);
-      } else if (yStatus === 'carry') {
-        // 오버라이드 상태에서 carry 회수 시에도 오늘 3번째 줄의 새 목표 텍스트만 안전 회수
+      } else if (yStatus === 'carry' && next !== 'done') {
+        // 오버라이드 상태에서 carry 회수 시에도 오늘 3번째 줄의 새 목표 텍스트만 안전 회수 (PR #57: `carry → done` 은 보존)
         const curToday = readItem(todayLine3Key) || '';
         const cleaned = removeCarriedText(curToday, yText);
         if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
@@ -729,9 +785,10 @@ export default function DiaryView() {
         const todayRankRaw = readItem('j|' + today + '|rank');
         if (!existing || !todayRankRaw) setRankStorage(today, yRank);
         if (newVal !== curToday) writeItem(todayLine3Key, newVal);
-      } else if (yStatus === 'carry') {
-        // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ✓ 완료 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
+      } else if (yStatus === 'carry' && next !== 'done') {
+        // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
         // 전날 우선순위 텍스트를 안전하게 회수한다 — 사용자가 덧붙여 쓴 다른 문장은 그대로 둔다.
+        // PR #57: `carry → done(✓ 완료)` 전환은 오늘 3번째 줄 텍스트와 등급을 그대로 보존한다.
         const curToday = readItem(todayLine3Key) || '';
         const cleaned = removeCarriedText(curToday, yText);
         if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
@@ -1021,6 +1078,7 @@ export default function DiaryView() {
               data-status={yStatus}
               data-testid="priority-chip"
               onClick={() => setPriorityMenuOpen((open) => !open)}
+              onKeyDown={onPriorityChipKeyDown}
             >
               <span className="pc-check" aria-hidden="true">
                 {yGlyph}
@@ -1036,7 +1094,8 @@ export default function DiaryView() {
               </span>
             </button>
             {priorityMenuOpen ? (
-              /* PR #53 — 유리 팝업 메뉴(PR #51 .vis-popover 톤 재사용) · 4항목 1탭 선택(기본 '' 항목 제외) · 현재 상태 menuitemradio aria-checked="true" · 초기 미선택이면 체크 없음 */
+              /* PR #57 — 유리 팝업 메뉴(PR #51 .vis-popover 톤 재사용) · 현재 상태(yStatus)는 목록에서 제외(초기 4 · 선택 후 3) ·
+                 role="menuitem" 1탭 선택 · 오른쪽 상태색 원형 선택 유도 표시(›) · 행별 틴트 스타일 · 키보드 ArrowUp/ArrowDown/Home/End/Escape */
               <div
                 className={`priority-menu${priorityMenuAbove ? ' is-above' : ''}`}
                 id="priorityMenu"
@@ -1045,28 +1104,24 @@ export default function DiaryView() {
                 data-testid="priority-menu"
                 ref={priorityMenuRef}
                 style={{ left: priorityMenuShift }}
+                onKeyDown={onPriorityMenuKeyDown}
               >
-                {PRIORITY_MENU_STATUSES.map((value) => {
-                  const active = value === yStatus;
-                  const slug = value;
-                  return (
-                    <button
-                      key={slug}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      className={`priority-menu-item${active ? ' is-active' : ''}`}
-                      data-status={value}
-                      data-testid={`priority-menu-${slug}`}
-                      onClick={() => applyYesterdayStatus(value)}
-                    >
-                      <span className="pm-label">{priorityStatusLabel[value]}</span>
-                      <span className="pm-check" aria-hidden="true">
-                        {active ? '✓' : ''}
-                      </span>
-                    </button>
-                  );
-                })}
+                {priorityMenuStatuses.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="menuitem"
+                    className="priority-menu-item"
+                    data-status={value}
+                    data-testid={`priority-menu-${value}`}
+                    onClick={() => applyYesterdayStatus(value)}
+                  >
+                    <span className="pm-label">{priorityStatusLabel[value]}</span>
+                    <span className="pm-check" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+                ))}
               </div>
             ) : null}
           </div>
