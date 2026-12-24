@@ -15,8 +15,10 @@
  *  - 인라인 토큰 : 본문의 `![사진](local://${localId}#w=70)` 를 저장 시 `![사진](storage://${path}#w=70)` 로 치환
  *  문서 필드: id, trackId:"simpleEssay", title, body, excerpt, author, authorUid, date, locationLine,
  *            visibility, createdAt, updatedAt, tags, keywords, embedding, relatedIds, images[]
+ *            (+ PR #62 선택 필드 bodyFormat · bodyLexical — Lexical 글은 body 에 순수 텍스트 사본도 함께 저장)
  */
 import type {
+  EssayBodyFormat,
   EssayCreateInput,
   EssayDeleteResult,
   EssayGetResult,
@@ -243,6 +245,34 @@ export interface EssayBuildFieldsInput {
   embedding?: unknown;
   relatedIds?: string[];
   images?: unknown;
+  /** PR #62(Phase 2) — `'lexical'` 이면서 `bodyLexical` 이 있을 때만 문서에 함께 저장한다. */
+  bodyFormat?: EssayBodyFormat | string;
+  bodyLexical?: string;
+}
+
+/* PR #62(Phase 2) — Lexical 이중 저장 필드는 조건이 맞을 때만 붙인다(Firestore 에 undefined 금지). */
+function applyBodyFormatFields(rec: EssayPost, format: unknown, lexical: unknown): EssayPost {
+  if (format === 'lexical' && typeof lexical === 'string' && lexical.length > 0) {
+    rec.bodyFormat = 'lexical';
+    rec.bodyLexical = lexical;
+  }
+  return rec;
+}
+
+/* PR #62: bodyLexical 문자열 안의 local:// 토큰도 body 와 같은 규칙으로 storage:// 로 치환한다. */
+function substituteTokensInLexicalJson(
+  json: string | undefined,
+  pending: Array<{ localId?: string }>,
+  uploaded: Array<{ path?: string } | undefined>,
+): string | undefined {
+  if (typeof json !== 'string' || !json) return undefined;
+  let out = json;
+  pending.forEach((item, index) => {
+    const localId = item && item.localId ? String(item.localId) : '';
+    const path = uploaded[index] && uploaded[index]?.path ? String(uploaded[index]?.path) : '';
+    if (localId && path) out = out.split('local://' + localId).join('storage://' + path);
+  });
+  return out;
 }
 
 /* 반환 기록 · 오류 분류 */
@@ -251,7 +281,7 @@ export function buildFields(o: EssayBuildFieldsInput): EssayPost {
   const author = String(o.author || '').trim() || '익명';
   const title = String(o.title || '').trim();
   const body = String(o.body || '');
-  return {
+  const rec: EssayPost = {
     id: String(o.id),
     trackId: TRACK,
     title,
@@ -270,6 +300,7 @@ export function buildFields(o: EssayBuildFieldsInput): EssayPost {
     relatedIds: Array.isArray(o.relatedIds) ? o.relatedIds.slice() : [],
     images: normalizeImages(o.images),
   };
+  return applyBodyFormatFields(rec, o.bodyFormat, o.bodyLexical);
 }
 
 function normalizeRecord(raw: AnyRecord | null | undefined, fallbackId?: string): EssayPost {
@@ -294,6 +325,8 @@ function normalizeRecord(raw: AnyRecord | null | undefined, fallbackId?: string)
     images: normalizeImages(o.images),
   };
   if (!rec.locationLine) rec.locationLine = dateLine(rec.date, rec.author);
+  /* PR #62(Phase 2): 저장된 Lexical 이중 필드를 읽을 때도 보존한다. */
+  applyBodyFormatFields(rec, o.bodyFormat, o.bodyLexical);
   return rec;
 }
 
@@ -1319,15 +1352,16 @@ export function createEssay(input: EssayCreateInput): Promise<EssayMutationResul
     })
     .then(() => {
       /* ② 본문의 local://${localId} → storage://${path} 치환 */
-      const body = substituteLocalImageTokens(
-        input.body,
-        pending.map((p, i) => ({ localId: p.localId, path: uploaded[i] && uploaded[i].path })),
-      );
+      const replacements = pending.map((p, i) => ({ localId: p.localId, path: uploaded[i] && uploaded[i].path }));
+      const body = substituteLocalImageTokens(input.body, replacements);
+      const bodyLexical = substituteTokensInLexicalJson(input.bodyLexical, pending, uploaded);
       /* ③ 최종 문서 저장 */
       rec = buildFields({
         id: postId,
         title: input.title,
         body,
+        bodyFormat: input.bodyFormat,
+        bodyLexical,
         author,
         authorUid: u.uid,
         date: input.date || todayKey(),
@@ -1427,10 +1461,17 @@ export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResul
         input.body,
         newImages.map((n, i) => ({ localId: n.localId, path: uploaded[i] && uploaded[i].path })),
       );
+      const bodyLexical = substituteTokensInLexicalJson(
+        input.bodyLexical,
+        newImages.map((n) => ({ localId: n.localId })),
+        uploaded,
+      );
       rec = buildFields({
         id: post.id,
         title: baseFields.title,
         body,
+        bodyFormat: input.bodyFormat,
+        bodyLexical,
         author: baseFields.author,
         authorUid: baseFields.authorUid,
         date: baseFields.date,
@@ -1528,6 +1569,8 @@ export function toggleVisibility(
       id: post.id,
       title: post.title,
       body: post.body,
+      bodyFormat: post.bodyFormat,
+      bodyLexical: post.bodyLexical,
       author: post.author,
       authorUid: u.uid,
       date: post.date || todayKey(),
