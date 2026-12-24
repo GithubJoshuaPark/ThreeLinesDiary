@@ -40,6 +40,7 @@ import {
   type LexicalEditor,
 } from 'lexical';
 import { lexicalTheme } from './lexicalTheme';
+import LexicalToolbar from './LexicalToolbar';
 import '../../styles/lexical-editor.css';
 
 /* ── 순수 직렬화 헬퍼 (Phase 2 준비) ─────────────────────────────────── */
@@ -386,34 +387,38 @@ export default function LexicalEssayEditor({
         data-testid="lexical-shell"
         data-lexical-editor="1"
       >
-        <RichTextPlugin
-          contentEditable={
-            <ContentEditable
-              className="tld-lexical-root"
-              aria-label={ariaLabel}
-              spellCheck={false}
-              data-testid="lexical-editor"
-              onFocus={() => onFocusChange?.(true)}
-              onBlur={() => onFocusChange?.(false)}
-              onCompositionStart={() => {
-                composingRef.current = true;
-              }}
-              onCompositionEnd={() => {
-                composingRef.current = false;
-              }}
-            />
-          }
-          placeholder={
-            placeholder ? <div className="tld-lexical-placeholder">{placeholder}</div> : null
-          }
-          ErrorBoundary={LexicalErrorBoundary}
-        />
-        <HistoryPlugin />
-        <ListPlugin />
-        <LinkPlugin />
-        <MaxLengthPlugin maxLength={maxLength} composingRef={composingRef} />
-        <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
-        <InitialEmitPlugin onReady={handleReady} />
+        {/* PR #63 · Phase 3: 여백의 기록 미니멀 7버튼 캡슐 툴바 (B · I · H · ” · • · 😊 · ↶/↷) */}
+        {!readOnly ? <LexicalToolbar composingRef={composingRef} /> : null}
+        <div className="tld-lexical-body" data-testid="lexical-body">
+          <RichTextPlugin
+            contentEditable={
+              <ContentEditable
+                className="tld-lexical-root"
+                aria-label={ariaLabel}
+                spellCheck={false}
+                data-testid="lexical-editor"
+                onFocus={() => onFocusChange?.(true)}
+                onBlur={() => onFocusChange?.(false)}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                }}
+              />
+            }
+            placeholder={
+              placeholder ? <div className="tld-lexical-placeholder">{placeholder}</div> : null
+            }
+            ErrorBoundary={LexicalErrorBoundary}
+          />
+          <HistoryPlugin />
+          <ListPlugin />
+          <LinkPlugin />
+          <MaxLengthPlugin maxLength={maxLength} composingRef={composingRef} />
+          <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
+          <InitialEmitPlugin onReady={handleReady} />
+        </div>
       </div>
     </LexicalComposer>
   );

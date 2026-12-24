@@ -12,6 +12,169 @@
   position: relative;
 }
 
+.tld-lexical-body {
+  position: relative;
+}
+
+/* ── PR #63 · Phase 3: 여백의 기록 미니멀 7버튼 캡슐 툴바 ──────────────
+ *  · 한 줄 유리 알약(높이 40px 고정 · 내부 터치 타깃 34px · 360/390px 가로 넘침 0px).
+ *  · 본문 카드(.fw-card) 상단에 sticky — 긴 글을 스크롤해도 서식 막대가 따라온다.
+ *  · 색은 기존 토큰(--ink · --soft · --line · --accent · --press)만 쓴다 → 라이트/다크 AA 대비.
+ *  · 활성 상태([aria-pressed="true"])에만 은은한 민트 틴트, 아이콘·라벨은 [data-fs-lock] 으로
+ *    글자 크기 스케일(+2px)에서 제외해 40px 캡슐이 절대 부서지지 않는다.
+ */
+.tld-lexical-toolbar-wrap {
+  position: sticky;
+  top: max(env(safe-area-inset-top, 0px), 8px);
+  z-index: 6;
+  margin: 0 -6px 12px;
+}
+
+.tld-lexical-toolbar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 40px;
+  padding: 2px 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .96);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .88) 0%, rgba(240, 248, 244, .74) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 6px 18px rgba(22, 26, 34, .08), inset 0 1px 0 rgba(255, 255, 255, .95);
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.tld-lexical-tool-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', 'Noto Sans Symbols 2', 'Apple SD Gothic Neo', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color .14s ease, color .14s ease, box-shadow .14s ease;
+}
+
+.tld-lexical-tool-btn:hover {
+  background: var(--press);
+}
+
+.tld-lexical-tool-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.tld-lexical-tool-btn[aria-pressed="true"] {
+  background: var(--press);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(11, 143, 122, .42);
+}
+
+.tld-lexical-tool-btn:disabled {
+  color: var(--soft);
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+.tld-lexical-tool-glyph {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.tld-lexical-tool-bold {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.tld-lexical-tool-italic {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
+  font-style: italic;
+  font-weight: 700;
+}
+
+.tld-lexical-tool-quote {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: .8;
+  transform: translateY(3px);
+}
+
+.tld-lexical-tool-bullet {
+  font-size: 19px;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+.tld-lexical-tool-emoji .tld-lexical-tool-glyph {
+  font-size: 16px;
+}
+
+.tld-lexical-tool-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 1px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+html[data-theme="dark"] .tld-lexical-toolbar {
+  border-color: rgba(255, 255, 255, .12);
+  background: linear-gradient(180deg, rgba(24, 30, 39, .94) 0%, rgba(15, 19, 26, .86) 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+html[data-theme="dark"] .tld-lexical-tool-btn {
+  color: var(--ink);
+}
+
+html[data-theme="dark"] .tld-lexical-tool-btn:hover {
+  background: rgba(62, 201, 174, .14);
+}
+
+html[data-theme="dark"] .tld-lexical-tool-btn[aria-pressed="true"] {
+  background: rgba(62, 201, 174, .16);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(62, 201, 174, .5);
+}
+
+html[data-theme="dark"] .tld-lexical-tool-btn:disabled {
+  color: var(--soft);
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tld-lexical-tool-btn { transition: none; }
+}
+
 .tld-lexical-root {
   position: relative;
   min-height: 320px;

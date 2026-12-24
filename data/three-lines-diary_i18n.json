@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 35,
-  "updatedAt": "2026-12-24T07:42:32+09:00",
+  "version": 36,
+  "updatedAt": "2026-12-24T21:44:03+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -240,7 +240,16 @@
       "goalCancel": "취소",
       "goalSave": "저장",
       "goalSavedToast": "🎯 새 오늘의 목표를 세웠어요",
-      "goalEmptyError": "목표를 한 줄 적어 주세요"
+      "goalEmptyError": "목표를 한 줄 적어 주세요",
+      "editorToolbarAria": "본문 서식 도구",
+      "editorBold": "굵게",
+      "editorItalic": "기울임",
+      "editorHeading": "소제목",
+      "editorQuote": "인용",
+      "editorList": "목록",
+      "editorEmoji": "이모지 삽입",
+      "editorUndo": "실행 취소",
+      "editorRedo": "다시 실행"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -473,7 +482,16 @@
       "goalCancel": "Cancel",
       "goalSave": "Save",
       "goalSavedToast": "🎯 New goal for today is set",
-      "goalEmptyError": "Please write a goal in one line"
+      "goalEmptyError": "Please write a goal in one line",
+      "editorToolbarAria": "Formatting toolbar",
+      "editorBold": "Bold",
+      "editorItalic": "Italic",
+      "editorHeading": "Heading",
+      "editorQuote": "Quote",
+      "editorList": "Bullet list",
+      "editorEmoji": "Insert emoji",
+      "editorUndo": "Undo",
+      "editorRedo": "Redo"
     },
     "ja": {
       "appTitle": "三行",
@@ -706,7 +724,16 @@
       "goalCancel": "キャンセル",
       "goalSave": "保存",
       "goalSavedToast": "🎯 新しい今日の目標を立てました",
-      "goalEmptyError": "目標を一行書いてください"
+      "goalEmptyError": "目標を一行書いてください",
+      "editorToolbarAria": "本文の書式ツールバー",
+      "editorBold": "太字",
+      "editorItalic": "斜体",
+      "editorHeading": "小見出し",
+      "editorQuote": "引用",
+      "editorList": "箇条書き",
+      "editorEmoji": "絵文字を挿入",
+      "editorUndo": "元に戻す",
+      "editorRedo": "やり直す"
     }
   }
 }
