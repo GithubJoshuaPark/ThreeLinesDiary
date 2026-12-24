@@ -48,6 +48,38 @@ export function inlineTokenKey(kind: InlineImageKind, ref: string): string {
   return kind + '://' + String(ref);
 }
 
+function escapeRegExpLiteral(value: string): string {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 특정 사진 토큰(kind/ref) 하나만 찾는 정규식 (PR #64 · Lexical 텍스트 노드 토큰 제거·폭 갱신용).
+ *  · 본문 전체 정규식 `INLINE_IMAGE_RE` 와 같은 토큰 문법을 쓰고, ref 만 정확히 고정한다.
+ *  · `p1` 이 `p10` 안에서 일치하지 않도록 ref 뒤는 `#w=` 또는 `)` 만 허용한다.
+ */
+export function inlineImageTokenRegex(kind: InlineImageKind, ref: string): RegExp {
+  const k = kind === 'local' ? 'local' : 'storage';
+  return new RegExp('!\\[[^\\]]*\\]\\(' + k + ':\\/\\/' + escapeRegExpLiteral(ref) + '(?:#w=\\d{1,3})?\\)', 'g');
+}
+
+/**
+ * 문자열 조각에서 해당 사진 토큰 원문만 `nextRaw` 로 바꾼다(제거는 `nextRaw = ''`).
+ *  · 발견한 토큰 개수(`count`)를 함께 돌려줘 제거 성공 여부를 판단한다.
+ */
+export function replaceInlineImageTokenRaw(
+  text: unknown,
+  kind: InlineImageKind,
+  ref: string,
+  nextRaw: string,
+): { text: string; count: number } {
+  let count = 0;
+  const out = String(text || '').replace(inlineImageTokenRegex(kind, ref), () => {
+    count += 1;
+    return nextRaw;
+  });
+  return { text: out, count };
+}
+
 export function parseInlineImageTokens(body: unknown): InlineImageToken[] {
   const text = String(body || '');
   const out: InlineImageToken[] = [];

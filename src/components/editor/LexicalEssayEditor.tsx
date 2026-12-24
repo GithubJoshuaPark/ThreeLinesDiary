@@ -13,12 +13,25 @@
  *      - `initialPlainText` / `initialLexicalJson` — 최초 마운트 때만 읽는다. JSON 이 깨졌으면 순수 텍스트로 폴백.
  *      - `maxLength`(기본 20000) — `body` 와 같은 기준(문단 = `\n`)의 순수 텍스트 길이로 제한.
  *        **한글 IME 조합 중(`isComposing`)에는 절대 자르지 않는다** — 조합이 끝난 뒤 다음 편집·입력에서 정리한다.
- *      - `onChange({ plainText, lexicalJson, charCount })` — `body` · `bodyLexical` 이중 생산.
+ *      - `onChange({ plainText, lexicalJson, charCount, tags })` — `body` · `bodyLexical` 이중 생산.
  *      - `onFocusChange(focused)` — WriteView 가 포커스 상태를 추적할 수 있게 알린다.
  *      - 최초 마운트 직후 현재 상태를 한 번 `onChange` 로 내보내 `bodyLexical` 이 항상 채워지게 한다.
  *      - 오류는 `LexicalErrorBoundary` 가 잡고, 자체 오류는 `onError` 로만 기록한다.
+ *  · Phase 4 (PR #64): `ref` 로 작은 명령형 핸들(`LexicalEssayEditorHandle`)을 노출한다.
+ *      - `insertTextAtCursor(text)` — 사진 인라인 토큰(`![사진](local://…)`)은 문단 블록으로,
+ *        일반 텍스트는 현재 선택 위치에 삽입한다(선택이 없으면 root 끝에 추가).
+ *      - `removeTokenFromLexical(kind, ref)` · `replaceTokenInLexical(kind, ref, nextRaw)` — 본문 텍스트 노드에서
+ *        사진 토큰을 제거/치환한다. 모두 `LEXICAL_TOKEN_PROGRAMMATIC_TAG` 를 달아 WriteView 가 사용자 편집과 구분한다.
+ *      - `focus()` — 편집기로 포커스.
  */
-import { useCallback, useEffect, useRef } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type ForwardedRef,
+} from 'react';
 import { LinkNode } from '@lexical/link';
 import { ListItemNode, ListNode } from '@lexical/list';
 import { LexicalComposer, type InitialConfigType } from '@lexical/react/LexicalComposer';
@@ -31,8 +44,14 @@ import { ListPlugin } from '@lexical/react/LexicalListPlugin';
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
 import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import { HeadingNode, QuoteNode } from '@lexical/rich-text';
+import { $insertNodeToNearestRoot } from '@lexical/utils';
 import {
+  $createParagraphNode,
+  $createTextNode,
   $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
   $nodesOfType,
   ParagraphNode,
   TextNode,
@@ -41,155 +60,29 @@ import {
 } from 'lexical';
 import { lexicalTheme } from './lexicalTheme';
 import LexicalToolbar from './LexicalToolbar';
+import {
+  LEXICAL_TOKEN_PROGRAMMATIC_TAG,
+  extractPlainText,
+  isLexicalSerializedJson,
+  serializePlainToLexicalJson,
+} from '../../lib/lexicalPlain';
+import {
+  INLINE_IMAGE_RE,
+  replaceInlineImageTokenRaw,
+  type InlineImageKind,
+} from '../../lib/inlineImages';
 import '../../styles/lexical-editor.css';
 
-/* ── 순수 직렬화 헬퍼 (Phase 2 준비) ─────────────────────────────────── */
-
-type SerializedLexicalNode = {
-  type?: unknown;
-  text?: unknown;
-  children?: unknown;
-  [key: string]: unknown;
+/* ── 순수 직렬화 헬퍼 재수출 — 구현은 `src/lib/lexicalPlain.ts` (메인 번들과 공유 · Lexical 무의존) ── */
+export {
+  LEXICAL_TOKEN_PROGRAMMATIC_TAG,
+  extractPlainText,
+  isLexicalSerializedJson,
+  serializePlainToLexicalJson,
 };
 
-/** Lexical 0.54 직렬화 노드 버전 — `editor.getEditorState().toJSON()` 출력과 같은 모양. */
-const SERIALIZED_ROOT_VERSION = 1;
-const SERIALIZED_PARAGRAPH_VERSION = 1;
-const SERIALIZED_TEXT_VERSION = 1;
-
-/** 문단 경계에서 줄바꿈을 넣는 블록 타입 — 중첩 목록(listitem 안 list)도 여기 포함된다. */
-const BLOCK_NODE_TYPES = new Set([
-  'root',
-  'paragraph',
-  'heading',
-  'quote',
-  'list',
-  'listitem',
-  'code',
-  'code-highlight',
-  'table',
-  'tablerow',
-  'tablecell',
-  'tablecellheader',
-]);
-
-function isSerializedNode(value: unknown): value is SerializedLexicalNode {
-  return !!value && typeof value === 'object';
-}
-
-function serializedNodeToPlainText(node: SerializedLexicalNode): string {
-  const type = typeof node.type === 'string' ? node.type : '';
-  if (type === 'linebreak') return '\n';
-  if (type === 'tab') return '\t';
-  if (type === 'text') return typeof node.text === 'string' ? node.text : '';
-
-  const children = Array.isArray(node.children)
-    ? (node.children as unknown[]).filter(isSerializedNode)
-    : null;
-
-  if (type === 'root' || type === 'list' || type === 'table') {
-    return children ? children.map(serializedNodeToPlainText).join('\n') : '';
-  }
-  if (type === 'tablerow') {
-    return children ? children.map(serializedNodeToPlainText).join('\t') : '';
-  }
-  if (!children) {
-    return typeof node.text === 'string' ? node.text : '';
-  }
-
-  let out = '';
-  for (const child of children) {
-    const childType = typeof child.type === 'string' ? child.type : '';
-    const text = serializedNodeToPlainText(child);
-    if (BLOCK_NODE_TYPES.has(childType) && out.length > 0 && !out.endsWith('\n')) {
-      out += '\n';
-    }
-    out += text;
-  }
-  return out;
-}
-
-/**
- * 기존 순수 텍스트 본문을 Lexical 직렬화 JSON 문자열로 바꾼다.
- *  · 줄바꿈(`\r\n` · `\r` 포함)마다 하나의 `paragraph` 를 만든다(빈 줄 = 빈 paragraph).
- *  · 빈 문자열은 빈 paragraph 1개를 가진 root 를 돌려준다(Lexical 기본 상태와 동일).
- *  · DOM·Editor 인스턴스 없이 동작하는 순수 함수다.
- */
-export function serializePlainToLexicalJson(plain: string): string {
-  const source = typeof plain === 'string' ? plain.replace(/\r\n?/g, '\n') : '';
-  const lines = source.split('\n');
-  const children = lines.map((line) => ({
-    children: line
-      ? [
-          {
-            detail: 0,
-            format: 0,
-            mode: 'normal',
-            style: '',
-            text: line,
-            type: 'text',
-            version: SERIALIZED_TEXT_VERSION,
-          },
-        ]
-      : [],
-    direction: null,
-    format: '',
-    indent: 0,
-    textFormat: 0,
-    textStyle: '',
-    type: 'paragraph',
-    version: SERIALIZED_PARAGRAPH_VERSION,
-  }));
-
-  return JSON.stringify({
-    root: {
-      children,
-      direction: null,
-      format: '',
-      indent: 0,
-      type: 'root',
-      version: SERIALIZED_ROOT_VERSION,
-    },
-  });
-}
-
-/**
- * Lexical 직렬화 JSON 문자열에서 순수 텍스트만 꺼낸다.
- *  · 문단(`paragraph` · `heading` · `quote` · `listitem` …)은 줄바꿈으로 잇는다 → `serializePlainToLexicalJson` 과 왕복 일치.
- *  · `linebreak` 는 `\n`, `tab` 은 `\t`, 중첩 목록은 새 줄로 펼친다.
- *  · JSON 이 아니거나 Lexical 직렬화 모양이 아니면 예외 없이 `''` 를 돌려준다(unit-safe).
- */
-export function extractPlainText(json: string): string {
-  if (typeof json !== 'string') return '';
-  const trimmed = json.trim();
-  if (!trimmed) return '';
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!isSerializedNode(parsed)) return '';
-    const rootCandidate = isSerializedNode(parsed.root) ? parsed.root : null;
-    const root = rootCandidate ?? parsed;
-    if (!Array.isArray(root.children)) return '';
-    if (typeof root.type === 'string' && root.type !== 'root') return '';
-    return serializedNodeToPlainText(root);
-  } catch {
-    return '';
-  }
-}
-
-/** Lexical 직렬화 JSON 으로 쓸 수 있는지(파싱 성공 + root.children 배열) 검사한다. */
-export function isLexicalSerializedJson(json: string | null | undefined): boolean {
-  if (typeof json !== 'string') return false;
-  const trimmed = json.trim();
-  if (!trimmed) return false;
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!isSerializedNode(parsed)) return false;
-    const root = isSerializedNode(parsed.root) ? parsed.root : null;
-    return !!root && root.type === 'root' && Array.isArray(root.children);
-  } catch {
-    return false;
-  }
-}
+/** `insertTextAtCursor` 가 받은 텍스트가 온전한 인라인 사진 토큰 하나인지 검사하는 정규식 */
+const INLINE_TOKEN_ONLY_RE = new RegExp('^' + INLINE_IMAGE_RE.source + '$');
 
 /* ── 한글 IME 안전 최대 길이 플러그인 ──────────────────────────────── */
 
@@ -284,6 +177,154 @@ function InitialEmitPlugin({ onReady }: { onReady: (editor: LexicalEditor) => vo
   return null;
 }
 
+/* ── PR #64: 명령형 핸들 — WriteView 가 사진 토큰을 커서 자리에 넣고(insertTextAtCursor)
+ *    사진 빼기(× · ConfirmDialog 확인) 시 토큰을 본문에서 제거/폭 갱신한다. ─────────── */
+
+export interface LexicalEssayEditorHandle {
+  /**
+   * 현재 선택 위치에 텍스트를 삽입한다.
+   *  · 인라인 사진 토큰 하나(`![사진](local://p1#w=70)`)면 문단 블록으로 넣는다(선택 문단은 커서에서 분할).
+   *  · 선택이 없으면 root 끝에 새 문단으로 붙인다.
+   *  · 일반 텍스트는 `insertRawText` 로 선택 위치에 넣는다.
+   */
+  insertTextAtCursor(text: string): void;
+  /** 본문 텍스트 노드에서 사진 토큰(kind/ref)을 제거한다 — 제거했으면 true. */
+  removeTokenFromLexical(kind: InlineImageKind, ref: string): boolean;
+  /** 본문 텍스트 노드에서 사진 토큰(kind/ref)의 원문을 `nextRaw` 로 치환한다(폭 변경 등) — 치환했으면 true. */
+  replaceTokenInLexical(kind: InlineImageKind, ref: string, nextRaw: string): boolean;
+  /** 편집기로 포커스(가능한 경우 기존 선택 유지). */
+  focus(): void;
+}
+
+/** selection 이 제거된 노드를 가리키고 있으면 root 끝으로 옮긴다(‘selection has been lost’ 방지). */
+function $ensureSelectionAlive(): void {
+  const sel = $getSelection();
+  if (!$isRangeSelection(sel)) return;
+  try {
+    const a = sel.anchor.getNode();
+    const f = sel.focus.getNode();
+    if (a && f && a.isAttached() && f.isAttached()) return;
+  } catch {
+    /* 제거된 노드 키 — 아래에서 복구 */
+  }
+  $getRoot().selectEnd();
+}
+
+function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalEssayEditorHandle> }) {
+  const [editor] = useLexicalComposerContext();
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      insertTextAtCursor(text: string) {
+        if (!text) return;
+        try {
+          editor.update(
+            () => {
+              const selection = $getSelection();
+              if (INLINE_TOKEN_ONLY_RE.test(text)) {
+                /* 사진 토큰은 문단 하나로 — 기존 사진 토큰이 들어가던 `\n![사진](…)\n` 자리와 같은 모양 */
+                const paragraph = $createParagraphNode();
+                paragraph.append($createTextNode(text));
+                if ($isRangeSelection(selection)) {
+                  $insertNodeToNearestRoot(paragraph);
+                  return;
+                }
+                const root = $getRoot();
+                root.append(paragraph);
+                const after = $createParagraphNode();
+                root.append(after);
+                after.selectStart();
+                return;
+              }
+              if ($isRangeSelection(selection)) {
+                selection.insertRawText(text);
+                return;
+              }
+              const root = $getRoot();
+              const paragraph = $createParagraphNode();
+              root.append(paragraph);
+              paragraph.selectStart();
+              const endSelection = $getSelection();
+              if ($isRangeSelection(endSelection)) endSelection.insertRawText(text);
+            },
+            { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
+          );
+        } catch (error) {
+          console.error('[LexicalEssayEditor] insertTextAtCursor', error);
+        }
+      },
+      removeTokenFromLexical(kind: InlineImageKind, ref: string): boolean {
+        let removed = false;
+        try {
+          editor.update(
+            () => {
+              const nodes = $nodesOfType(TextNode);
+              for (const node of nodes) {
+                if (!node.isAttached()) continue;
+                const { text, count } = replaceInlineImageTokenRaw(node.getTextContent(), kind, ref, '');
+                if (count <= 0) continue;
+                removed = true;
+                if (text.length > 0) {
+                  node.setTextContent(text);
+                  continue;
+                }
+                const parent = node.getParent();
+                node.remove();
+                /* 토큰만 있던 최상위 문단은 통째로 걷어낸다 — textarea 의 ‘토큰이 차지한 빈 줄 하나 정리’ 와 같은 결과 */
+                if (
+                  parent &&
+                  $isElementNode(parent) &&
+                  parent.isAttached() &&
+                  parent.getParent() === $getRoot() &&
+                  parent.getTextContentSize() === 0
+                ) {
+                  const root = $getRoot();
+                  if (root.getChildrenSize() > 1) parent.remove();
+                }
+              }
+              if (removed) $ensureSelectionAlive();
+            },
+            { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
+          );
+        } catch (error) {
+          console.error('[LexicalEssayEditor] removeTokenFromLexical', error);
+        }
+        return removed;
+      },
+      replaceTokenInLexical(kind: InlineImageKind, ref: string, nextRaw: string): boolean {
+        let changed = false;
+        try {
+          editor.update(
+            () => {
+              const nodes = $nodesOfType(TextNode);
+              for (const node of nodes) {
+                if (!node.isAttached()) continue;
+                const { text, count } = replaceInlineImageTokenRaw(node.getTextContent(), kind, ref, nextRaw);
+                if (count <= 0) continue;
+                changed = true;
+                node.setTextContent(text);
+              }
+            },
+            { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
+          );
+        } catch (error) {
+          console.error('[LexicalEssayEditor] replaceTokenInLexical', error);
+        }
+        return changed;
+      },
+      focus() {
+        try {
+          editor.focus();
+        } catch {
+          /* ignore */
+        }
+      },
+    }),
+    [editor],
+  );
+  return null;
+}
+
 /* ── 컴포넌트 ────────────────────────────────────────────────────────── */
 
 export interface LexicalEssayEditorChangePayload {
@@ -293,6 +334,8 @@ export interface LexicalEssayEditorChangePayload {
   lexicalJson: string;
   /** 순수 텍스트 글자 수 — `body.length` · 20,000자 카운터용 */
   charCount: number;
+  /** PR #64: 이번 업데이트에 붙은 editor.update 태그 — 프로그래밍 방식 토큰 삽입/제거 구분용 */
+  tags?: string[];
 }
 
 export interface LexicalEssayEditorProps {
@@ -329,97 +372,110 @@ function resolveInitialEditorState(
   return undefined;
 }
 
-export default function LexicalEssayEditor({
-  initialPlainText = '',
-  initialLexicalJson,
-  onChange,
-  placeholder,
-  maxLength = DEFAULT_LEXICAL_MAX_LENGTH,
-  readOnly = false,
-  onFocusChange,
-  ariaLabel,
-  className,
-}: LexicalEssayEditorProps) {
-  /* 한글 IME 조합 상태 — 조합 중에는 maxLength 자르기를 건너뛴다. */
-  const composingRef = useRef(false);
-  /* LexicalComposer 의 initialConfig 는 최초 마운트 때 한 번만 읽는다. */
-  const initialConfigRef = useRef<InitialConfigType | null>(null);
-  if (!initialConfigRef.current) {
-    initialConfigRef.current = {
-      namespace: 'tld-lexical-essay',
-      nodes: [HeadingNode, QuoteNode, ListNode, ListItemNode, LinkNode],
-      theme: lexicalTheme,
-      editable: !readOnly,
-      editorState: resolveInitialEditorState(initialLexicalJson, initialPlainText),
-      onError: (error: Error) => {
-        console.error('[LexicalEssayEditor]', error);
+const LexicalEssayEditor = forwardRef<LexicalEssayEditorHandle, LexicalEssayEditorProps>(
+  function LexicalEssayEditor(
+    {
+      initialPlainText = '',
+      initialLexicalJson,
+      onChange,
+      placeholder,
+      maxLength = DEFAULT_LEXICAL_MAX_LENGTH,
+      readOnly = false,
+      onFocusChange,
+      ariaLabel,
+      className,
+    }: LexicalEssayEditorProps,
+    ref,
+  ) {
+    /* 한글 IME 조합 상태 — 조합 중에는 maxLength 자르기를 건너뛴다. */
+    const composingRef = useRef(false);
+    /* LexicalComposer 의 initialConfig 는 최초 마운트 때 한 번만 읽는다. */
+    const initialConfigRef = useRef<InitialConfigType | null>(null);
+    if (!initialConfigRef.current) {
+      initialConfigRef.current = {
+        namespace: 'tld-lexical-essay',
+        nodes: [HeadingNode, QuoteNode, ListNode, ListItemNode, LinkNode],
+        theme: lexicalTheme,
+        editable: !readOnly,
+        editorState: resolveInitialEditorState(initialLexicalJson, initialPlainText),
+        onError: (error: Error) => {
+          console.error('[LexicalEssayEditor]', error);
+        },
+      };
+    }
+
+    const emitState = useCallback(
+      (editorState: EditorState, tags?: Set<string>) => {
+        const lexicalJson = JSON.stringify(editorState.toJSON());
+        const plainText = extractPlainText(lexicalJson);
+        onChange({
+          plainText,
+          lexicalJson,
+          charCount: plainText.length,
+          tags: tags && tags.size > 0 ? Array.from(tags) : undefined,
+        });
       },
-    };
-  }
+      [onChange],
+    );
 
-  const emitState = useCallback(
-    (editorState: EditorState) => {
-      const lexicalJson = JSON.stringify(editorState.toJSON());
-      const plainText = extractPlainText(lexicalJson);
-      onChange({ plainText, lexicalJson, charCount: plainText.length });
-    },
-    [onChange],
-  );
+    const handleChange = useCallback(
+      (editorState: EditorState, _editor: LexicalEditor, tags: Set<string>) => {
+        emitState(editorState, tags);
+      },
+      [emitState],
+    );
 
-  const handleChange = useCallback(
-    (editorState: EditorState) => {
-      emitState(editorState);
-    },
-    [emitState],
-  );
+    const handleReady = useCallback(
+      (editor: LexicalEditor) => {
+        emitState(editor.getEditorState());
+      },
+      [emitState],
+    );
 
-  const handleReady = useCallback(
-    (editor: LexicalEditor) => {
-      emitState(editor.getEditorState());
-    },
-    [emitState],
-  );
-
-  return (
-    <LexicalComposer initialConfig={initialConfigRef.current}>
-      <div
-        className={className ? `tld-lexical-shell ${className}` : 'tld-lexical-shell'}
-        data-testid="lexical-shell"
-        data-lexical-editor="1"
-      >
-        {/* PR #63 · Phase 3: 여백의 기록 미니멀 7버튼 캡슐 툴바 (B · I · H · ” · • · 😊 · ↶/↷) */}
-        {!readOnly ? <LexicalToolbar composingRef={composingRef} /> : null}
-        <div className="tld-lexical-body" data-testid="lexical-body">
-          <RichTextPlugin
-            contentEditable={
-              <ContentEditable
-                className="tld-lexical-root"
-                aria-label={ariaLabel}
-                spellCheck={false}
-                data-testid="lexical-editor"
-                onFocus={() => onFocusChange?.(true)}
-                onBlur={() => onFocusChange?.(false)}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRef.current = false;
-                }}
-              />
-            }
-            placeholder={
-              placeholder ? <div className="tld-lexical-placeholder">{placeholder}</div> : null
-            }
-            ErrorBoundary={LexicalErrorBoundary}
-          />
-          <HistoryPlugin />
-          <ListPlugin />
-          <LinkPlugin />
-          <MaxLengthPlugin maxLength={maxLength} composingRef={composingRef} />
-          <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
-          <InitialEmitPlugin onReady={handleReady} />
+    return (
+      <LexicalComposer initialConfig={initialConfigRef.current}>
+        <ImperativeBridge handleRef={ref} />
+        <div
+          className={className ? `tld-lexical-shell ${className}` : 'tld-lexical-shell'}
+          data-testid="lexical-shell"
+          data-lexical-editor="1"
+        >
+          {/* PR #63 · Phase 3: 여백의 기록 미니멀 7버튼 캡슐 툴바 (B · I · H · ” · • · 😊 · ↶/↷) */}
+          {!readOnly ? <LexicalToolbar composingRef={composingRef} /> : null}
+          <div className="tld-lexical-body" data-testid="lexical-body">
+            <RichTextPlugin
+              contentEditable={
+                <ContentEditable
+                  className="tld-lexical-root"
+                  aria-label={ariaLabel}
+                  spellCheck={false}
+                  data-testid="lexical-editor"
+                  onFocus={() => onFocusChange?.(true)}
+                  onBlur={() => onFocusChange?.(false)}
+                  onCompositionStart={() => {
+                    composingRef.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    composingRef.current = false;
+                  }}
+                />
+              }
+              placeholder={
+                placeholder ? <div className="tld-lexical-placeholder">{placeholder}</div> : null
+              }
+              ErrorBoundary={LexicalErrorBoundary}
+            />
+            <HistoryPlugin />
+            <ListPlugin />
+            <LinkPlugin />
+            <MaxLengthPlugin maxLength={maxLength} composingRef={composingRef} />
+            <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
+            <InitialEmitPlugin onReady={handleReady} />
+          </div>
         </div>
-      </div>
-    </LexicalComposer>
-  );
-}
+      </LexicalComposer>
+    );
+  },
+);
+
+export default LexicalEssayEditor;
