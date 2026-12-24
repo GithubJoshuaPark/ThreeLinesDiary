@@ -316,6 +316,10 @@ export interface EssayImageInput {
 export interface EssayCreateInput {
   title: string;
   body: string;
+  /** PR #62(Phase 2) — 본문 저장 형식. `'lexical'` 이면 `bodyLexical` 도 함께 저장한다. */
+  bodyFormat?: EssayBodyFormat;
+  /** PR #62(Phase 2) — Lexical 직렬화 JSON 문자열(선택). */
+  bodyLexical?: string;
   author?: string;
   date?: string;
   visibility: EssayVisibility;
@@ -326,6 +330,10 @@ export interface EssayUpdateInput {
   post: EssayPost;
   title: string;
   body: string;
+  /** PR #62(Phase 2) — 본문 저장 형식. `'plain'` 이면 기존 `body` 만 남기고 `bodyLexical` 은 지운다. */
+  bodyFormat?: EssayBodyFormat;
+  /** PR #62(Phase 2) — Lexical 직렬화 JSON 문자열(선택). */
+  bodyLexical?: string;
   author?: string;
   visibility: EssayVisibility;
   /** 유지할 기존 images[] (생략 시 전부 유지) */

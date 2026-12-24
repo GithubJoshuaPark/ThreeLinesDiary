@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import { LazyLexicalEssayEditor } from '../components/editor/lazyLexicalEssayEditor';
+import { isLexicalEditorEnabled } from '../lib/editorFlag';
 import EmojiPalette, {
   readRecentEmojis,
   rememberRecentEmoji,
@@ -30,7 +32,7 @@ import {
   type InlineImageKind,
   type InlineImageToken,
 } from '../lib/inlineImages';
-import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
+import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '../types/diary';
 
 /**
  * ✍️ 긴 글 쓰기 / 고치기 (Step 3 · 라이브 write.html + js/write-app.js 이관)
@@ -60,9 +62,19 @@ import type { EssayImage, EssayPost, EssayVisibility } from '../types/diary';
  *        Firestore `essays/{postId}` 에 저장한다. 저장 성공 후 `pendingDeletes`(원본 images[] − 유지 images[])는
  *        Function `deleteEssayImages` 로 비동기 삭제 + PickleImageCache(IndexedDB) 정리.
  *  · 공용 `ConfirmDialog` (PR #20 · Step 2) — 사진 빼기·본문 토큰 삭제 확인.
+ *  · Lexical 기본 편집기 기능 플래그 (PR #62 · Phase 2): `?editor=lexical` 또는 localStorage `tld_editor_mode === 'lexical'`
+ *    일 때만 본문 `<textarea>` 대신 `LazyLexicalEssayEditor`(lazy 청크 · Suspense)를 마운트한다. 기본은 OFF →
+ *    기존 `<textarea>` 그대로 · Lexical 청크 요청 0. 켜지면 `onChange` 마다 `body`(순수 텍스트 ≤20,000) ·
+ *    `bodyLexical`(JSON) · `bodyFormat='lexical'` 을 이중 생산하고, 본문 경로의 `FireflyCursor` 는 마운트하지 않는다.
  */
 
 const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
+
+interface LexicalChangePayload {
+  plainText: string;
+  lexicalJson: string;
+  charCount: number;
+}
 
 type PhotoKind = 'kept' | 'new';
 
@@ -201,6 +213,13 @@ export default function WriteView() {
 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  /** PR #62: Lexical 편집기 기능 플래그(기본 OFF) — 켜지면 본문 대신 lazy Lexical 편집기를 마운트한다. */
+  const [lexicalMode] = useState<boolean>(() => isLexicalEditorEnabled());
+  /** PR #62: 본문 저장 형식 · Lexical 직렬화 JSON · 편집기 마운트 키(외부 본문 교체 시 재마운트) */
+  const [bodyFormat, setBodyFormat] = useState<EssayBodyFormat>(() => (lexicalMode ? 'lexical' : 'plain'));
+  const [bodyLexical, setBodyLexical] = useState('');
+  const [lexicalFocused, setLexicalFocused] = useState(false);
+  const [lexicalMountKey, setLexicalMountKey] = useState(0);
   const [author, setAuthor] = useState('');
   const [vis, setVis] = useState<EssayVisibility>('private');
   const [keptImages, setKeptImages] = useState<KeptPhoto[]>([]);
@@ -289,6 +308,15 @@ export default function WriteView() {
   useEffect(() => {
     autoGrow();
   }, [body, viewMode, autoGrow]);
+
+  /* ── PR #62: Lexical onChange — body(순수 텍스트) · bodyLexical(JSON) · bodyFormat 이중 생산 ── */
+  const handleLexicalChange = useCallback((payload: LexicalChangePayload) => {
+    const nextPlain =
+      payload.charCount > LIMITS.body ? payload.plainText.slice(0, LIMITS.body) : payload.plainText;
+    setBody(nextPlain);
+    setBodyLexical(payload.lexicalJson);
+    setBodyFormat('lexical');
+  }, []);
 
   /* ── PR #52: 이모지 삽입 직후 — 상태 커밋 뒤 입력란 포커스 · 커서를 삽입된 이모지 바로 뒤로 ── */
   useEffect(() => {
@@ -399,6 +427,11 @@ export default function WriteView() {
       setEditPost(post);
       setTitle(post.title || '');
       setBody(post.body || '');
+      const hasLexicalBody = post.bodyFormat === 'lexical' && typeof post.bodyLexical === 'string' && post.bodyLexical.length > 0;
+      setBodyLexical(hasLexicalBody ? String(post.bodyLexical) : '');
+      setBodyFormat(lexicalMode ? 'lexical' : 'plain');
+      setLexicalFocused(false);
+      setLexicalMountKey((k) => k + 1);
       setAuthor(post.author || '');
       setVis(post.visibility === 'public' ? 'public' : 'private');
       setPendingImages([]);
@@ -429,7 +462,7 @@ export default function WriteView() {
         }
       });
     },
-    [loadKeptPreviews],
+    [loadKeptPreviews, lexicalMode],
   );
 
   /* ── 로그인 후 화면 진입 — 새 글 / 고치기 ──────────────────────────── */
@@ -484,9 +517,13 @@ export default function WriteView() {
     const emailName = user?.email ? String(user.email).split('@')[0] : '';
     setAuthor(saved || dn || emailName);
     setVis('private');
+    setBodyLexical('');
+    setBodyFormat(lexicalMode ? 'lexical' : 'plain');
+    setLexicalFocused(false);
+    setLexicalMountKey((k) => k + 1);
     setViewMode('form');
     window.requestAnimationFrame(() => syncCountAndGrow());
-  }, [uid, editId, user?.displayName, user?.email, essay, applyEditPost, showMissing]);
+  }, [uid, editId, user?.displayName, user?.email, essay, applyEditPost, showMissing, lexicalMode]);
 
   /* ── PR #49: 초안 확인 — 로그인 가드 통과 · 수정 글 로드 완료(form) 후 1회 ── */
   useEffect(() => {
@@ -564,6 +601,10 @@ export default function WriteView() {
     const nextVis: EssayVisibility = rec.visibility === 'public' ? 'public' : 'private';
     setTitle(nextTitle);
     setBody(nextBody);
+    const hasLexicalDraft = rec.bodyFormat === 'lexical' && typeof rec.bodyLexical === 'string' && rec.bodyLexical.length > 0;
+    setBodyLexical(hasLexicalDraft ? String(rec.bodyLexical) : '');
+    setBodyFormat(lexicalMode ? 'lexical' : 'plain');
+    setLexicalMountKey((k) => k + 1);
     setAuthor(nextAuthor);
     setVis(nextVis);
     setPendingImages(restored);
@@ -573,7 +614,7 @@ export default function WriteView() {
     draftLastSavedSigRef.current = draftSignature(nextTitle, nextBody, nextAuthor, nextVis, restored);
     setDraftGate('ready');
     window.requestAnimationFrame(() => autoGrow());
-  }, [pendingDraft, autoGrow]);
+  }, [pendingDraft, autoGrow, lexicalMode]);
 
   /* ── PR #49: `버리기` — 초안을 지우고 현재 상태 유지 ── */
   const discardDraft = useCallback(() => {
@@ -907,7 +948,12 @@ export default function WriteView() {
     if (!bd) {
       setFormError('본문을 적어 주세요.');
       try {
-        bodyRef.current?.focus();
+        if (bodyRef.current) {
+          bodyRef.current.focus();
+        } else {
+          const el = writeCardRef.current?.querySelector('.tld-lexical-root') as HTMLElement | null;
+          el?.focus();
+        }
       } catch {
         /* ignore */
       }
@@ -946,6 +992,10 @@ export default function WriteView() {
     /* 새 사진은 본문 토큰이 가리키는 것만 업로드한다(참조되지 않은 사진 → 업로드 0건) */
     const referencedIds = new Set(tokens.filter((tk) => tk.kind === 'local').map((tk) => tk.ref));
     const uploadList = pendingImages.filter((p) => referencedIds.has(p.localId));
+    /* PR #62: 본문이 Lexical 상태일 때만 bodyFormat·bodyLexical 을 함께 저장한다(아니면 기존 plain 저장). */
+    const useLexicalBody = bodyFormat === 'lexical' && bodyLexical.length > 0;
+    const bodyFormatField: EssayBodyFormat = useLexicalBody ? 'lexical' : 'plain';
+    const bodyLexicalField = useLexicalBody ? bodyLexical : undefined;
 
     if (mode === 'new') {
       setSaving(true);
@@ -953,6 +1003,8 @@ export default function WriteView() {
         .createEssay({
           title: ttl,
           body: bd,
+          bodyFormat: bodyFormatField,
+          bodyLexical: bodyLexicalField,
           author: au,
           visibility: vis,
           images: uploadList.map((p) => ({
@@ -997,6 +1049,8 @@ export default function WriteView() {
         post,
         title: ttl,
         body: bd,
+        bodyFormat: bodyFormatField,
+        bodyLexical: bodyLexicalField,
         author: au,
         visibility: vis,
         /* pendingDeletes 에 들어간 기존 이미지는 images[] 에서 빠지고, 저장 성공 후 store 가 deleteEssayImages 로 지운다 */
@@ -1281,8 +1335,12 @@ export default function WriteView() {
 
       {/* ✍️ 글 쓰기 / 글 고치기 */}
       {viewMode === 'form' && signedIn ? (
-        <form id="writeForm" noValidate onSubmit={submitSave} data-testid="write-form">
-          <div className="fw-card" ref={writeCardRef}>
+        <form id="writeForm" noValidate onSubmit={submitSave} data-testid="write-form" data-editor-mode={lexicalMode ? 'lexical' : 'plain'}>
+          <div
+            className="fw-card"
+            ref={writeCardRef}
+            data-lexical-focused={lexicalFocused ? '1' : '0'}
+          >
             <label className="sr-label" htmlFor="titleInput">
               제목 (최대 120자)
             </label>
@@ -1300,20 +1358,40 @@ export default function WriteView() {
               onChange={(event) => setTitle(event.target.value)}
             />
             <div className="fw-rule" aria-hidden="true" />
-            <label className="sr-label" htmlFor="bodyInput">
+            <label className="sr-label" htmlFor={lexicalMode ? undefined : 'bodyInput'}>
               본문 (최대 20,000자)
             </label>
-            <textarea
-              className="fw-body"
-              id="bodyInput"
-              maxLength={20000}
-              placeholder="오늘의 여백을 천천히 적어 보세요"
-              spellCheck={false}
-              data-testid="write-body-input"
-              ref={bodyRef}
-              value={body}
-              onChange={(event) => applyUserBodyChange(event.target.value)}
-            />
+            {lexicalMode ? (
+              <Suspense
+                fallback={
+                  <div className="fw-body fw-body-suspense" data-testid="write-body-suspense" aria-hidden="true" />
+                }
+              >
+                <LazyLexicalEssayEditor
+                  key={lexicalMountKey}
+                  initialPlainText={body}
+                  initialLexicalJson={bodyLexical || undefined}
+                  placeholder="오늘의 여백을 천천히 적어 보세요"
+                  maxLength={LIMITS.body}
+                  ariaLabel="본문 (최대 20,000자)"
+                  className="fw-lexical"
+                  onChange={handleLexicalChange}
+                  onFocusChange={setLexicalFocused}
+                />
+              </Suspense>
+            ) : (
+              <textarea
+                className="fw-body"
+                id="bodyInput"
+                maxLength={20000}
+                placeholder="오늘의 여백을 천천히 적어 보세요"
+                spellCheck={false}
+                data-testid="write-body-input"
+                ref={bodyRef}
+                value={body}
+                onChange={(event) => applyUserBodyChange(event.target.value)}
+              />
+            )}
             <div className="fw-count" id="bodyCount" aria-live="off">
               {String(body.length).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} / 20,000
             </div>
@@ -1453,14 +1531,16 @@ export default function WriteView() {
             {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 효과음 · 리액션 토글 연동)
                 PR #20 · Step 2: 로그인 사용자에게만 반딧불이 컨텍스트 메뉴(`📷 이미지 삽입`) 활성 — 비로그인 시 메뉴 비노출
                 Step 3: 메뉴 선택 → 파일 피커 → WebP 압축 → 커서 자리에 `local://` 인라인 토큰 삽입 */}
-            <FireflyCursor
-              containerRef={writeCardRef}
-              enabled={typingFxEnabled}
-              contextMenuEnabled={!!user}
-              contextMenuItems={fireflyMenuItems}
-              onContextMenuSelect={onFireflyMenuSelect}
-              contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
-            />
+            {!lexicalMode ? (
+              <FireflyCursor
+                containerRef={writeCardRef}
+                enabled={typingFxEnabled}
+                contextMenuEnabled={!!user}
+                contextMenuItems={fireflyMenuItems}
+                onContextMenuSelect={onFireflyMenuSelect}
+                contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
+              />
+            ) : null}
           </div>
 
           <div className="fw-row">
