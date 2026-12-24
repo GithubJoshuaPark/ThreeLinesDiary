@@ -1,0 +1,446 @@
+/**
+ * 세 줄 일기 — Lexical 본문 서식 캡슐 툴바 (PR #63 · Phase 3)
+ *
+ *  · `여백의 기록` 편집 감성의 미니멀 7버튼 캡슐 툴바(한 줄 · 높이 40px · 유리 알약):
+ *      1. B  — 굵게(`FORMAT_TEXT_COMMAND` 'bold')
+ *      2. I  — 기울임(`FORMAT_TEXT_COMMAND` 'italic')
+ *      3. H  — 소제목 h2 ↔ 문단(`$setBlocksType` · `$createHeadingNode('h2')` ↔ `$createParagraphNode()`)
+ *      4. ”  — 인용 ↔ 문단(`$createQuoteNode()` ↔ `$createParagraphNode()`)
+ *      5. •  — 글머리표 목록 토글(`INSERT_UNORDERED_LIST_COMMAND` ↔ `REMOVE_LIST_COMMAND`)
+ *      6. 😊 — 기존 공용 `EmojiPalette` 를 열어 고른 이모지를 현재 Lexical 선택 위치에 삽입
+ *      7. ↶ / ↷ — 실행 취소 / 다시 실행(`UNDO_COMMAND` / `REDO_COMMAND`, `!canUndo` / `!canRedo` 면 disabled)
+ *  · 이 파일은 `LexicalEssayEditor`(lazy 청크) 안에서만 import 된다 — 초기/메인 번들 영향 0.
+ *  · 서식 버튼은 `onMouseDown preventDefault` 로 편집기 포커스·선택을 뺏지 않으며, 한글 IME 조합 중
+ *    (`composingRef` 또는 `editor.isComposing()`)에는 어떤 명령도 실행하지 않는다.
+ *  · 스타일은 `src/styles/lexical-editor.css` 의 `.tld-lexical-toolbar*` 블록이 맡는다
+ *    (라이트/다크 AA 대비 · 활성 상태만 은은한 민트 틴트 · `[data-fs-lock]` 로 글자 크기 스케일 제외).
+ */
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { $isListNode, INSERT_UNORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND } from '@lexical/list';
+import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
+import { $createHeadingNode, $createQuoteNode, $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
+import { $setBlocksType } from '@lexical/selection';
+import {
+  $createParagraphNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  CAN_REDO_COMMAND,
+  CAN_UNDO_COMMAND,
+  COMMAND_PRIORITY_LOW,
+  FORMAT_TEXT_COMMAND,
+  REDO_COMMAND,
+  SELECTION_CHANGE_COMMAND,
+  UNDO_COMMAND,
+  type LexicalNode,
+} from 'lexical';
+import { useApp } from '../../context/AppContext';
+import EmojiPalette, {
+  readRecentEmojis,
+  rememberRecentEmoji,
+  writeRecentEmojis,
+  type EmojiAnchor,
+} from '../common/EmojiPalette';
+
+export interface LexicalToolbarProps {
+  /** 편집기(`LexicalEssayEditor`)의 한글 IME 조합 상태 ref — 조합 중에는 명령을 실행하지 않는다. */
+  composingRef?: { current: boolean };
+}
+
+interface ToolbarState {
+  bold: boolean;
+  italic: boolean;
+  heading: boolean;
+  quote: boolean;
+  list: boolean;
+}
+
+interface HistoryStateFlags {
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+const INITIAL_TOOLBAR_STATE: ToolbarState = {
+  bold: false,
+  italic: false,
+  heading: false,
+  quote: false,
+  list: false,
+};
+
+const INITIAL_HISTORY_FLAGS: HistoryStateFlags = { canUndo: false, canRedo: false };
+
+/** 현재 선택 위치의 서식 상태를 읽는다(`editor.update` / `editorState.read` 안에서만 호출). */
+function $readToolbarState(): ToolbarState | null {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return null;
+  const next: ToolbarState = {
+    bold: selection.hasFormat('bold'),
+    italic: selection.hasFormat('italic'),
+    heading: false,
+    quote: false,
+    list: false,
+  };
+  let node: LexicalNode | null = selection.anchor.getNode();
+  while (node) {
+    if ($isHeadingNode(node)) {
+      next.heading = node.getTag() === 'h2';
+      break;
+    }
+    if ($isQuoteNode(node)) {
+      next.quote = true;
+      break;
+    }
+    if ($isListNode(node)) {
+      next.list = true;
+      break;
+    }
+    node = node.getParent();
+  }
+  return next;
+}
+
+function sameToolbarState(a: ToolbarState, b: ToolbarState): boolean {
+  return (
+    a.bold === b.bold &&
+    a.italic === b.italic &&
+    a.heading === b.heading &&
+    a.quote === b.quote &&
+    a.list === b.list
+  );
+}
+
+export default function LexicalToolbar({ composingRef }: LexicalToolbarProps) {
+  const [editor] = useLexicalComposerContext();
+  const { t } = useApp();
+  const [state, setState] = useState<ToolbarState>(INITIAL_TOOLBAR_STATE);
+  const [history, setHistory] = useState<HistoryStateFlags>(INITIAL_HISTORY_FLAGS);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiAnchor, setEmojiAnchor] = useState<EmojiAnchor | null>(null);
+  const [recents, setRecents] = useState<string[]>(() => readRecentEmojis());
+  const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const isComposing = useCallback(() => {
+    if (composingRef?.current) return true;
+    try {
+      return editor.isComposing();
+    } catch {
+      return false;
+    }
+  }, [composingRef, editor]);
+
+  /* 선택·서식·블록 타입·undo/redo 가능 상태 구독 */
+  useEffect(() => {
+    const applyState = (next: ToolbarState | null) => {
+      if (!next) return;
+      setState((prev) => (sameToolbarState(prev, next) ? prev : next));
+    };
+    const syncSelection = () => {
+      try {
+        applyState(editor.getEditorState().read(() => $readToolbarState()));
+      } catch {
+        /* 편집기 정리 중 읽기 실패는 무시 */
+      }
+    };
+    const offUpdate = editor.registerUpdateListener(({ editorState }) => {
+      applyState(editorState.read(() => $readToolbarState()));
+    });
+    const offSelection = editor.registerCommand(
+      SELECTION_CHANGE_COMMAND,
+      () => {
+        syncSelection();
+        return false;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+    const offCanUndo = editor.registerCommand(
+      CAN_UNDO_COMMAND,
+      (payload) => {
+        setHistory((prev) => (prev.canUndo === payload ? prev : { ...prev, canUndo: payload }));
+        return false;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+    const offCanRedo = editor.registerCommand(
+      CAN_REDO_COMMAND,
+      (payload) => {
+        setHistory((prev) => (prev.canRedo === payload ? prev : { ...prev, canRedo: payload }));
+        return false;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+    syncSelection();
+    return () => {
+      offUpdate();
+      offSelection();
+      offCanUndo();
+      offCanRedo();
+    };
+  }, [editor]);
+
+  /* 서식 버튼은 mousedown 기본동작(포커스 이동)을 막아 편집기 선택을 지킨다. */
+  const preventBlur = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+  }, []);
+
+  const toggleBold = useCallback(() => {
+    if (isComposing()) return;
+    editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'bold');
+  }, [editor, isComposing]);
+
+  const toggleItalic = useCallback(() => {
+    if (isComposing()) return;
+    editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'italic');
+  }, [editor, isComposing]);
+
+  const toggleHeading = useCallback(() => {
+    if (isComposing()) return;
+    editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return;
+      const current = $readToolbarState();
+      if (current?.heading) {
+        $setBlocksType(selection, () => $createParagraphNode());
+      } else {
+        $setBlocksType(selection, () => $createHeadingNode('h2'));
+      }
+    });
+  }, [editor, isComposing]);
+
+  const toggleQuote = useCallback(() => {
+    if (isComposing()) return;
+    editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return;
+      const current = $readToolbarState();
+      if (current?.quote) {
+        $setBlocksType(selection, () => $createParagraphNode());
+      } else {
+        $setBlocksType(selection, () => $createQuoteNode());
+      }
+    });
+  }, [editor, isComposing]);
+
+  const toggleList = useCallback(() => {
+    if (isComposing()) return;
+    const current = editor.getEditorState().read(() => $readToolbarState());
+    const inList = !!current?.list;
+    editor.dispatchCommand(inList ? REMOVE_LIST_COMMAND : INSERT_UNORDERED_LIST_COMMAND, undefined);
+  }, [editor, isComposing]);
+
+  const undo = useCallback(() => {
+    if (isComposing()) return;
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+  }, [editor, isComposing]);
+
+  const redo = useCallback(() => {
+    if (isComposing()) return;
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+  }, [editor, isComposing]);
+
+  const openEmojiPalette = useCallback(() => {
+    if (isComposing()) return;
+    const el = emojiBtnRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      setEmojiAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
+    } else {
+      setEmojiAnchor(null);
+    }
+    setRecents(readRecentEmojis());
+    setEmojiOpen(true);
+  }, [isComposing]);
+
+  const closeEmojiPalette = useCallback(() => {
+    setEmojiOpen(false);
+    editor.focus();
+  }, [editor]);
+
+  const insertEmojiFromPalette = useCallback(
+    (emoji: string) => {
+      setEmojiOpen(false);
+      setRecents((prev) => {
+        const next = rememberRecentEmoji(prev, emoji);
+        writeRecentEmojis(next);
+        return next;
+      });
+      editor.focus();
+      editor.update(() => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          selection.insertText(emoji);
+          return;
+        }
+        $getRoot().selectEnd();
+        const endSelection = $getSelection();
+        if ($isRangeSelection(endSelection)) endSelection.insertText(emoji);
+      });
+    },
+    [editor],
+  );
+
+  const labelToolbar = t('editorToolbarAria');
+  const labelBold = t('editorBold');
+  const labelItalic = t('editorItalic');
+  const labelHeading = t('editorHeading');
+  const labelQuote = t('editorQuote');
+  const labelList = t('editorList');
+  const labelEmoji = t('editorEmoji');
+  const labelUndo = t('editorUndo');
+  const labelRedo = t('editorRedo');
+
+  return (
+    <>
+      <div className="tld-lexical-toolbar-wrap" data-testid="lexical-toolbar-wrap">
+        <div
+          className="tld-lexical-toolbar"
+        role="toolbar"
+        aria-label={labelToolbar}
+        aria-orientation="horizontal"
+        data-testid="lexical-toolbar"
+        data-fs-lock="1"
+      >
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-bold"
+          aria-label={labelBold}
+          title={labelBold}
+          aria-pressed={state.bold}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={toggleBold}
+        >
+          <span className="tld-lexical-tool-glyph tld-lexical-tool-bold" aria-hidden="true">
+            B
+          </span>
+        </button>
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-italic"
+          aria-label={labelItalic}
+          title={labelItalic}
+          aria-pressed={state.italic}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={toggleItalic}
+        >
+          <span className="tld-lexical-tool-glyph tld-lexical-tool-italic" aria-hidden="true">
+            I
+          </span>
+        </button>
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-heading"
+          aria-label={labelHeading}
+          title={labelHeading}
+          aria-pressed={state.heading}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={toggleHeading}
+        >
+          <span className="tld-lexical-tool-glyph" aria-hidden="true">
+            H
+          </span>
+        </button>
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-quote"
+          aria-label={labelQuote}
+          title={labelQuote}
+          aria-pressed={state.quote}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={toggleQuote}
+        >
+          <span className="tld-lexical-tool-glyph tld-lexical-tool-quote" aria-hidden="true">
+            ”
+          </span>
+        </button>
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-list"
+          aria-label={labelList}
+          title={labelList}
+          aria-pressed={state.list}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={toggleList}
+        >
+          <span className="tld-lexical-tool-glyph tld-lexical-tool-bullet" aria-hidden="true">
+            •
+          </span>
+        </button>
+        <button
+          type="button"
+          ref={emojiBtnRef}
+          className="tld-lexical-tool-btn tld-lexical-tool-emoji"
+          data-testid="toolbar-emoji"
+          aria-label={labelEmoji}
+          title={labelEmoji}
+          aria-haspopup="dialog"
+          aria-expanded={emojiOpen}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={openEmojiPalette}
+        >
+          <span className="tld-lexical-tool-glyph" aria-hidden="true">
+            😊
+          </span>
+        </button>
+        <span className="tld-lexical-tool-divider" aria-hidden="true" />
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-undo"
+          aria-label={labelUndo}
+          title={labelUndo}
+          disabled={!history.canUndo}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={undo}
+        >
+          <span className="tld-lexical-tool-glyph" aria-hidden="true">
+            ↶
+          </span>
+        </button>
+        <button
+          type="button"
+          className="tld-lexical-tool-btn"
+          data-testid="toolbar-redo"
+          aria-label={labelRedo}
+          title={labelRedo}
+          disabled={!history.canRedo}
+          data-fs-lock="1"
+          onMouseDown={preventBlur}
+          onClick={redo}
+        >
+          <span className="tld-lexical-tool-glyph" aria-hidden="true">
+            ↷
+          </span>
+        </button>
+        </div>
+      </div>
+      {/* EmojiPalette 는 `position: fixed` — `.fw-card` 의 backdrop-filter 가 fixed 컨테이닝 블록을 만들기 때문에
+          viewport 기준으로 클램핑되도록 body 로 포털한다(390px 가로 넘침 0px · 뷰포트 안 고정). */}
+      {createPortal(
+        <EmojiPalette
+          open={emojiOpen}
+          anchor={emojiAnchor}
+          recents={recents}
+          title={t('emojiPickerTitle')}
+          recentLabel={t('emojiRecentLabel')}
+          closeLabel={t('close')}
+          onSelect={insertEmojiFromPalette}
+          onClose={closeEmojiPalette}
+        />,
+        document.body,
+      )}
+    </>
+  );
+}
