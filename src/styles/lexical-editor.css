@@ -369,3 +369,193 @@ html[data-theme="dark"] .tld-lexical-text-code {
   background: var(--past-bg);
   border-color: var(--line);
 }
+
+/* ── PR #66: 인라인 사진 라이브 미리보기 (편집기 안) ──────────────────────
+ *  · 본문 토큰(`![사진](local://p1#w=70&b=4)`)은 글자 그대로 두고, 토큰 목록을 받아
+ *    실제 폭(width%) · 블러(filter: blur(Npx)) 미리보기 카드를 편집기 아래에 그린다.
+ *  · 둥근 overflow:hidden 프레임이 블러 번짐을 이미지 경계 밖으로 새지 않게 잘라 낸다.
+ *  · 크기 프리셋(40/70/100) + 슬라이더(25–100%) · 블러 프리셋(선명 0 / 은은 4 / 흐림 10) · ×.
+ *  · 색은 기존 토큰만 사용(라이트/다크 자동) · 버튼은 --app-font 상속. */
+.tld-lexical-inline-previews {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.tld-lexical-inline-preview {
+  box-sizing: border-box;
+  padding: 10px 10px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  background: var(--past-bg);
+  box-shadow: 0 8px 20px rgba(22, 26, 34, .08);
+}
+
+html[data-theme="dark"] .tld-lexical-inline-preview {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .38);
+}
+
+.tld-lexical-inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tld-lexical-inline-meta {
+  min-width: 0;
+  font-family: var(--app-font, inherit);
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tld-lexical-inline-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(22, 26, 34, .74);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-theme="dark"] .tld-lexical-inline-x {
+  background: rgba(255, 255, 255, .16);
+  color: #ffffff;
+}
+
+.tld-lexical-inline-frame {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--line);
+  line-height: 0;
+}
+
+.tld-lexical-inline-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.tld-lexical-inline-placeholder {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(100deg, var(--line) 30%, rgba(255, 255, 255, .38) 50%, var(--line) 70%);
+  background-size: 200% 100%;
+  animation: tldLexicalInlineShimmer 1.3s linear infinite;
+}
+
+@keyframes tldLexicalInlineShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.tld-lexical-inline-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tld-lexical-inline-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tld-lexical-inline-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.tld-lexical-inline-btn[aria-pressed="true"],
+.tld-lexical-inline-btn.active {
+  border-color: var(--accent);
+  background: var(--press);
+  color: var(--accent);
+}
+
+.tld-lexical-inline-btn:focus-visible,
+.tld-lexical-inline-x:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tld-lexical-inline-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tld-lexical-inline-slider {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  background: transparent;
+  touch-action: pan-y;
+}
+
+.tld-lexical-inline-slider-val {
+  flex: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--hint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tld-lexical-inline-blur-presets {
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tld-lexical-inline-btn { transition: none; }
+  .tld-lexical-inline-placeholder { animation: none; }
+}

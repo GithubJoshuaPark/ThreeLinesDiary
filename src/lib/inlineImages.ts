@@ -7,6 +7,9 @@
  *  · 저장(`EssayStore.createEssay` · `updateEssay`) 순간 서버 Function `uploadEssayImage` 가 돌려준
  *    `path` 로 `local://${localId}` → `storage://${path}` 를 치환한다.
  *  · `#w=` 는 본문 기준 폭(%). 25~100 · 기본 70 · 프리셋 40(작게) / 70(보통) / 100(가득).
+ *  · PR #66 — 선택 블러 `#b=`(px · 0~12 · 기본 0)를 `#w=70&b=6` 꼴로 덧붙인다.
+ *    blur 0 이면 기존 형식 `#w=70` 그대로(100% 하위 호환) — 저장 시 `storage://` 치환도
+ *    `localId` 뒤 `#`/`)` 경계만 보므로 백엔드 변경 없이 그대로 동작한다.
  *  · 읽기(`BlogView`)는 `storage://` 토큰을 만난 자리에 지정 폭 `<img>` 를 렌더링하고,
  *    토큰으로 포함되지 않은 기존 `post.images[]` 만 하단 `PostGallery` 에 남긴다(하위 호환).
  */
@@ -17,9 +20,14 @@ export const INLINE_IMAGE_MAX_WIDTH = 100;
 export const INLINE_IMAGE_WIDTH_STEP = 5;
 export const INLINE_IMAGE_PRESETS = [40, 70, 100] as const;
 export const INLINE_IMAGE_ALT = '사진';
+/** PR #66 — 선택 블러(px) 0~12 · 기본 0(선명) · 프리셋 선명(0) / 은은(4) / 흐림(10) */
+export const INLINE_IMAGE_DEFAULT_BLUR = 0;
+export const INLINE_IMAGE_MIN_BLUR = 0;
+export const INLINE_IMAGE_MAX_BLUR = 12;
+export const INLINE_IMAGE_BLUR_PRESETS = [0, 4, 10] as const;
 
-/** 전체 토큰 형식 — alt(대괄호 내용) · kind(local|storage) · ref(경로/로컬 id, `#` `)` 공백 불가) · #w=폭(선택) */
-export const INLINE_IMAGE_RE = /!\[([^\]]*)\]\((local|storage):\/\/([^)#\s]+)(?:#w=(\d{1,3}))?\)/g;
+/** 전체 토큰 형식 — alt · kind(local|storage) · ref · #w=폭(선택) · &b=블러(선택 · PR #66) */
+export const INLINE_IMAGE_RE = /!\[([^\]]*)\]\((local|storage):\/\/([^)#\s]+)(?:#w=(\d{1,3})(?:&b=(\d{1,3}))?)?\)/g;
 
 export type InlineImageKind = 'local' | 'storage';
 
@@ -36,12 +44,21 @@ export interface InlineImageToken {
   ref: string;
   /** 본문 기준 폭 % — 25~100 (기본 70) */
   width: number;
+  /** PR #66 — CSS blur(px) 0~12 (기본 0 = 선명 · 0 이면 토큰에 `&b=` 를 쓰지 않는다) */
+  blur: number;
 }
 
 export function clampImageWidth(value: unknown): number {
   const n = Math.round(Number(value));
   if (!Number.isFinite(n)) return INLINE_IMAGE_DEFAULT_WIDTH;
   return Math.min(INLINE_IMAGE_MAX_WIDTH, Math.max(INLINE_IMAGE_MIN_WIDTH, n));
+}
+
+/** PR #66 — 블러 px 를 0~12 로 정리한다(잘못된 값은 0). */
+export function clampImageBlur(value: unknown): number {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return INLINE_IMAGE_DEFAULT_BLUR;
+  return Math.min(INLINE_IMAGE_MAX_BLUR, Math.max(INLINE_IMAGE_MIN_BLUR, n));
 }
 
 export function inlineTokenKey(kind: InlineImageKind, ref: string): string {
@@ -59,7 +76,10 @@ function escapeRegExpLiteral(value: string): string {
  */
 export function inlineImageTokenRegex(kind: InlineImageKind, ref: string): RegExp {
   const k = kind === 'local' ? 'local' : 'storage';
-  return new RegExp('!\\[[^\\]]*\\]\\(' + k + ':\\/\\/' + escapeRegExpLiteral(ref) + '(?:#w=\\d{1,3})?\\)', 'g');
+  return new RegExp(
+    '!\\[[^\\]]*\\]\\(' + k + ':\\/\\/' + escapeRegExpLiteral(ref) + '(?:#w=\\d{1,3}(?:&b=\\d{1,3})?)?\\)',
+    'g',
+  );
 }
 
 /**
@@ -94,6 +114,7 @@ export function parseInlineImageTokens(body: unknown): InlineImageToken[] {
       kind: m[2] === 'local' ? 'local' : 'storage',
       ref: m[3],
       width: m[4] ? clampImageWidth(m[4]) : INLINE_IMAGE_DEFAULT_WIDTH,
+      blur: m[5] ? clampImageBlur(m[5]) : INLINE_IMAGE_DEFAULT_BLUR,
     });
   }
   return out;
@@ -104,8 +125,12 @@ export function formatInlineImageToken(
   ref: string,
   width: number = INLINE_IMAGE_DEFAULT_WIDTH,
   alt: string = INLINE_IMAGE_ALT,
+  blur: number = INLINE_IMAGE_DEFAULT_BLUR,
 ): string {
-  return `![${alt || INLINE_IMAGE_ALT}](${kind}://${ref}#w=${clampImageWidth(width)})`;
+  const b = clampImageBlur(blur);
+  /* blur 0 이면 기존 형식 그대로 — 예전 글·도구와 100% 호환 */
+  const blurPart = b > 0 ? `&b=${b}` : '';
+  return `![${alt || INLINE_IMAGE_ALT}](${kind}://${ref}#w=${clampImageWidth(width)}${blurPart})`;
 }
 
 /** 본문에서 특정 사진 토큰을 찾는다 — 없으면 null */
@@ -131,10 +156,31 @@ export function updateInlineImageWidth(
   const text = String(body || '');
   let changed = false;
   const re = new RegExp(INLINE_IMAGE_RE.source, 'g');
-  return text.replace(re, (raw, alt, k, r, _w) => {
+  return text.replace(re, (raw, alt, k, r, _w, _b) => {
     if (!changed && k === kind && r === ref) {
       changed = true;
-      return formatInlineImageToken(kind, ref, width, alt);
+      const currentBlur = _b ? clampImageBlur(_b) : INLINE_IMAGE_DEFAULT_BLUR;
+      return formatInlineImageToken(kind, ref, width, alt, currentBlur);
+    }
+    return raw;
+  });
+}
+
+/** PR #66 — 본문의 해당 사진 토큰 블러(px)를 실시간 갱신한다(폭·alt 유지 · 토큰이 없으면 본문 그대로). */
+export function updateInlineImageBlur(
+  body: unknown,
+  kind: InlineImageKind,
+  ref: string,
+  blur: number,
+): string {
+  const text = String(body || '');
+  let changed = false;
+  const re = new RegExp(INLINE_IMAGE_RE.source, 'g');
+  return text.replace(re, (raw, alt, k, r, _w, _b) => {
+    if (!changed && k === kind && r === ref) {
+      changed = true;
+      const currentWidth = _w ? clampImageWidth(_w) : INLINE_IMAGE_DEFAULT_WIDTH;
+      return formatInlineImageToken(kind, ref, currentWidth, alt, blur);
     }
     return raw;
   });
@@ -211,6 +257,7 @@ function splitParagraphParts(paragraph: string, base: number): InlineBodyPart[] 
         kind: m[2] === 'local' ? 'local' : 'storage',
         ref: m[3],
         width: m[4] ? clampImageWidth(m[4]) : INLINE_IMAGE_DEFAULT_WIDTH,
+        blur: m[5] ? clampImageBlur(m[5]) : INLINE_IMAGE_DEFAULT_BLUR,
       },
     });
     last = nextStart;

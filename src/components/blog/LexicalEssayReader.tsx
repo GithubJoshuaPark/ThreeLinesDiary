@@ -12,14 +12,18 @@
  *    그대로 글자로 보인다. 허용되지 않은 링크(`javascript:` 등)는 앵커를 만들지 않고 자식 텍스트만 렌더한다.
  *  · 인라인 사진은 기존 BlogView 의 `post-inline-img` / `post-inline-skeleton` 클래스와
  *    `clampImageWidth`(25~100% · 기본 70) 폭 로직을 그대로 재사용한다(스타일 1벌 · 라이트박스 연동).
+ *  · PR #66 — 토큰의 선택 블러(`#w=70&b=6`)를 `filter: blur(6px)` 로 반영하고, 둥근 모서리
+ *    `overflow: hidden` 프레임(`.post-inline-frame`)으로 감싸 블러 번짐을 깔끔하게 잘라 낸다.
  *  · `parseLexicalDocument()` 가 null 을 돌려주면(형식이 lexical 이 아니거나 JSON 이 깨짐)
  *    BlogView 가 기존 순수 텍스트 렌더러로 100% 폴백한다.
  */
 import { Fragment, createElement, useMemo, type ReactNode } from 'react';
 import {
   INLINE_IMAGE_ALT,
+  INLINE_IMAGE_DEFAULT_BLUR,
   INLINE_IMAGE_DEFAULT_WIDTH,
   INLINE_IMAGE_RE,
+  clampImageBlur,
   clampImageWidth,
   type InlineImageToken,
 } from '../../lib/inlineImages';
@@ -117,6 +121,7 @@ function scanTextForStorageTokens(text: string, base: number, out: LexicalImageT
       kind: 'storage',
       ref: m[3],
       width: m[4] ? clampImageWidth(m[4]) : INLINE_IMAGE_DEFAULT_WIDTH,
+      blur: m[5] ? clampImageBlur(m[5]) : INLINE_IMAGE_DEFAULT_BLUR,
       order: out.length,
     });
   }
@@ -183,6 +188,7 @@ interface RenderContext {
 
 function renderInlineImage(token: InlineImageToken, key: string, ctx: RenderContext): ReactNode {
   const width = clampImageWidth(token.width || INLINE_IMAGE_DEFAULT_WIDTH);
+  const blur = clampImageBlur(token.blur);
   const src = ctx.resolveImage ? ctx.resolveImage(token.ref) : undefined;
   const order = ctx.imageOrder;
   ctx.imageOrder += 1;
@@ -195,35 +201,48 @@ function renderInlineImage(token: InlineImageToken, key: string, ctx: RenderCont
         aria-hidden="true"
         data-path={token.ref}
         data-width={String(width)}
+        data-blur={String(blur)}
         data-testid="post-inline-skeleton"
       />
     );
   }
   const open = () => ctx.onOpenImage?.(order);
+  /* PR #66 — 폭·블러를 가진 둥근 프레임(.post-inline-frame) 안에 이미지를 채운다.
+     overflow: hidden + border-radius 가 CSS blur 번짐을 이미지 경계 밖으로 새지 않게 잘라 낸다. */
   return (
-    <img
+    <span
       key={key}
-      className="post-inline-img"
-      src={src.url}
-      alt={token.alt || ctx.photoAlt}
-      loading="lazy"
-      decoding="async"
-      data-path={token.ref}
-      data-width={String(width)}
-      data-cache={src.fromCache ? 'hit' : 'miss'}
-      data-testid="post-inline-img"
+      className="post-inline-frame"
       style={{ width: width + '%', maxWidth: '100%' }}
-      role="button"
-      tabIndex={0}
-      aria-label={ctx.openAria}
-      onClick={open}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          open();
-        }
-      }}
-    />
+      data-inline-frame="1"
+      data-width={String(width)}
+      data-blur={String(blur)}
+      data-testid="post-inline-frame"
+    >
+      <img
+        className="post-inline-img"
+        src={src.url}
+        alt={token.alt || ctx.photoAlt}
+        loading="lazy"
+        decoding="async"
+        data-path={token.ref}
+        data-width={String(width)}
+        data-blur={String(blur)}
+        data-cache={src.fromCache ? 'hit' : 'miss'}
+        data-testid="post-inline-img"
+        style={{ width: '100%', filter: blur > 0 ? `blur(${blur}px)` : undefined }}
+        role="button"
+        tabIndex={0}
+        aria-label={ctx.openAria}
+        onClick={open}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        }}
+      />
+    </span>
   );
 }
 
@@ -264,6 +283,7 @@ function renderTextNode(node: LexicalSerializedNode, key: string, ctx: RenderCon
         kind: 'storage',
         ref: m[3],
         width: m[4] ? clampImageWidth(m[4]) : INLINE_IMAGE_DEFAULT_WIDTH,
+        blur: m[5] ? clampImageBlur(m[5]) : INLINE_IMAGE_DEFAULT_BLUR,
       };
       parts.push(renderInlineImage(token, `${key}-i${seg++}`, ctx));
     } else {

@@ -485,3 +485,12 @@ html body [data-view="write"] .fs-backdrop.open .fs-sheet {transform: translateY
   html body [data-view="write"] .fs-backdrop {transition: opacity .18s linear;}
   html body [data-view="write"] .fs-backdrop .fs-sheet {transition: transform .18s ease-out;}
 }
+
+/* PR #66 — 인라인 사진 블러 프리셋(선명 0 / 은은 4 / 흐림 10) · 활성 상태 */
+[data-view="write"] .fw-inline-blur-presets {margin-top: 2px;}
+[data-view="write"] .fw-inline-preset.prj-btn[aria-pressed="true"],
+[data-view="write"] .fw-inline-preset.prj-btn.active {
+  border-color: var(--accent);
+  background: var(--press) !important;
+  color: var(--accent);
+}

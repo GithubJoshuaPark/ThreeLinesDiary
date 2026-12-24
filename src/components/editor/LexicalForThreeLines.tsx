@@ -23,6 +23,10 @@
  *      - `removeTokenFromLexical(kind, ref)` · `replaceTokenInLexical(kind, ref, nextRaw)` — 본문 텍스트 노드에서
  *        사진 토큰을 제거/치환한다. 모두 `LEXICAL_TOKEN_PROGRAMMATIC_TAG` 를 달아 WriteView 가 사용자 편집과 구분한다.
  *      - `focus()` — 편집기로 포커스.
+ *  · PR #66: 인라인 사진 라이브 미리보기(동기화 프리뷰 · 텍스트 토큰은 그대로) —
+ *      - `onChange` 마다 `plainText` 에서 사진 토큰(`![사진](local://p1#w=70&b=4)`)을 뽑아
+ *        `InlineImagePreview` 로 실제 폭(width%)·블러(filter: blur(Npx)) 미리보기 + 크기/블러 조작을 그린다.
+ *      - 본문 텍스트 노드의 토큰 원문은 바꾸지 않는다 → `body` · `bodyLexical` · `local://`→`storage://` 치환 100% 유지.
  */
 import {
   forwardRef,
@@ -30,6 +34,7 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
   type ForwardedRef,
 } from 'react';
 import { LinkNode } from '@lexical/link';
@@ -68,9 +73,12 @@ import {
 } from '../../lib/lexicalPlain';
 import {
   INLINE_IMAGE_RE,
+  parseInlineImageTokens,
   replaceInlineImageTokenRaw,
   type InlineImageKind,
+  type InlineImageToken,
 } from '../../lib/inlineImages';
+import InlineImagePreview from './InlineImagePreview';
 import '../../styles/lexical-editor.css';
 
 /* ── 순수 직렬화 헬퍼 재수출 — 구현은 `src/lib/lexicalPlain.ts` (메인 번들과 공유 · Lexical 무의존) ── */
@@ -357,6 +365,14 @@ export interface LexicalForThreeLinesProps {
   ariaLabel?: string;
   /** 바깥 레이아웃용 클래스(셸에 추가된다). */
   className?: string;
+  /** PR #66 — 인라인 사진 미리보기 이미지 URL 조회(local → pendingImages blob URL · storage → keptImages URL). */
+  resolveInlineImage?: (kind: InlineImageKind, ref: string) => string | undefined;
+  /** PR #66 — 미리보기 카드에서 사진 크기(width%)를 바꾼다. */
+  onInlineImageWidth?: (kind: InlineImageKind, ref: string, width: number) => void;
+  /** PR #66 — 미리보기 카드에서 사진 블러(px)를 바꾼다. */
+  onInlineImageBlur?: (kind: InlineImageKind, ref: string, blur: number) => void;
+  /** PR #66 — 미리보기 카드의 × — WriteView 가 공용 ConfirmDialog 안전 흐름을 띄운다. */
+  onInlineImageRemove?: (kind: InlineImageKind, ref: string) => void;
 }
 
 export const DEFAULT_LEXICAL_MAX_LENGTH = 20000;
@@ -384,11 +400,18 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       onFocusChange,
       ariaLabel,
       className,
+      resolveInlineImage,
+      onInlineImageWidth,
+      onInlineImageBlur,
+      onInlineImageRemove,
     }: LexicalForThreeLinesProps,
     ref,
   ) {
     /* 한글 IME 조합 상태 — 조합 중에는 maxLength 자르기를 건너뛴다. */
     const composingRef = useRef(false);
+    /* PR #66 — 편집기 본문의 인라인 사진 토큰 목록(라이브 미리보기). 토큰 지문이 바뀔 때만 갱신한다. */
+    const [inlineTokens, setInlineTokens] = useState<InlineImageToken[]>([]);
+    const inlineTokenSigRef = useRef('');
     /* LexicalComposer 의 initialConfig 는 최초 마운트 때 한 번만 읽는다. */
     const initialConfigRef = useRef<InitialConfigType | null>(null);
     if (!initialConfigRef.current) {
@@ -408,6 +431,15 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       (editorState: EditorState, tags?: Set<string>) => {
         const lexicalJson = JSON.stringify(editorState.toJSON());
         const plainText = extractPlainText(lexicalJson);
+        /* PR #66 — 사진 토큰 목록을 라이브 미리보기용으로 동기화(텍스트 토큰 원문은 그대로). */
+        const tokens = parseInlineImageTokens(plainText);
+        const sig = tokens
+          .map((tk) => `${tk.kind}:${tk.ref}:${tk.width}:${tk.blur}:${tk.alt}`)
+          .join('|');
+        if (sig !== inlineTokenSigRef.current) {
+          inlineTokenSigRef.current = sig;
+          setInlineTokens(tokens);
+        }
         onChange({
           plainText,
           lexicalJson,
@@ -471,6 +503,16 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
             <MaxLengthPlugin maxLength={maxLength} composingRef={composingRef} />
             <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
             <InitialEmitPlugin onReady={handleReady} />
+            {/* PR #66 — 본문 사진 토큰 라이브 미리보기(실제 폭% · blur(px) · 크기/블러 조작 · ×) */}
+            {!readOnly && resolveInlineImage ? (
+              <InlineImagePreview
+                tokens={inlineTokens}
+                resolveSrc={resolveInlineImage}
+                onWidth={onInlineImageWidth || (() => undefined)}
+                onBlur={onInlineImageBlur || (() => undefined)}
+                onRemove={onInlineImageRemove || (() => undefined)}
+              />
+            ) : null}
           </div>
         </div>
       </LexicalComposer>

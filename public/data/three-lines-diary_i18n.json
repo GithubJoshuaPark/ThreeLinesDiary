@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 35,
-  "updatedAt": "2026-12-24T07:42:32+09:00",
+  "version": 37,
+  "updatedAt": "2026-12-24T23:14:01+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -193,6 +193,11 @@
       "imageSizeMedium": "보통 70%",
       "imageSizeLarge": "가득 100%",
       "imageSizeSliderAria": "사진 크기 조절 (25%~100%)",
+      "imageBlurLabel": "사진 흐림",
+      "imageBlurSharp": "선명",
+      "imageBlurSoft": "은은",
+      "imageBlurStrong": "흐림",
+      "inlinePreviewLabel": "본문 사진 미리보기",
       "inlineImageListAria": "본문 사진",
       "imageTokenRemoveMsg": "저장하면 본문과 글에서 이 사진이 빠져요.",
       "imageTokenDeleteTitle": "사진을 본문에서 지울까요?",
@@ -240,7 +245,16 @@
       "goalCancel": "취소",
       "goalSave": "저장",
       "goalSavedToast": "🎯 새 오늘의 목표를 세웠어요",
-      "goalEmptyError": "목표를 한 줄 적어 주세요"
+      "goalEmptyError": "목표를 한 줄 적어 주세요",
+      "editorToolbarAria": "본문 서식 도구",
+      "editorBold": "굵게",
+      "editorItalic": "기울임",
+      "editorHeading": "소제목",
+      "editorQuote": "인용",
+      "editorList": "목록",
+      "editorEmoji": "이모지 삽입",
+      "editorUndo": "실행 취소",
+      "editorRedo": "다시 실행"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -426,6 +440,11 @@
       "imageSizeMedium": "Medium 70%",
       "imageSizeLarge": "Full 100%",
       "imageSizeSliderAria": "Adjust photo size (25%-100%)",
+      "imageBlurLabel": "Photo blur",
+      "imageBlurSharp": "Sharp",
+      "imageBlurSoft": "Soft",
+      "imageBlurStrong": "Blur",
+      "inlinePreviewLabel": "Inline photo preview",
       "inlineImageListAria": "Photos in this post",
       "imageTokenRemoveMsg": "When you save, this photo will be removed from the text and the post.",
       "imageTokenDeleteTitle": "Remove photo from text?",
@@ -473,7 +492,16 @@
       "goalCancel": "Cancel",
       "goalSave": "Save",
       "goalSavedToast": "🎯 New goal for today is set",
-      "goalEmptyError": "Please write a goal in one line"
+      "goalEmptyError": "Please write a goal in one line",
+      "editorToolbarAria": "Formatting toolbar",
+      "editorBold": "Bold",
+      "editorItalic": "Italic",
+      "editorHeading": "Heading",
+      "editorQuote": "Quote",
+      "editorList": "Bullet list",
+      "editorEmoji": "Insert emoji",
+      "editorUndo": "Undo",
+      "editorRedo": "Redo"
     },
     "ja": {
       "appTitle": "三行",
@@ -659,6 +687,11 @@
       "imageSizeMedium": "標準 70%",
       "imageSizeLarge": "いっぱい 100%",
       "imageSizeSliderAria": "写真のサイズ調整（25%〜100%）",
+      "imageBlurLabel": "写真のぼかし",
+      "imageBlurSharp": "くっきり",
+      "imageBlurSoft": "やわらか",
+      "imageBlurStrong": "ぼかし",
+      "inlinePreviewLabel": "本文写真プレビュー",
       "inlineImageListAria": "本文の写真",
       "imageTokenRemoveMsg": "保存すると本文と記録からこの写真が削除されます。",
       "imageTokenDeleteTitle": "本文から写真を削除しますか？",
@@ -706,7 +739,16 @@
       "goalCancel": "キャンセル",
       "goalSave": "保存",
       "goalSavedToast": "🎯 新しい今日の目標を立てました",
-      "goalEmptyError": "目標を一行書いてください"
+      "goalEmptyError": "目標を一行書いてください",
+      "editorToolbarAria": "本文の書式ツールバー",
+      "editorBold": "太字",
+      "editorItalic": "斜体",
+      "editorHeading": "小見出し",
+      "editorQuote": "引用",
+      "editorList": "箇条書き",
+      "editorEmoji": "絵文字を挿入",
+      "editorUndo": "元に戻す",
+      "editorRedo": "やり直す"
     }
   }
 }
