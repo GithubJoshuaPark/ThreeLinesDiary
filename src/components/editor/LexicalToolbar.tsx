@@ -9,7 +9,7 @@
  *      5. •  — 글머리표 목록 토글(`INSERT_UNORDERED_LIST_COMMAND` ↔ `REMOVE_LIST_COMMAND`)
  *      6. 😊 — 기존 공용 `EmojiPalette` 를 열어 고른 이모지를 현재 Lexical 선택 위치에 삽입
  *      7. ↶ / ↷ — 실행 취소 / 다시 실행(`UNDO_COMMAND` / `REDO_COMMAND`, `!canUndo` / `!canRedo` 면 disabled)
- *  · 이 파일은 `LexicalEssayEditor`(lazy 청크) 안에서만 import 된다 — 초기/메인 번들 영향 0.
+ *  · 이 파일은 `LexicalForThreeLines`(lazy 청크) 안에서만 import 된다 — 초기/메인 번들 영향 0.
  *  · 서식 버튼은 `onMouseDown preventDefault` 로 편집기 포커스·선택을 뺏지 않으며, 한글 IME 조합 중
  *    (`composingRef` 또는 `editor.isComposing()`)에는 어떤 명령도 실행하지 않는다.
  *  · 스타일은 `src/styles/lexical-editor.css` 의 `.tld-lexical-toolbar*` 블록이 맡는다
@@ -44,7 +44,7 @@ import EmojiPalette, {
 } from '../common/EmojiPalette';
 
 export interface LexicalToolbarProps {
-  /** 편집기(`LexicalEssayEditor`)의 한글 IME 조합 상태 ref — 조합 중에는 명령을 실행하지 않는다. */
+  /** 편집기(`LexicalForThreeLines`)의 한글 IME 조합 상태 ref — 조합 중에는 명령을 실행하지 않는다. */
   composingRef?: { current: boolean };
 }
 

@@ -2,7 +2,7 @@
  * 세 줄 일기 — Lexical 편집기 래퍼 (PR #61 Phase 1 기반 → PR #62 Phase 2 WriteView 연동)
  *
  *  · `WriteView` 가 기능 플래그(`?editor=lexical` · localStorage `tld_editor_mode === 'lexical'`)가
- *    켜졌을 때만 `lazyLexicalEssayEditor.ts` → 이 파일을 동적 import 한다.
+ *    켜졌을 때만 `lazyLexicalForThreeLines.ts` → 이 파일을 동적 import 한다.
  *    기본 `<textarea>` 경로와 `DiaryView`·`BlogView` 는 Lexical 패키지를 전혀 내려받지 않는다.
  *  · 스타일은 `src/styles/lexical-editor.css`(모두 `.tld-lexical-*` 스코프)를 이 파일에서만 import 한다.
  *  · 순수 헬퍼 2종(브라우저·DOM 없이도 동작 · 예외 없음):
@@ -17,7 +17,7 @@
  *      - `onFocusChange(focused)` — WriteView 가 포커스 상태를 추적할 수 있게 알린다.
  *      - 최초 마운트 직후 현재 상태를 한 번 `onChange` 로 내보내 `bodyLexical` 이 항상 채워지게 한다.
  *      - 오류는 `LexicalErrorBoundary` 가 잡고, 자체 오류는 `onError` 로만 기록한다.
- *  · Phase 4 (PR #64): `ref` 로 작은 명령형 핸들(`LexicalEssayEditorHandle`)을 노출한다.
+ *  · Phase 4 (PR #64): `ref` 로 작은 명령형 핸들(`LexicalForThreeLinesHandle`)을 노출한다.
  *      - `insertTextAtCursor(text)` — 사진 인라인 토큰(`![사진](local://…)`)은 문단 블록으로,
  *        일반 텍스트는 현재 선택 위치에 삽입한다(선택이 없으면 root 끝에 추가).
  *      - `removeTokenFromLexical(kind, ref)` · `replaceTokenInLexical(kind, ref, nextRaw)` — 본문 텍스트 노드에서
@@ -180,7 +180,7 @@ function InitialEmitPlugin({ onReady }: { onReady: (editor: LexicalEditor) => vo
 /* ── PR #64: 명령형 핸들 — WriteView 가 사진 토큰을 커서 자리에 넣고(insertTextAtCursor)
  *    사진 빼기(× · ConfirmDialog 확인) 시 토큰을 본문에서 제거/폭 갱신한다. ─────────── */
 
-export interface LexicalEssayEditorHandle {
+export interface LexicalForThreeLinesHandle {
   /**
    * 현재 선택 위치에 텍스트를 삽입한다.
    *  · 인라인 사진 토큰 하나(`![사진](local://p1#w=70)`)면 문단 블록으로 넣는다(선택 문단은 커서에서 분할).
@@ -210,7 +210,7 @@ function $ensureSelectionAlive(): void {
   $getRoot().selectEnd();
 }
 
-function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalEssayEditorHandle> }) {
+function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalForThreeLinesHandle> }) {
   const [editor] = useLexicalComposerContext();
   useImperativeHandle(
     handleRef,
@@ -250,7 +250,7 @@ function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalEssayE
             { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
           );
         } catch (error) {
-          console.error('[LexicalEssayEditor] insertTextAtCursor', error);
+          console.error('[LexicalForThreeLines] insertTextAtCursor', error);
         }
       },
       removeTokenFromLexical(kind: InlineImageKind, ref: string): boolean {
@@ -287,7 +287,7 @@ function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalEssayE
             { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
           );
         } catch (error) {
-          console.error('[LexicalEssayEditor] removeTokenFromLexical', error);
+          console.error('[LexicalForThreeLines] removeTokenFromLexical', error);
         }
         return removed;
       },
@@ -308,7 +308,7 @@ function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalEssayE
             { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
           );
         } catch (error) {
-          console.error('[LexicalEssayEditor] replaceTokenInLexical', error);
+          console.error('[LexicalForThreeLines] replaceTokenInLexical', error);
         }
         return changed;
       },
@@ -327,7 +327,7 @@ function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalEssayE
 
 /* ── 컴포넌트 ────────────────────────────────────────────────────────── */
 
-export interface LexicalEssayEditorChangePayload {
+export interface LexicalForThreeLinesChangePayload {
   /** 본문 순수 텍스트 — `body` · `excerpt` · 검색 · 유사도 계산용 */
   plainText: string;
   /** Lexical 직렬화 JSON 문자열 — `bodyLexical` 저장용 */
@@ -338,13 +338,13 @@ export interface LexicalEssayEditorChangePayload {
   tags?: string[];
 }
 
-export interface LexicalEssayEditorProps {
+export interface LexicalForThreeLinesProps {
   /** 기존 순수 텍스트 본문(마이그레이션 초기값). 최초 마운트 때만 읽는다. */
   initialPlainText?: string;
   /** 저장된 Lexical 직렬화 JSON(수정 모드 초기값). 깨졌으면 `initialPlainText` 로 폴백한다. */
   initialLexicalJson?: string;
   /** 편집이 바뀔 때마다 순수 텍스트와 직렬화 JSON 을 함께 돌려준다. */
-  onChange: (payload: LexicalEssayEditorChangePayload) => void;
+  onChange: (payload: LexicalForThreeLinesChangePayload) => void;
   /** 비어 있을 때 보여 줄 안내 문구(Phase 2 에서 i18n 키를 넘긴다). */
   placeholder?: string;
   /** 최대 글자 수(순수 텍스트 기준 · 기본 20,000). IME 조합 중에는 자르지 않는다. */
@@ -372,8 +372,8 @@ function resolveInitialEditorState(
   return undefined;
 }
 
-const LexicalEssayEditor = forwardRef<LexicalEssayEditorHandle, LexicalEssayEditorProps>(
-  function LexicalEssayEditor(
+const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForThreeLinesProps>(
+  function LexicalForThreeLines(
     {
       initialPlainText = '',
       initialLexicalJson,
@@ -384,7 +384,7 @@ const LexicalEssayEditor = forwardRef<LexicalEssayEditorHandle, LexicalEssayEdit
       onFocusChange,
       ariaLabel,
       className,
-    }: LexicalEssayEditorProps,
+    }: LexicalForThreeLinesProps,
     ref,
   ) {
     /* 한글 IME 조합 상태 — 조합 중에는 maxLength 자르기를 건너뛴다. */
@@ -393,13 +393,13 @@ const LexicalEssayEditor = forwardRef<LexicalEssayEditorHandle, LexicalEssayEdit
     const initialConfigRef = useRef<InitialConfigType | null>(null);
     if (!initialConfigRef.current) {
       initialConfigRef.current = {
-        namespace: 'tld-lexical-essay',
+        namespace: 'tld-lexical-three-lines',
         nodes: [HeadingNode, QuoteNode, ListNode, ListItemNode, LinkNode],
         theme: lexicalTheme,
         editable: !readOnly,
         editorState: resolveInitialEditorState(initialLexicalJson, initialPlainText),
         onError: (error: Error) => {
-          console.error('[LexicalEssayEditor]', error);
+          console.error('[LexicalForThreeLines]', error);
         },
       };
     }
@@ -478,4 +478,4 @@ const LexicalEssayEditor = forwardRef<LexicalEssayEditorHandle, LexicalEssayEdit
   },
 );
 
-export default LexicalEssayEditor;
+export default LexicalForThreeLines;

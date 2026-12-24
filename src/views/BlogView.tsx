@@ -18,6 +18,10 @@ import {
   parseInlineBodyBlocks,
   parseInlineImageTokens,
 } from '../lib/inlineImages';
+import LexicalEssayReader, {
+  collectLexicalImageTokens,
+  parseLexicalDocument,
+} from '../components/blog/LexicalEssayReader';
 import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../types/diary';
 
 /**
@@ -108,7 +112,10 @@ interface CardBgEntry {
 
 function firstCardImage(post: EssayPost): CardHeaderImage | null {
   const body = String(post.body || '');
-  const tokens = parseInlineImageTokens(body);
+  const tokens =
+    post.bodyFormat === 'lexical'
+      ? collectLexicalImageTokens(parseLexicalDocument(post.bodyLexical))
+      : parseInlineImageTokens(body);
   for (const tk of tokens) {
     if (tk.kind !== 'storage') continue;
     if (/^https?:\/\//i.test(tk.ref)) {
@@ -354,10 +361,20 @@ export default function BlogView() {
   /* ── 본문 인라인 사진(Step 3) · 하단 갤러리 소스 — IndexedDB 캐시 히트 우선 ───────
    *  · `![alt](storage://{path}#w={pct})` 토큰은 본문 그 자리에 지정 폭으로 렌더링
    *  · 토큰에 없는 기존 post.images[] 만 하단 PostGallery 에 남긴다(하위 호환) */
+  /* PR #65 — Lexical 글: `bodyFormat === 'lexical'` + 유효한 `bodyLexical` 일 때만 새 리더 렌더러로 그리고,
+   * 그 밖(기존 plain 글 · 깨진 JSON)은 기존 순수 텍스트 렌더러로 100% 폴백한다. */
   const postBody = currentPost ? String(currentPost.body || '') : '';
+  const lexicalNodes = useMemo(
+    () => (currentPost && currentPost.bodyFormat === 'lexical' ? parseLexicalDocument(currentPost.bodyLexical) : null),
+    [currentPost],
+  );
+  const useLexicalReader = !!lexicalNodes;
   const inlineTokens = useMemo(
-    () => parseInlineImageTokens(postBody).filter((tk) => tk.kind === 'storage'),
-    [postBody],
+    () =>
+      useLexicalReader
+        ? collectLexicalImageTokens(lexicalNodes)
+        : parseInlineImageTokens(postBody).filter((tk) => tk.kind === 'storage'),
+    [useLexicalReader, lexicalNodes, postBody],
   );
   const tokenPathSet = useMemo(() => new Set(inlineTokens.map((tk) => tk.ref)), [inlineTokens]);
   const allImages = currentPost?.images ?? EMPTY_IMAGES;
@@ -1190,60 +1207,70 @@ export default function BlogView() {
                 </span>
               </p>
             </div>
-            <div className="post-body" id="postBody">
-              {bodyBlocks.map((block, bi) => (
-                <p className="para" key={bi}>
-                  {block.parts.map((part, pi) => {
-                    if (part.type === 'text') {
-                      return <span key={pi}>{part.text}</span>;
-                    }
-                    const token = part.token;
-                    const width = clampImageWidth(token.width || INLINE_IMAGE_DEFAULT_WIDTH);
-                    const src = shotSrcs[token.ref];
-                    const shotIdx = inlineShotIndexByStart.get(token.start);
-                    if (!src) {
+            <div className={`post-body${useLexicalReader ? ' is-lexical' : ''}`} id="postBody">
+              {useLexicalReader ? (
+                <LexicalEssayReader
+                  bodyLexical={currentPost?.bodyLexical}
+                  resolveImage={(path) => shotSrcs[path]}
+                  onOpenImage={(order) => setLightbox(order)}
+                  photoAlt={t('photoAlt') || '사진'}
+                  openAria={t('galleryOpenAria') || '사진 크게 보기'}
+                />
+              ) : (
+                bodyBlocks.map((block, bi) => (
+                  <p className="para" key={bi}>
+                    {block.parts.map((part, pi) => {
+                      if (part.type === 'text') {
+                        return <span key={pi}>{part.text}</span>;
+                      }
+                      const token = part.token;
+                      const width = clampImageWidth(token.width || INLINE_IMAGE_DEFAULT_WIDTH);
+                      const src = shotSrcs[token.ref];
+                      const shotIdx = inlineShotIndexByStart.get(token.start);
+                      if (!src) {
+                        return (
+                          <span
+                            key={pi}
+                            className="post-inline-skeleton"
+                            style={{ width: width + '%', maxWidth: '100%' }}
+                            aria-hidden="true"
+                            data-path={token.ref}
+                            data-width={String(width)}
+                            data-testid="post-inline-skeleton"
+                          />
+                        );
+                      }
                       return (
-                        <span
+                        <img
                           key={pi}
-                          className="post-inline-skeleton"
-                          style={{ width: width + '%', maxWidth: '100%' }}
-                          aria-hidden="true"
+                          className="post-inline-img"
+                          src={src.url}
+                          alt={token.alt || t('photoAlt') || '사진'}
+                          loading="lazy"
+                          decoding="async"
                           data-path={token.ref}
                           data-width={String(width)}
-                          data-testid="post-inline-skeleton"
+                          data-cache={src.fromCache ? 'hit' : 'miss'}
+                          data-testid="post-inline-img"
+                          style={{ width: width + '%', maxWidth: '100%' }}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={t('galleryOpenAria') || '사진 크게 보기'}
+                          onClick={() => {
+                            if (shotIdx !== undefined) setLightbox(shotIdx);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              if (shotIdx !== undefined) setLightbox(shotIdx);
+                            }
+                          }}
                         />
                       );
-                    }
-                    return (
-                      <img
-                        key={pi}
-                        className="post-inline-img"
-                        src={src.url}
-                        alt={token.alt || t('photoAlt') || '사진'}
-                        loading="lazy"
-                        decoding="async"
-                        data-path={token.ref}
-                        data-width={String(width)}
-                        data-cache={src.fromCache ? 'hit' : 'miss'}
-                        data-testid="post-inline-img"
-                        style={{ width: width + '%', maxWidth: '100%' }}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={t('galleryOpenAria') || '사진 크게 보기'}
-                        onClick={() => {
-                          if (shotIdx !== undefined) setLightbox(shotIdx);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            if (shotIdx !== undefined) setLightbox(shotIdx);
-                          }
-                        }}
-                      />
-                    );
-                  })}
-                </p>
-              ))}
+                    })}
+                  </p>
+                ))
+              )}
             </div>
             <PostGallery
               images={galleryImages}

@@ -2,7 +2,7 @@
  * 세 줄 일기 — Lexical 직렬화 JSON 순수 헬퍼 (PR #64 · Phase 4)
  *
  *  · Lexical 패키지를 전혀 import 하지 않는 **순수 함수 모음**이다.
- *    `LexicalEssayEditor.tsx`(lazy 청크)와 `WriteView.tsx`(메인 번들)가 함께 쓴다 —
+ *    `LexicalForThreeLines.tsx`(lazy 청크)와 `WriteView.tsx`(메인 번들)가 함께 쓴다 —
  *    덕분에 메인 번들이 Lexical 을 끌어오지 않고도 기존 순수 텍스트 초안을
  *    `serializePlainToLexicalJson()` 으로 안전하게 Lexical JSON 으로 바꿀 수 있다.
  *  · 제공:

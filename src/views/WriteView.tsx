@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
-import { LazyLexicalEssayEditor } from '../components/editor/lazyLexicalEssayEditor';
-import type { LexicalEssayEditorHandle } from '../components/editor/LexicalEssayEditor';
+import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
+import type { LexicalForThreeLinesHandle } from '../components/editor/LexicalForThreeLines';
 import { isLexicalEditorEnabled } from '../lib/editorFlag';
 import {
   LEXICAL_TOKEN_PROGRAMMATIC_TAG,
@@ -69,7 +69,7 @@ import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '..
  *        Function `deleteEssayImages` 로 비동기 삭제 + PickleImageCache(IndexedDB) 정리.
  *  · 공용 `ConfirmDialog` (PR #20 · Step 2) — 사진 빼기·본문 토큰 삭제 확인.
  *  · Lexical 기본 편집기 기능 플래그 (PR #62 · Phase 2): `?editor=lexical` 또는 localStorage `tld_editor_mode === 'lexical'`
- *    일 때만 본문 `<textarea>` 대신 `LazyLexicalEssayEditor`(lazy 청크 · Suspense)를 마운트한다. 기본은 OFF →
+ *    일 때만 본문 `<textarea>` 대신 `LazyLexicalForThreeLines`(lazy 청크 · Suspense)를 마운트한다. 기본은 OFF →
  *    기존 `<textarea>` 그대로 · Lexical 청크 요청 0. 켜지면 `onChange` 마다 `body`(순수 텍스트 ≤20,000) ·
  *    `bodyLexical`(JSON) · `bodyFormat='lexical'` 을 이중 생산하고, 본문 경로의 `FireflyCursor` 는 마운트하지 않는다.
  *  · PR #64(Phase 4) — Lexical 초안 자동저장·복원 + 인라인 사진 토큰 연동:
@@ -345,7 +345,7 @@ export default function WriteView() {
   const bodyStateRef = useRef({ body, bodyLexical, bodyFormat });
   bodyStateRef.current = { body, bodyLexical, bodyFormat };
   /** PR #64: Lexical 편집기 명령형 핸들 — 사진 토큰 삽입(커서/끝) · 제거 · 폭 갱신 */
-  const lexicalHandleRef = useRef<LexicalEssayEditorHandle | null>(null);
+  const lexicalHandleRef = useRef<LexicalForThreeLinesHandle | null>(null);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   const writeCardRef = useRef<HTMLDivElement | null>(null);
@@ -1564,7 +1564,7 @@ export default function WriteView() {
                   <div className="fw-body fw-body-suspense" data-testid="write-body-suspense" aria-hidden="true" />
                 }
               >
-                <LazyLexicalEssayEditor
+                <LazyLexicalForThreeLines
                   key={lexicalMountKey}
                   ref={lexicalHandleRef}
                   initialPlainText={body}

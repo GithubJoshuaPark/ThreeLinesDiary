@@ -5,7 +5,7 @@
  *    라이트/다크(html[data-theme="dark"])가 자동으로 따라온다.
  *  · 글씨체는 --app-font, 노안 글자 크기는 --font-scale(기본 +2px)을 기존 .fw-body 와 같은 방식으로 따른다.
  *  · 손글씨체 6종의 앱 전체 Bold(700) 규칙(src/styles/app.css · html[data-handwriting="1"])은 그대로 상속된다.
- *  · LexicalEssayEditor.tsx 가 lazy 로딩될 때만 별도 청크로 로드된다 — 초기 CSS 번들 영향 0.
+ *  · LexicalForThreeLines.tsx 가 lazy 로딩될 때만 별도 청크로 로드된다 — 초기 CSS 번들 영향 0.
  */
 
 .tld-lexical-shell {
@@ -183,7 +183,7 @@ html[data-theme="dark"] .tld-lexical-tool-btn:disabled {
   color: var(--ink);
   font-family: var(--app-font, 'OngleipRyuryu', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
   font-size: calc(17px * var(--font-scale, 1));
-  font-weight: 400;
+  font-weight: inherit; /* PR #65 — 손글씨체(html[data-handwriting="1"])의 body 700 을 상속한다 */
   line-height: 1.85;
   letter-spacing: -.003em;
   font-synthesis: weight;
@@ -278,6 +278,24 @@ html[data-theme="dark"] .tld-lexical-tool-btn:disabled {
   font-weight: 700;
 }
 
+/* PR #65 — 손글씨체 6종(html[data-handwriting="1"]) Bold 700 동기화
+ *  · app.css `html[data-handwriting="1"] body .app-shell[data-view] *:not(img)`(0,3,3 · !important)가
+ *    편집기 안 모든 글자를 700 으로 통일하므로, 굵게(B) 표시는 더 높은 명시도(0,5,3) + !important 로
+ *    ① 합성 굵기 900 ② 0.35px currentColor 스트로크를 더해 일반 700 손글씨와 또렷이 구분한다.
+ *  · 색은 그대로 --ink(라이트 #161a22 / 다크 #eef1f6)라 스트로크가 더해져도 AA ≥ 4.5:1 를 유지한다.
+ *  · Gaegu 처럼 700 페이스만 있는 손글씨 폰트도 스트로크가 확실한 시각 차이를 만든다. */
+html[data-handwriting="1"] body .app-shell[data-view] .tld-lexical-root,
+html[data-handwriting="1"] body .app-shell[data-view] .tld-lexical-placeholder {
+  font-weight: 700 !important;
+}
+
+html[data-handwriting="1"] body .app-shell[data-view] .tld-lexical-root .tld-lexical-text-bold,
+html[data-handwriting="1"] body .app-shell[data-view] .tld-lexical-root strong:not(img) {
+  font-weight: 900 !important;
+  -webkit-text-stroke: 0.35px currentColor;
+  paint-order: stroke fill;
+}
+
 .tld-lexical-text-italic {
   font-style: italic;
 }
@@ -333,7 +351,7 @@ html[data-theme="dark"] .tld-lexical-tool-btn:disabled {
   color: var(--hint);
   font-family: var(--app-font, 'OngleipRyuryu', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
   font-size: calc(17px * var(--font-scale, 1));
-  font-weight: 400;
+  font-weight: inherit; /* PR #65 — 손글씨체일 때 body 의 700 을 상속 */
   line-height: 1.85;
   letter-spacing: -.003em;
   opacity: .82;
