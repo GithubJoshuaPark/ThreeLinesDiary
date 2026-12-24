@@ -210,6 +210,12 @@ export interface SimilarityIndexStats {
 export type EssayVisibility = 'public' | 'private';
 export type EssaySource = 'static' | 'public' | 'private';
 export type EssayStorage = 'static' | 'cloud' | 'local';
+/**
+ * 본문 저장 형식 — PR #61(Phase 1 스키마 예약 · 동작 변경 0)
+ *  · `'plain'`(또는 미지정) : 기존처럼 `body` 순수 텍스트만 사용(하위 호환 · 기존 글 전부)
+ *  · `'lexical'`            : `bodyLexical` 에 Lexical 직렬화 JSON 원본 · `body` 에는 순수 텍스트 요약/검색용 사본
+ */
+export type EssayBodyFormat = 'plain' | 'lexical';
 
 export interface EssayImage {
   /** Storage 경로 `essays/{uid}/{postId}/{idx}_{rand}.webp` */
@@ -242,6 +248,10 @@ export interface EssayPost {
   source?: EssaySource;
   /** 저장 위치 — static | cloud | local */
   storage?: EssayStorage;
+  /** PR #61(Phase 1 예약) — 미지정은 기존 순수 텍스트(`body`)와 동일하게 취급한다. */
+  bodyFormat?: EssayBodyFormat;
+  /** PR #61(Phase 1 예약) — `bodyFormat === 'lexical'` 일 때의 Lexical 직렬화 JSON 문자열. */
+  bodyLexical?: string;
 }
 
 /**
@@ -276,6 +286,10 @@ export interface EssayDraft {
   date?: string;
   locationLine?: string;
   visibility: EssayVisibility;
+  /** PR #61(Phase 1 예약) — 기존 초안에는 없으며, 없으면 `'plain'` 과 같다. */
+  bodyFormat?: EssayBodyFormat;
+  /** PR #61(Phase 1 예약) — Lexical 직렬화 JSON 문자열(선택). */
+  bodyLexical?: string;
 }
 
 /** 압축된 사진 1장 (PickleImageCompress 결과) — Storage 업로드 입력. */

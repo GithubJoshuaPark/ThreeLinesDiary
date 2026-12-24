@@ -12,7 +12,7 @@
  *  · `localStorage` 가 아니라 IndexedDB 를 쓰는 이유: 사진 Blob 을 그대로 보관할 수 있고(용량 여유),
  *    `🧹 로컬캐시 초기화`(CacheStorage·SW 만 비움)와 `localStorage` 키(`j|*`·`tld_*`)를 건드리지 않는다.
  */
-import type { EssayVisibility } from '../types/diary';
+import type { EssayBodyFormat, EssayVisibility } from '../types/diary';
 
 export const DRAFT_DB_NAME = 'tld_draft_db';
 export const DRAFT_DB_VERSION = 1;
@@ -38,6 +38,10 @@ export interface DraftRecord {
   visibility: EssayVisibility;
   pendingImages: DraftImageRecord[];
   updatedAt: number;
+  /** PR #61(Phase 1 예약 · 선택 필드) — 없으면 기존 순수 텍스트 초안(`'plain'`)이다. 저장·복원 동작은 아직 바꾸지 않는다. */
+  bodyFormat?: EssayBodyFormat;
+  /** PR #61(Phase 1 예약 · 선택 필드) — Lexical 직렬화 JSON 문자열. */
+  bodyLexical?: string;
 }
 
 /** 초안 키 — 새 글 `'new'` · 수정 모드 `'edit:' + editId` */
