@@ -1,10 +1,10 @@
 /**
  * EmojiPalette — 컴팩트 이모지 팔레트 (PR #52 · WriteView FireflyCursor `😊 이모지 삽입`)
  *
- *  · `WriteView` 의 반딧불이 컨텍스트 메뉴에서 `😊 이모지 삽입` 을 고르면 열린다.
- *  · 자주 쓰는 감성·일기 이모지 36개(6열 그리드) + localStorage 최근 사용(`tld_recent_emojis_v1`, 최대 6개).
+ *  · `WriteView`(PR #52) · `DiaryView`(PR #59) 의 반딧불이 컨텍스트 메뉴에서 `😊 이모지 삽입` 을 고르면 열린다.
+ *  · 자주 쓰는 감성·일기 이모지 36개(6열 그리드) + localStorage 최근 사용(`tld_recent_emojis_v1`, 최대 6개)을 두 뷰가 공유한다.
  *  · 팔레트는 `position: fixed` 유리 팝오버 — 반딧불이(anchor) 근처에 뜨되 뷰포트 안으로 클램핑한다(가로 넘침 0px).
- *    라이트/다크 톤은 `.firefly-context-menu` 와 같은 유리 그라디언트(`src/styles/write.css`)를 쓴다.
+ *    라이트/다크 톤은 `.firefly-context-menu` 와 같은 유리 그라디언트(`src/styles/firefly-cursor.css` — PR #59 공용 이관)를 쓴다.
  *  · 이모지 탭 → `onSelect(emoji)`(부모가 커서 스냅샷 위치에 삽입) · `Escape` · 바깥 클릭 · 닫기(×) → `onClose()`.
  *    팔레트는 입력란 포커스를 빼앗지 않는다(모바일 가상 키보드 유지) — 닫힐 때 부모가 입력란으로 포커스를 되돌린다.
  *  · 터치 타깃 43px(6열 · 390px 기준) · `prefers-reduced-motion` 준수.

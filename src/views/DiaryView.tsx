@@ -5,8 +5,15 @@ import FaceSheet, { DEFAULT_FACE, FACE_KEY, compressFaceImage } from '../compone
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
 import MissionModal from '../components/common/MissionModal';
 import NewGoalModal from '../components/common/NewGoalModal';
+import EmojiPalette, {
+  readRecentEmojis,
+  rememberRecentEmoji,
+  writeRecentEmojis,
+  type EmojiAnchor,
+} from '../components/common/EmojiPalette';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
+import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -61,6 +68,12 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *  · 타이핑 리액션(PR #17 · 더보기 `✨ 효과음 · 리액션` 토글) — 입력 시 도-레-미-파-솔-파-미-레 계이름 톤 +
  *    `#faceStage` 금빛 후광(is-glowing 520ms) · 이중 파동(.face-ripple / is-echo) · 머리 까딱(is-nodding),
  *    커서 좌측 상단(-30px, -30px)을 따라다니는 금빛 반딧불이(`FireflyCursor` 공용 컴포넌트 · PR #18 추출 · `.caret-firefly` · 1600ms 유휴 시 페이드아웃)
+ *  · 반딧불이 컨텍스트 메뉴 `😊 이모지 삽입`(PR #59) — 게스트·로그인 모두 사용(제한 없음). 메뉴 항목 선택 시 커서 스냅샷
+ *    (`FireflyContextSnapshot` — 대상 줄 `line1`/`line2`/`line3` textarea 와 `selectionStart`/`selectionEnd`)을 보관하고
+ *    반딧불이 위치에 공용 `EmojiPalette`(PR #52 · 36개 6열 + 최근 사용 `tld_recent_emojis_v1` 최대 6개 · WriteView 와 공유)를 띄운다.
+ *    이모지 탭 → 스냅샷의 정확한 커서 위치(선택 텍스트는 치환)에 삽입 → `setLine` + `flush()` 로 React 상태·localStorage 즉시 반영,
+ *    입력란 포커스 + 커서를 이모지 바로 뒤로 복구, 최근 사용 갱신 · 팔레트 닫기. Escape · 바깥 클릭 · × → 입력란으로 포커스 복귀.
+ *    편집할 수 없는 대상(지난 일기 목록 등)·날짜 넘김 중에는 가드로 무시해 의도치 않은 수정이 일어나지 않는다.
  *  · 3D 플립 스와이프(PR #24) — `.glass-stage`(perspective 1200px) 안 `.glass`(preserve-3d) 카드를
  *    `→` 오른쪽 스와이프(dx > 0)하면 오른쪽으로 회전하며 하루 전, `←` 왼쪽 스와이프(dx < 0)하면 반대 방향으로
  *    회전하며 다음 날로 이동(달력 기준 1일 · 시스템 날짜 today 상한 · 오늘에서 ← 는 바운스 + `swipeTodayLimit` 토스트).
@@ -164,6 +177,13 @@ export default function DiaryView() {
   const [faceOpen, setFaceOpen] = useState(false);
   const [missionOpen, setMissionOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  /** PR #59: 반딧불이 메뉴 `😊 이모지 삽입` — 열림 · 앵커(반딧불이 중심 뷰포트 좌표) · 최근 사용(최대 6개) · 커서 스냅샷 */
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [emojiAnchor, setEmojiAnchor] = useState<EmojiAnchor | null>(null);
+  const [recentEmojis, setRecentEmojis] = useState<string[]>(() => readRecentEmojis());
+  const pendingInsertRef = useRef<FireflyContextSnapshot | null>(null);
+  /** PR #59: 이모지 삽입 직후 상태 커밋 뒤 입력란 포커스 · 커서를 삽입된 이모지 바로 뒤로 옮긴다 */
+  const pendingCaretRef = useRef<{ target: HTMLElement; pos: number } | null>(null);
   /** PR #53 — 오늘의 우선순위 배너 1탭 상태 선택 팝업 메뉴(role="menu") 열림 여부 + 뷰포트 클램핑 */
   const [priorityMenuOpen, setPriorityMenuOpen] = useState(false);
   /** PR #55 — `× 취소` 직후 바로 열리는 새 오늘의 목표 입력 모달 */
@@ -828,6 +848,124 @@ export default function DiaryView() {
   /* ── 이모지 꾸미기 대상 (마지막 포커스 줄 · 없으면 1번 줄) ─────────────── */
   const getEmojiTarget = () => lastFocusedLineRef.current || lineRefs.current[0];
 
+  /* ── PR #59: 반딧불이 메뉴 `😊 이모지 삽입` — 공용 EmojiPalette(WriteView 와 같은 컴포넌트·최근 사용 키) ──
+   *  · 커서 스냅샷의 대상은 이 화면의 세 줄 textarea(`diaryLine1~3`) 중 편집 가능한 것만 허용한다(안전 가드).
+   *  · 이모지 탭 → 정확한 커서 위치(선택 텍스트는 치환)에 삽입 → `setLine` + `flush()` 즉시 저장 → 포커스·커서 복구. */
+  const editableDiaryLine = useCallback((target: HTMLElement | null): HTMLTextAreaElement | null => {
+    if (!target || !target.isConnected) return null;
+    const idx = lineRefs.current.findIndex((el) => el === target);
+    if (idx < 0) return null;
+    const ta = target as HTMLTextAreaElement;
+    if (ta.readOnly || ta.disabled || ta.getAttribute('data-line') !== String(idx + 1)) return null;
+    return ta;
+  }, []);
+
+  const focusInputAt = useCallback((target: HTMLElement | null, pos?: number) => {
+    if (!target || !target.isConnected) return;
+    const el = target as HTMLTextAreaElement;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+    if (typeof el.setSelectionRange === 'function') {
+      const len = typeof el.value === 'string' ? el.value.length : 0;
+      const p = typeof pos === 'number' ? Math.min(Math.max(pos, 0), len) : len;
+      try {
+        el.setSelectionRange(p, p);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
+  /** 이모지 삽입 직후 — 상태 커밋 뒤 입력란 포커스 · 커서를 삽입된 이모지 바로 뒤로 (autoGrow 는 lines 효과가 맡는다) */
+  useEffect(() => {
+    const pc = pendingCaretRef.current;
+    if (!pc) return;
+    pendingCaretRef.current = null;
+    focusInputAt(pc.target, pc.pos);
+  }, [lines, focusInputAt]);
+
+  /** 날짜가 바뀌면(스와이프·달력·오늘로) 열려 있던 팔레트·스냅샷을 정리해 다른 날짜에 잘못 삽입되지 않게 한다 */
+  useEffect(() => {
+    setEmojiPickerOpen(false);
+    setEmojiAnchor(null);
+    pendingInsertRef.current = null;
+    pendingCaretRef.current = null;
+  }, [activeDateKey]);
+
+  /** 팔레트 닫기(Escape · 바깥 클릭 · ×) — 커서 스냅샷 위치로 입력란 포커스를 되돌린다. */
+  const closeEmojiPalette = useCallback(() => {
+    setEmojiPickerOpen(false);
+    const snap = pendingInsertRef.current;
+    pendingInsertRef.current = null;
+    const fallback = lastFocusedLineRef.current || lineRefs.current[0];
+    const target = snap?.target && snap.target.isConnected ? snap.target : fallback;
+    const pos = snap ? snap.selectionEnd ?? snap.selectionStart : undefined;
+    const restore = () => focusInputAt(target, typeof pos === 'number' ? pos : undefined);
+    restore();
+    /* 바깥 클릭의 기본 동작(비포커스 요소 탭 시 포커스 해제) 뒤에도 — 다른 입력란을 탭한 게 아니라면 — 입력란으로 복귀 */
+    window.setTimeout(() => {
+      if (!target || !target.isConnected) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement) return;
+      restore();
+    }, 0);
+  }, [focusInputAt]);
+
+  /** 이모지 탭 — 스냅샷의 커서 위치에 삽입(선택 텍스트는 치환) → `setLine` + `flush()` 즉시 반영 → 최근 사용 갱신 */
+  const insertEmojiFromDiaryPalette = (emoji: string) => {
+    const snap = pendingInsertRef.current;
+    const rawTarget = snap?.target && snap.target.isConnected ? snap.target : lastFocusedLineRef.current || lineRefs.current[0];
+    const target = editableDiaryLine(rawTarget);
+    pendingInsertRef.current = null;
+    setEmojiPickerOpen(false);
+    if (!target) return;
+    const idx = lineRefs.current.findIndex((el) => el === target);
+    const n = (idx >= 0 ? idx + 1 : 1) as DiaryLineIndex;
+    const base = target.value;
+    const sameTarget = !!snap && snap.target === target;
+    let start = sameTarget && typeof snap?.selectionStart === 'number' ? snap.selectionStart : base.length;
+    let end = sameTarget && typeof snap?.selectionEnd === 'number' ? snap.selectionEnd : start;
+    start = Math.min(Math.max(start, 0), base.length);
+    end = Math.min(Math.max(end, start), base.length);
+    const next = base.slice(0, start) + emoji + base.slice(end);
+    pendingCaretRef.current = { target, pos: start + emoji.length };
+    setLine(n, next);
+    flush();
+    const nextRecents = rememberRecentEmoji(recentEmojis, emoji);
+    setRecentEmojis(nextRecents);
+    writeRecentEmojis(nextRecents);
+  };
+
+  /* 반딧불이 컨텍스트 메뉴 항목 — 일기 화면은 게스트·로그인 모두 사용하므로 제한 없이 `😊 이모지 삽입` 1항목 */
+  const fireflyMenuItems = useMemo<FireflyContextMenuItem[]>(
+    () => [{ id: 'insert-emoji', icon: '😊', label: t('insertEmoji') || '이모지 삽입' }],
+    [t],
+  );
+
+  const onFireflyMenuSelect = (itemId: string, snap: FireflyContextSnapshot) => {
+    if (itemId !== 'insert-emoji') return;
+    /* 날짜 넘김·좌르륵 중이거나 편집할 수 없는 대상이면 무시한다 — 지난 일기 목록(PastView)은 이 화면 밖이다 */
+    if (flipLockRef.current || riffle || !editableDiaryLine(snap.target)) return;
+    pendingInsertRef.current = snap;
+    setRecentEmojis(readRecentEmojis());
+    /* 팔레트 앵커 — 반딧불이 중심(뷰포트 좌표). 반딧불이가 없으면 대상 입력란 위쪽 */
+    let anchor: EmojiAnchor | null = null;
+    const fireflyEl = glassRef.current ? (glassRef.current.querySelector('.caret-firefly') as HTMLElement | null) : null;
+    if (fireflyEl) {
+      const r = fireflyEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) anchor = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    if (!anchor && snap.target.isConnected) {
+      const tr = snap.target.getBoundingClientRect();
+      anchor = { x: tr.left + tr.width / 2, y: tr.top + Math.min(Math.max(tr.height / 2, 24), 80) };
+    }
+    setEmojiAnchor(anchor);
+    setEmojiPickerOpen(true);
+  };
+
   /* ── 얼굴 ─────────────────────────────────────────────────────────── */
   const onFaceFile = (file: File) => {
     compressFaceImage(file)
@@ -1226,6 +1364,10 @@ export default function DiaryView() {
             containerRef={glassRef}
             enabled={typingFxEnabled}
             onPulse={() => triggerTypingPulse(faceStageRef.current)}
+            contextMenuEnabled
+            contextMenuItems={fireflyMenuItems}
+            onContextMenuSelect={onFireflyMenuSelect}
+            contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
             id="caretFirefly"
           />
         </section>
@@ -1305,6 +1447,18 @@ export default function DiaryView() {
       />
 
       <NewGoalModal open={goalModalOpen} onClose={onCloseNewGoal} onSave={onSaveNewGoal} />
+
+      {/* PR #59: 공용 컴팩트 이모지 팔레트 — 반딧불이 메뉴 `😊 이모지 삽입` → 커서 스냅샷 자리에 삽입 (WriteView 와 같은 컴포넌트) */}
+      <EmojiPalette
+        open={emojiPickerOpen}
+        anchor={emojiAnchor}
+        recents={recentEmojis}
+        title={t('emojiPickerTitle') || '이모지 삽입'}
+        recentLabel={t('emojiRecentLabel') || '최근 사용'}
+        closeLabel={t('close') || '닫기'}
+        onSelect={insertEmojiFromDiaryPalette}
+        onClose={closeEmojiPalette}
+      />
 
       <EmojiPopup
         open={emojiOpen}
