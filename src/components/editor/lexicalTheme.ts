@@ -6,7 +6,7 @@
  *    (`--ink` · `--soft` · `--hint` · `--line` · `--accent` · `--past-bg` · `--press` · `--app-font` · `--font-scale`)만
  *    참조해 라이트/다크(html[data-theme="dark"]) · 손글씨체 Bold(700)(html[data-handwriting="1"]) · 노안 +2px(--font-scale)
  *    규칙을 자동으로 따라간다.
- *  · 이 파일은 lazy 청크(`LexicalEssayEditor`) 안에서만 import 된다 — 초기 번들 영향 0.
+ *  · 이 파일은 lazy 청크(`LexicalForThreeLines`) 안에서만 import 된다 — 초기 번들 영향 0.
  */
 import type { EditorThemeClasses } from 'lexical';
 

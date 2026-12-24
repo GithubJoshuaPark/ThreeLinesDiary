@@ -420,6 +420,81 @@ html[data-theme="dark"] [data-view="blog"] .post-hero-bg-img {opacity: .22;}
   letter-spacing: -.003em;
   color: var(--ink);}
 [data-view="blog"] .post-body .para + .para {margin-top: 1.5em;}
+/* ── PR #65 — Lexical 글 읽기 렌더러 (LexicalEssayReader · .post-body.is-lexical) ──
+ *  · 기존 plain 문단(.para)과 같은 17px × --font-scale · 1.85 행간 · --ink 색을 기준으로,
+ *    제목(h1/h2/h3) · 인용(민트 에디토리얼 바) · 목록 · 링크 · 굵게/기울임 서식을 읽기 좋게 맞춘다.
+ *  · 인라인 사진은 기존 .post-inline-img / .post-inline-skeleton 클래스를 그대로 재사용한다.
+ *  · 색은 기존 토큰(--ink · --soft · --accent · --press · --line · --past-bg)만 써서 라이트/다크 AA 대비 유지. */
+[data-view="blog"] .post-body.is-lexical .lex-reader {font-family: inherit;}
+[data-view="blog"] .post-body.is-lexical .lex-para {margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-size: calc(17px * var(--font-scale, 1));
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: -.003em;
+  color: var(--ink);}
+[data-view="blog"] .post-body.is-lexical .lex-para + .lex-para {margin-top: 1.5em;}
+[data-view="blog"] .post-body.is-lexical .lex-reader > * + * {margin-top: 1.15em;}
+[data-view="blog"] .post-body.is-lexical .lex-heading {margin: 1.6em 0 .55em;
+  color: var(--ink);
+  font-family: inherit;
+  font-weight: 700;
+  line-height: 1.42;
+  letter-spacing: -.01em;}
+[data-view="blog"] .post-body.is-lexical .lex-reader > .lex-heading:first-child {margin-top: 0;}
+[data-view="blog"] .post-body.is-lexical .lex-h1 {font-size: calc(23px * var(--font-scale, 1));}
+[data-view="blog"] .post-body.is-lexical .lex-h2 {font-size: calc(21px * var(--font-scale, 1));}
+[data-view="blog"] .post-body.is-lexical .lex-h3 {font-size: calc(18.5px * var(--font-scale, 1));}
+[data-view="blog"] .post-body.is-lexical .lex-quote {margin: 1.25em 0;
+  padding: .4em 12px .4em 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 12px 12px 0;
+  background: linear-gradient(90deg, var(--press) 0%, transparent 84%);
+  color: var(--soft);
+  font-size: calc(17px * var(--font-scale, 1));
+  line-height: 1.8;
+  letter-spacing: -.003em;}
+[data-view="blog"] .post-body.is-lexical .lex-list {margin: 1em 0;
+  padding-left: 1.45em;
+  color: var(--ink);
+  font-size: calc(17px * var(--font-scale, 1));
+  line-height: 1.85;}
+[data-view="blog"] .post-body.is-lexical .lex-ul {list-style: disc outside;}
+[data-view="blog"] .post-body.is-lexical .lex-ol {list-style: decimal outside;}
+[data-view="blog"] .post-body.is-lexical .lex-li {margin: .22em 0;}
+[data-view="blog"] .post-body.is-lexical .lex-li > .lex-list {margin: .22em 0 0;
+  padding-left: 1.2em;}
+[data-view="blog"] .post-body.is-lexical .lex-link {color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;}
+[data-view="blog"] .post-body.is-lexical .lex-strong {font-weight: 700;
+  color: var(--ink);}
+[data-view="blog"] .post-body.is-lexical .lex-em {font-style: italic;}
+[data-view="blog"] .post-body.is-lexical .lex-underline {text-decoration: underline;
+  text-underline-offset: 2px;}
+[data-view="blog"] .post-body.is-lexical .lex-strike {text-decoration: line-through;}
+[data-view="blog"] .post-body.is-lexical .lex-code {padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--past-bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: .92em;}
+[data-view="blog"] .post-body.is-lexical .lex-highlight {padding: 0 2px;
+  border-radius: 4px;
+  background: var(--press);
+  color: var(--ink);}
+[data-view="blog"] .post-body.is-lexical .lex-sub {font-size: .78em;
+  vertical-align: sub;}
+[data-view="blog"] .post-body.is-lexical .lex-sup {font-size: .78em;
+  vertical-align: super;}
+/* 손글씨체 6종 Bold 700 동기화 — 굵게(.lex-strong)는 900 + 스트로크로 일반 700 글자와 구분(편집기와 동일) */
+html[data-handwriting="1"] [data-view="blog"] .post-body.is-lexical .lex-strong {font-weight: 900 !important;
+  -webkit-text-stroke: 0.35px currentColor;
+  paint-order: stroke fill;}
 /* Step 3 — 본문 인라인 사진 토큰 `![alt](storage://{path}#w={pct})` — 폭은 인라인 style(width: {pct}%)
    PR #22 — 사방 가장자리 페더링: 가로·세로 교차 mask-image 로 모서리가 배경에 은은하게 녹아든다(라이트·다크 공통).
    회색 바탕(--line)과 그림자가 투명 페더 가장자리에 비치지 않도록 background transparent · box-shadow none. */
