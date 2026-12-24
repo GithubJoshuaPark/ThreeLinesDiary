@@ -2,10 +2,12 @@
  * 긴 글 초안 자동저장 — IndexedDB `tld_draft_db` 경량 헬퍼 (PR #49)
  *
  *  · DB `tld_draft_db` · version `1` · object store `drafts`(keyPath `id`)
- *  · 레코드: `{ id, title, body, author, visibility, pendingImages, updatedAt }`
+ *  · 레코드: `{ id, title, body, author, visibility, pendingImages, updatedAt, bodyFormat, bodyLexical }`
  *      - `id`            새 글은 `'new'`, 수정 모드는 `'edit:' + postId`
  *      - `pendingImages` 아직 업로드하지 않은 새 사진 `Blob` + `localId` · `name` · `width` · `height` · `sizeBytes` · `mimeType`
  *        (본문의 `local://${localId}` 인라인 토큰과 짝이 맞는다)
+ *      - `bodyFormat`    PR #64(Phase 4): `'plain'` | `'lexical'` — Lexical 편집기에서 쓴 초안은 서식 원본을 함께 보관한다
+ *      - `bodyLexical`   PR #64(Phase 4): Lexical 직렬화 JSON 문자열(`bodyFormat === 'lexical'` 일 때 복원 원본)
  *  · IndexedDB 미지원·프라이빗 모드 차단·용량 초과 등에서는 **조용히 실패**한다(앱 크래시 0 · 예외 던지지 않음).
  *    `saveDraft` → Promise<boolean>, `loadDraft` → Promise<DraftRecord | null>, `deleteDraft` → Promise<boolean>
  *
@@ -38,9 +40,9 @@ export interface DraftRecord {
   visibility: EssayVisibility;
   pendingImages: DraftImageRecord[];
   updatedAt: number;
-  /** PR #61(Phase 1 예약 · 선택 필드) — 없으면 기존 순수 텍스트 초안(`'plain'`)이다. 저장·복원 동작은 아직 바꾸지 않는다. */
+  /** PR #61 예약 → PR #64(Phase 4) 활성 — 없으면 기존 순수 텍스트 초안(`'plain'`)이다. */
   bodyFormat?: EssayBodyFormat;
-  /** PR #61(Phase 1 예약 · 선택 필드) — Lexical 직렬화 JSON 문자열. */
+  /** PR #61 예약 → PR #64(Phase 4) 활성 — Lexical 직렬화 JSON 문자열(서식 원본). */
   bodyLexical?: string;
 }
 
@@ -108,6 +110,9 @@ export function saveDraft(draft: DraftRecord): Promise<boolean> {
               visibility: draft.visibility === 'public' ? 'public' : 'private',
               pendingImages: Array.isArray(draft.pendingImages) ? draft.pendingImages : [],
               updatedAt: Number(draft.updatedAt) || Date.now(),
+              /* PR #64(Phase 4): 본문 형식 · Lexical 직렬화 JSON — 서식만 바뀐 경우에도 초안에 그대로 남는다. */
+              bodyFormat: draft.bodyFormat === 'lexical' ? 'lexical' : 'plain',
+              bodyLexical: typeof draft.bodyLexical === 'string' ? draft.bodyLexical : '',
             };
             tx.objectStore(DRAFT_STORE_NAME).put(record);
             tx.oncomplete = () => resolve(true);

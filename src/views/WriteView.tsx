@@ -1,7 +1,13 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import { LazyLexicalEssayEditor } from '../components/editor/lazyLexicalEssayEditor';
+import type { LexicalEssayEditorHandle } from '../components/editor/LexicalEssayEditor';
 import { isLexicalEditorEnabled } from '../lib/editorFlag';
+import {
+  LEXICAL_TOKEN_PROGRAMMATIC_TAG,
+  isLexicalSerializedJson,
+  serializePlainToLexicalJson,
+} from '../lib/lexicalPlain';
 import EmojiPalette, {
   readRecentEmojis,
   rememberRecentEmoji,
@@ -66,6 +72,15 @@ import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '..
  *    일 때만 본문 `<textarea>` 대신 `LazyLexicalEssayEditor`(lazy 청크 · Suspense)를 마운트한다. 기본은 OFF →
  *    기존 `<textarea>` 그대로 · Lexical 청크 요청 0. 켜지면 `onChange` 마다 `body`(순수 텍스트 ≤20,000) ·
  *    `bodyLexical`(JSON) · `bodyFormat='lexical'` 을 이중 생산하고, 본문 경로의 `FireflyCursor` 는 마운트하지 않는다.
+ *  · PR #64(Phase 4) — Lexical 초안 자동저장·복원 + 인라인 사진 토큰 연동:
+ *      - 초안 `draftSignature` · `draftHasContent` · `draftRecordOf` · `DraftSnapshot` · `saveDraft` 가 `bodyFormat` · `bodyLexical`
+ *        을 함께 보관한다 → 굵게·기울임·소제목·인용·목록·이모지처럼 **서식만 바꿔도** 800ms 디바운스 초안이 저장된다.
+ *      - Lexical 모드 복원: `bodyFormat === 'lexical'` + 유효한 `bodyLexical` 이면 서식 100% 복원 + `lexicalMountKey` 범프로
+ *        편집기를 다시 초기화한다. 예전 순수 텍스트 초안이거나 JSON 이 깼으면 `serializePlainToLexicalJson(body)` 로 안전 폴백.
+ *      - `📷 사진 추가` 는 Lexical 핸들 `insertTextAtCursor(token)` 로 커서 자리(없으면 끝)에 같은 `inlineImages` 토큰을 넣는다.
+ *      - 사진 `×` + `ConfirmDialog` · 본문에서 토큰 삭제: 핸들 `removeTokenFromLexical` 로 `body` · `bodyLexical` 모두에서 토큰을 지우고
+ *        `pendingImages` · `keptImages` 를 그대로 맞춘다(프로그램 방식 제거는 `LEXICAL_TOKEN_PROGRAMMATIC_TAG` 로 구분).
+ *      - 기본 `<textarea>` 모드의 초안·토큰 동작은 그대로다.
  */
 
 const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
@@ -74,6 +89,8 @@ interface LexicalChangePayload {
   plainText: string;
   lexicalJson: string;
   charCount: number;
+  /** PR #64: editor.update 태그 — 프로그래밍 방식 사진 토큰 제거를 사용자 편집과 구분한다. */
+  tags?: string[];
 }
 
 type PhotoKind = 'kept' | 'new';
@@ -115,11 +132,16 @@ interface DraftSnapshot {
   author: string;
   vis: EssayVisibility;
   pendingImages: PendingPhoto[];
+  /** PR #64: 본문 형식 · Lexical 직렬화 JSON — 서식만 바뀔 때도 초안 지문을 바꿔 저장을 트리거한다. */
+  bodyFormat: EssayBodyFormat;
+  bodyLexical: string;
 }
 
 interface TokenDeletePending {
   tokens: InlineImageToken[];
   prevBody: string;
+  /** PR #64: Lexical 모드에서 삭제되기 전 상태 — 취소하면 이 직렬화 JSON 으로 편집기를 되돌린다. */
+  prevLexical?: string;
 }
 
 function formatKB(bytes: number): string {
@@ -137,19 +159,51 @@ function photoMetaLabel(mime: string, bytes: number): string {
   return type + ' · ' + formatKB(bytes);
 }
 
-/* ── PR #49: 초안 지문·저장 도우미 ─────────────────────────────────────── */
-function draftSignature(title: string, body: string, author: string, vis: EssayVisibility, imgs: PendingPhoto[]): string {
+/* ── PR #49: 초안 지문·저장 도우미 (PR #64: bodyFormat · bodyLexical 포함) ─ */
+function draftSignature(
+  title: string,
+  body: string,
+  author: string,
+  vis: EssayVisibility,
+  imgs: PendingPhoto[],
+  bodyFormat: EssayBodyFormat = 'plain',
+  bodyLexical: string = '',
+): string {
   return JSON.stringify([
     title,
     body,
     author,
     vis,
     imgs.map((p) => [p.localId, p.fileName, p.mimeType, p.width, p.height, p.compressedBytes]),
+    bodyFormat,
+    bodyLexical,
   ]);
 }
 
-function draftHasContent(title: string, body: string, imgs: ArrayLike<unknown>): boolean {
-  return !!(String(title || '').trim() || String(body || '').trim() || (imgs && imgs.length > 0));
+function draftHasContent(
+  title: string,
+  body: string,
+  imgs: ArrayLike<unknown>,
+  bodyFormat?: EssayBodyFormat,
+  bodyLexical?: string,
+): boolean {
+  if (String(title || '').trim() || String(body || '').trim() || (imgs && imgs.length > 0)) return true;
+  /* PR #64: 순수 텍스트가 비어도 Lexical 직렬화 JSON 에 텍스트 노드가 있으면 내용으로 본다.
+     빈 문단 1개뿐인 초기 상태(children: [])는 내용 없음 — 빈 초안이 계속 쌓이지 않는다. */
+  if (bodyFormat === 'lexical' && typeof bodyLexical === 'string' && bodyLexical.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(bodyLexical);
+      const root = (parsed as { root?: { children?: unknown } })?.root;
+      const children = root && Array.isArray(root.children) ? root.children : [];
+      return children.some((node) => {
+        const kids = (node as { children?: unknown })?.children;
+        return Array.isArray(kids) && kids.length > 0;
+      });
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function draftRecordOf(snap: {
@@ -159,6 +213,8 @@ function draftRecordOf(snap: {
   author: string;
   vis: EssayVisibility;
   pendingImages: PendingPhoto[];
+  bodyFormat: EssayBodyFormat;
+  bodyLexical: string;
 }): DraftRecord {
   return {
     id: snap.key,
@@ -176,6 +232,8 @@ function draftRecordOf(snap: {
       mimeType: p.mimeType,
     })),
     updatedAt: Date.now(),
+    bodyFormat: snap.bodyFormat,
+    bodyLexical: snap.bodyLexical,
   };
 }
 
@@ -186,9 +244,11 @@ function persistDraftSnapshot(snap: {
   author: string;
   vis: EssayVisibility;
   pendingImages: PendingPhoto[];
+  bodyFormat: EssayBodyFormat;
+  bodyLexical: string;
 }): void {
   if (!snap.key) return;
-  if (draftHasContent(snap.title, snap.body, snap.pendingImages)) {
+  if (draftHasContent(snap.title, snap.body, snap.pendingImages, snap.bodyFormat, snap.bodyLexical)) {
     void saveDraft(draftRecordOf(snap));
   } else {
     void deleteDraft(snap.key);
@@ -259,8 +319,33 @@ export default function WriteView() {
   const draftLastSavedSigRef = useRef<string>('');
   /** 저장 성공 후 언마운트 플러시가 다시 초안을 쓰지 않도록 막는다 */
   const savedRef = useRef(false);
-  const draftStateRef = useRef<DraftSnapshot>({ gate: draftGate, key: draftKey, title, body, author, vis, pendingImages });
-  draftStateRef.current = { gate: draftGate, key: draftKey, title, body, author, vis, pendingImages };
+  const draftStateRef = useRef<DraftSnapshot>({
+    gate: draftGate,
+    key: draftKey,
+    title,
+    body,
+    author,
+    vis,
+    pendingImages,
+    bodyFormat,
+    bodyLexical,
+  });
+  draftStateRef.current = {
+    gate: draftGate,
+    key: draftKey,
+    title,
+    body,
+    author,
+    vis,
+    pendingImages,
+    bodyFormat,
+    bodyLexical,
+  };
+  /** PR #64: 직전 본문 상태 — Lexical onChange 안에서 ‘사라진 사진 토큰’을 판별할 때 쓴다. */
+  const bodyStateRef = useRef({ body, bodyLexical, bodyFormat });
+  bodyStateRef.current = { body, bodyLexical, bodyFormat };
+  /** PR #64: Lexical 편집기 명령형 핸들 — 사진 토큰 삽입(커서/끝) · 제거 · 폭 갱신 */
+  const lexicalHandleRef = useRef<LexicalEssayEditorHandle | null>(null);
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   const writeCardRef = useRef<HTMLDivElement | null>(null);
@@ -309,13 +394,30 @@ export default function WriteView() {
     autoGrow();
   }, [body, viewMode, autoGrow]);
 
-  /* ── PR #62: Lexical onChange — body(순수 텍스트) · bodyLexical(JSON) · bodyFormat 이중 생산 ── */
+  /* ── PR #62: Lexical onChange — body(순수 텍스트) · bodyLexical(JSON) · bodyFormat 이중 생산 ──
+   *  PR #64: 사용자가 Lexical 본문에서 사진 토큰을 지우면 기존 ConfirmDialog(tokenDelete) 안전 흐름을 태운다.
+   *  프로그래밍 방식 제거(× · 확인)는 LEXICAL_TOKEN_PROGRAMMATIC_TAG 로 들어와 건너뛴다. */
   const handleLexicalChange = useCallback((payload: LexicalChangePayload) => {
     const nextPlain =
       payload.charCount > LIMITS.body ? payload.plainText.slice(0, LIMITS.body) : payload.plainText;
+    const prev = bodyStateRef.current;
     setBody(nextPlain);
     setBodyLexical(payload.lexicalJson);
     setBodyFormat('lexical');
+    const programmatic = Array.isArray(payload.tags) && payload.tags.includes(LEXICAL_TOKEN_PROGRAMMATIC_TAG);
+    if (!programmatic && prev.body !== nextPlain && prev.body) {
+      const prevTokens = parseInlineImageTokens(prev.body);
+      if (prevTokens.length) {
+        const nextKeys = new Set(parseInlineImageTokens(nextPlain).map((tk) => inlineTokenKey(tk.kind, tk.ref)));
+        const knownPending = new Set(pendingRef.current.map((p) => p.localId));
+        const knownKept = new Set(keptRef.current.map((k) => k.path));
+        const removed = prevTokens.filter((tk) => {
+          if (nextKeys.has(inlineTokenKey(tk.kind, tk.ref))) return false;
+          return tk.kind === 'local' ? knownPending.has(tk.ref) : knownKept.has(tk.ref);
+        });
+        if (removed.length) setTokenDelete({ tokens: removed, prevBody: prev.body, prevLexical: prev.bodyLexical });
+      }
+    }
   }, []);
 
   /* ── PR #52: 이모지 삽입 직후 — 상태 커밋 뒤 입력란 포커스 · 커서를 삽입된 이모지 바로 뒤로 ── */
@@ -542,19 +644,38 @@ export default function WriteView() {
     loadDraft(draftKey)
       .then((rec) => {
         if (cancelled) return;
-        if (rec && draftHasContent(rec.title || '', rec.body || '', rec.pendingImages || [])) {
+        if (
+          rec &&
+          draftHasContent(rec.title || '', rec.body || '', rec.pendingImages || [], rec.bodyFormat, rec.bodyLexical)
+        ) {
           setPendingDraft(rec);
           setDraftGate('prompt');
           return;
         }
         const cur = draftStateRef.current;
-        draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+        draftLastSavedSigRef.current = draftSignature(
+          cur.title,
+          cur.body,
+          cur.author,
+          cur.vis,
+          cur.pendingImages,
+          cur.bodyFormat,
+          cur.bodyLexical,
+        );
         setDraftGate('ready');
       })
       .catch(() => {
         if (cancelled) return;
         const cur = draftStateRef.current;
-        draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+        draftLastSavedSigRef.current = draftSignature(
+          cur.title,
+          cur.body,
+          cur.author,
+          cur.vis,
+          cur.pendingImages,
+          cur.bodyFormat,
+          cur.bodyLexical,
+        );
         setDraftGate('ready');
       });
     return () => {
@@ -599,11 +720,28 @@ export default function WriteView() {
     const nextBody = rec.body || '';
     const nextAuthor = rec.author || '';
     const nextVis: EssayVisibility = rec.visibility === 'public' ? 'public' : 'private';
+    /* PR #64: Lexical 모드 복원 —
+     *  · bodyFormat === 'lexical' + 유효한 bodyLexical → 서식 100% 원형 복원
+     *  · 예전 순수 텍스트 초안이거나 JSON 이 깼으면 → serializePlainToLexicalJson(body) 로 츠 데이터 없이 폴백
+     *  · 기본 textarea 모드(lexicalMode=false)는 기존 동작 그대로. */
+    const nextFormat: EssayBodyFormat = lexicalMode ? 'lexical' : 'plain';
+    let nextLexical = '';
+    /** PR #64: 예전 순수 텍스트 · 깨진 JSON 에서 폴백한 경우 — 복원 직후 한 번 다시 저장해 초안을 정상 lexical JSON 으로 올린다. */
+    let needsUpgrade = false;
+    if (lexicalMode) {
+      const validLexical =
+        rec.bodyFormat === 'lexical' && typeof rec.bodyLexical === 'string' && isLexicalSerializedJson(rec.bodyLexical);
+      needsUpgrade = !validLexical;
+      nextLexical = validLexical ? String(rec.bodyLexical) : serializePlainToLexicalJson(nextBody);
+    } else {
+      const hasLexicalDraft =
+        rec.bodyFormat === 'lexical' && typeof rec.bodyLexical === 'string' && rec.bodyLexical.length > 0;
+      nextLexical = hasLexicalDraft ? String(rec.bodyLexical) : '';
+    }
     setTitle(nextTitle);
     setBody(nextBody);
-    const hasLexicalDraft = rec.bodyFormat === 'lexical' && typeof rec.bodyLexical === 'string' && rec.bodyLexical.length > 0;
-    setBodyLexical(hasLexicalDraft ? String(rec.bodyLexical) : '');
-    setBodyFormat(lexicalMode ? 'lexical' : 'plain');
+    setBodyLexical(nextLexical);
+    setBodyFormat(nextFormat);
     setLexicalMountKey((k) => k + 1);
     setAuthor(nextAuthor);
     setVis(nextVis);
@@ -611,7 +749,9 @@ export default function WriteView() {
     setTokenDelete(null);
     setPhotoRemove(null);
     pendingInsertRef.current = null;
-    draftLastSavedSigRef.current = draftSignature(nextTitle, nextBody, nextAuthor, nextVis, restored);
+    draftLastSavedSigRef.current = needsUpgrade
+      ? ''
+      : draftSignature(nextTitle, nextBody, nextAuthor, nextVis, restored, nextFormat, nextLexical);
     setDraftGate('ready');
     window.requestAnimationFrame(() => autoGrow());
   }, [pendingDraft, autoGrow, lexicalMode]);
@@ -621,7 +761,15 @@ export default function WriteView() {
     setPendingDraft(null);
     void deleteDraft(draftKey);
     const cur = draftStateRef.current;
-    draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+    draftLastSavedSigRef.current = draftSignature(
+      cur.title,
+      cur.body,
+      cur.author,
+      cur.vis,
+      cur.pendingImages,
+      cur.bodyFormat,
+      cur.bodyLexical,
+    );
     setDraftGate('ready');
   }, [draftKey]);
 
@@ -646,10 +794,10 @@ export default function WriteView() {
     };
   }, []);
 
-  /* ── PR #49: 입력 변경 800ms 디바운스 자동저장 — 전부 비면 삭제 ── */
+  /* ── PR #49: 입력 변경 800ms 디바운스 자동저장 — 전부 비면 삭제 (PR #64: 서식만 바뀌어도 저장) ── */
   useEffect(() => {
     if (!uid || viewMode !== 'form' || draftGate !== 'ready' || savedRef.current) return undefined;
-    const sig = draftSignature(title, body, author, vis, pendingImages);
+    const sig = draftSignature(title, body, author, vis, pendingImages, bodyFormat, bodyLexical);
     if (sig === draftLastSavedSigRef.current) return undefined;
     if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
     draftTimerRef.current = window.setTimeout(() => {
@@ -657,7 +805,15 @@ export default function WriteView() {
       const cur = draftStateRef.current;
       if (cur.gate !== 'ready' || savedRef.current) return;
       persistDraftSnapshot(cur);
-      draftLastSavedSigRef.current = draftSignature(cur.title, cur.body, cur.author, cur.vis, cur.pendingImages);
+      draftLastSavedSigRef.current = draftSignature(
+        cur.title,
+        cur.body,
+        cur.author,
+        cur.vis,
+        cur.pendingImages,
+        cur.bodyFormat,
+        cur.bodyLexical,
+      );
     }, 800);
     return () => {
       if (draftTimerRef.current !== null) {
@@ -665,7 +821,7 @@ export default function WriteView() {
         draftTimerRef.current = null;
       }
     };
-  }, [uid, viewMode, draftGate, title, body, author, vis, pendingImages]);
+  }, [uid, viewMode, draftGate, title, body, author, vis, pendingImages, bodyFormat, bodyLexical]);
 
   /* ── 공개 범위 순환토글 ────────────────────────────────────────────── */
   const isPub = vis === 'public';
@@ -778,6 +934,12 @@ export default function WriteView() {
   /** `📷 사진 추가` 버튼 — 현재 본문 커서(없으면 끝) 자리에 인라인 사진을 넣는다. */
   const onPhotoAddClick = () => {
     if (compressing) return;
+    if (lexicalMode) {
+      /* PR #64: Lexical 모드 — 토큰 삽입 위치는 Lexical 핸들이 현재 선택/끝으로 처리한다. */
+      pendingInsertRef.current = null;
+      openImagePicker();
+      return;
+    }
     const el = bodyRef.current;
     const pos = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : body.length;
     pendingInsertRef.current = { target: el || document.body, selectionStart: pos, selectionEnd: pos };
@@ -829,6 +991,16 @@ export default function WriteView() {
           };
         });
         setPendingImages((prev) => [...prev, ...added]);
+        if (lexicalMode) {
+          /* PR #64: Lexical 모드 — 같은 `inlineImages` 토큰을 편집기 본문(현재 커서 · 없으면 끝)에 넣는다.
+              편집기 onChange 가 body · bodyLexical 을 함께 갱신한다. */
+          added.forEach((p) => {
+            const token = formatInlineImageToken('local', p.localId, INLINE_IMAGE_DEFAULT_WIDTH);
+            lexicalHandleRef.current?.insertTextAtCursor(token);
+          });
+          pendingInsertRef.current = null;
+          return;
+        }
         /* 저장해 둔 커서 위치(pendingInsertRef)에 `\n![사진](local://${localId}#w=70)\n` 삽입 */
         setBody((prev) => {
           const base = String(prev || '');
@@ -852,17 +1024,36 @@ export default function WriteView() {
   };
 
   /** 본문 토큰 `#w=..` 실시간 갱신 — 프리셋(40/70/100) · 슬라이더(25~100) */
-  const applyImageWidth = useCallback((kind: InlineImageKind, ref: string, value: number) => {
-    setBody((prev) => updateInlineImageWidth(prev, kind, ref, clampImageWidth(value)));
-  }, []);
+  const applyImageWidth = useCallback(
+    (kind: InlineImageKind, ref: string, value: number) => {
+      const width = clampImageWidth(value);
+      if (lexicalMode) {
+        /* PR #64: Lexical 모드 — 편집기 본문의 토큰 원문을 치환하면 onChange 가 body · bodyLexical 을 함께 갱신한다. */
+        const tk = findInlineImageToken(bodyStateRef.current.body, kind, ref);
+        const nextRaw = formatInlineImageToken(kind, ref, width, tk ? tk.alt : undefined);
+        const ok = lexicalHandleRef.current?.replaceTokenInLexical(kind, ref, nextRaw);
+        if (ok) return;
+      }
+      setBody((prev) => updateInlineImageWidth(prev, kind, ref, width));
+    },
+    [lexicalMode],
+  );
 
   /** 프로그래밍 방식으로 토큰 제거 (확인 후) */
-  const removeTokenByRef = useCallback((kind: InlineImageKind, ref: string) => {
-    setBody((prev) => {
-      const tk = findInlineImageToken(prev, kind, ref);
-      return tk ? removeInlineImageToken(prev, tk) : prev;
-    });
-  }, []);
+  const removeTokenByRef = useCallback(
+    (kind: InlineImageKind, ref: string) => {
+      if (lexicalMode) {
+        /* PR #64: Lexical 편집기 본문에서 토큰을 지운다 — 프로그램 태그가 달려 토큰 삭제 ConfirmDialog 를 다시 띄우지 않는다. */
+        const ok = lexicalHandleRef.current?.removeTokenFromLexical(kind, ref);
+        if (ok) return;
+      }
+      setBody((prev) => {
+        const tk = findInlineImageToken(prev, kind, ref);
+        return tk ? removeInlineImageToken(prev, tk) : prev;
+      });
+    },
+    [lexicalMode],
+  );
 
   /** textarea 편집(onChange) · 이모지 적용 같은 사용자 본문 변경 — 사진 토큰이 사라지면 ConfirmDialog */
   const applyUserBodyChange = useCallback(
@@ -895,7 +1086,13 @@ export default function WriteView() {
   const cancelTokenDelete = () => {
     const pendingDelete = tokenDelete;
     setTokenDelete(null);
-    if (pendingDelete) setBody(pendingDelete.prevBody);
+    if (!pendingDelete) return;
+    setBody(pendingDelete.prevBody);
+    if (lexicalMode && typeof pendingDelete.prevLexical === 'string') {
+      /* PR #64: Lexical 모드 — 지우기 전 직렬화 JSON 으로 편집기를 다시 초기화해 토큰을 원래 자리에 되돌린다. */
+      setBodyLexical(pendingDelete.prevLexical);
+      setLexicalMountKey((k) => k + 1);
+    }
   };
 
   /** 사진 빼기 × 버튼 — 바로 지우지 않고 공용 ConfirmDialog 로 한 번 확인한다 */
@@ -1369,6 +1566,7 @@ export default function WriteView() {
               >
                 <LazyLexicalEssayEditor
                   key={lexicalMountKey}
+                  ref={lexicalHandleRef}
                   initialPlainText={body}
                   initialLexicalJson={bodyLexical || undefined}
                   placeholder="오늘의 여백을 천천히 적어 보세요"
