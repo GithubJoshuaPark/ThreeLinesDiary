@@ -13,7 +13,9 @@ import { useBlogSearch } from '../hooks/useBlogSearch';
 import { imagePublicUrl, shortDate, storageOf } from '../lib/essayStore';
 import { PickleImageCache } from '../lib/imageCache';
 import {
+  INLINE_IMAGE_DEFAULT_BLUR,
   INLINE_IMAGE_DEFAULT_WIDTH,
+  clampImageBlur,
   clampImageWidth,
   parseInlineBodyBlocks,
   parseInlineImageTokens,
@@ -1225,6 +1227,7 @@ export default function BlogView() {
                       }
                       const token = part.token;
                       const width = clampImageWidth(token.width || INLINE_IMAGE_DEFAULT_WIDTH);
+                      const blur = clampImageBlur(token.blur ?? INLINE_IMAGE_DEFAULT_BLUR);
                       const src = shotSrcs[token.ref];
                       const shotIdx = inlineShotIndexByStart.get(token.start);
                       if (!src) {
@@ -1236,36 +1239,48 @@ export default function BlogView() {
                             aria-hidden="true"
                             data-path={token.ref}
                             data-width={String(width)}
+                            data-blur={String(blur)}
                             data-testid="post-inline-skeleton"
                           />
                         );
                       }
+                      /* PR #66 — 둥근 overflow:hidden 프레임(.post-inline-frame) 안에 블러 이미지를 채워 가장자리 번짐을 자른다. */
                       return (
-                        <img
+                        <span
                           key={pi}
-                          className="post-inline-img"
-                          src={src.url}
-                          alt={token.alt || t('photoAlt') || '사진'}
-                          loading="lazy"
-                          decoding="async"
-                          data-path={token.ref}
-                          data-width={String(width)}
-                          data-cache={src.fromCache ? 'hit' : 'miss'}
-                          data-testid="post-inline-img"
+                          className="post-inline-frame"
                           style={{ width: width + '%', maxWidth: '100%' }}
-                          role="button"
-                          tabIndex={0}
-                          aria-label={t('galleryOpenAria') || '사진 크게 보기'}
-                          onClick={() => {
-                            if (shotIdx !== undefined) setLightbox(shotIdx);
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
+                          data-inline-frame="1"
+                          data-width={String(width)}
+                          data-blur={String(blur)}
+                          data-testid="post-inline-frame"
+                        >
+                          <img
+                            className="post-inline-img"
+                            src={src.url}
+                            alt={token.alt || t('photoAlt') || '사진'}
+                            loading="lazy"
+                            decoding="async"
+                            data-path={token.ref}
+                            data-width={String(width)}
+                            data-blur={String(blur)}
+                            data-cache={src.fromCache ? 'hit' : 'miss'}
+                            data-testid="post-inline-img"
+                            style={{ width: '100%', filter: blur > 0 ? `blur(${blur}px)` : undefined }}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={t('galleryOpenAria') || '사진 크게 보기'}
+                            onClick={() => {
                               if (shotIdx !== undefined) setLightbox(shotIdx);
-                            }
-                          }}
-                        />
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                if (shotIdx !== undefined) setLightbox(shotIdx);
+                              }
+                            }}
+                          />
+                        </span>
                       );
                     })}
                   </p>

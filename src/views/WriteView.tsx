@@ -23,17 +23,21 @@ import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
 import { deleteDraft, loadDraft, saveDraft, type DraftRecord } from '../lib/draftStore';
 import {
+  INLINE_IMAGE_BLUR_PRESETS,
+  INLINE_IMAGE_DEFAULT_BLUR,
   INLINE_IMAGE_DEFAULT_WIDTH,
   INLINE_IMAGE_MAX_WIDTH,
   INLINE_IMAGE_MIN_WIDTH,
   INLINE_IMAGE_PRESETS,
   INLINE_IMAGE_WIDTH_STEP,
+  clampImageBlur,
   clampImageWidth,
   findInlineImageToken,
   formatInlineImageToken,
   inlineTokenKey,
   parseInlineImageTokens,
   removeInlineImageToken,
+  updateInlineImageBlur,
   updateInlineImageWidth,
   type InlineImageKind,
   type InlineImageToken,
@@ -894,6 +898,13 @@ export default function WriteView() {
     [keptActive, pendingImages, tokenByKey],
   );
 
+  /* PR #66 — Lexical 모드의 사진 토큰은 편집기 안 라이브 미리보기 카드(InlineImagePreview)가
+     크기·블러·빼기 ×까지 담당하므로, 아래 사진 목록에서는 토큰 없는 사진만 관리한다(중복 조작 UI 0). */
+  const stripItems = useMemo(
+    () => (lexicalMode ? inlineItems.filter((item) => !item.token) : inlineItems),
+    [lexicalMode, inlineItems],
+  );
+
   /* ── 상태 정리 헬퍼 ────────────────────────────────────────────────── */
   const dropPendingImage = useCallback((localId: string) => {
     setPendingImages((prev) => {
@@ -1023,18 +1034,39 @@ export default function WriteView() {
       });
   };
 
-  /** 본문 토큰 `#w=..` 실시간 갱신 — 프리셋(40/70/100) · 슬라이더(25~100) */
+  /** 본문 토큰 `#w=..` 실시간 갱신 — 프리셋(40/70/100) · 슬라이더(25~100) · PR #66 블러 값은 유지 */
   const applyImageWidth = useCallback(
     (kind: InlineImageKind, ref: string, value: number) => {
       const width = clampImageWidth(value);
       if (lexicalMode) {
         /* PR #64: Lexical 모드 — 편집기 본문의 토큰 원문을 치환하면 onChange 가 body · bodyLexical 을 함께 갱신한다. */
         const tk = findInlineImageToken(bodyStateRef.current.body, kind, ref);
-        const nextRaw = formatInlineImageToken(kind, ref, width, tk ? tk.alt : undefined);
+        const nextRaw = formatInlineImageToken(kind, ref, width, tk ? tk.alt : undefined, tk ? tk.blur : INLINE_IMAGE_DEFAULT_BLUR);
         const ok = lexicalHandleRef.current?.replaceTokenInLexical(kind, ref, nextRaw);
         if (ok) return;
       }
       setBody((prev) => updateInlineImageWidth(prev, kind, ref, width));
+    },
+    [lexicalMode],
+  );
+
+  /** PR #66 — 본문 토큰 `&b=..` 블러(px 0~12) 실시간 갱신 — 프리셋 선명(0)/은은(4)/흐림(10) · 폭·alt 유지 */
+  const applyImageBlur = useCallback(
+    (kind: InlineImageKind, ref: string, value: number) => {
+      const blur = clampImageBlur(value);
+      if (lexicalMode) {
+        const tk = findInlineImageToken(bodyStateRef.current.body, kind, ref);
+        const nextRaw = formatInlineImageToken(
+          kind,
+          ref,
+          tk ? tk.width : INLINE_IMAGE_DEFAULT_WIDTH,
+          tk ? tk.alt : undefined,
+          blur,
+        );
+        const ok = lexicalHandleRef.current?.replaceTokenInLexical(kind, ref, nextRaw);
+        if (ok) return;
+      }
+      setBody((prev) => updateInlineImageBlur(prev, kind, ref, blur));
     },
     [lexicalMode],
   );
@@ -1448,6 +1480,12 @@ export default function WriteView() {
     { width: INLINE_IMAGE_PRESETS[1], label: t('imageSizeMedium') || '보통 70%' },
     { width: INLINE_IMAGE_PRESETS[2], label: t('imageSizeLarge') || '가득 100%' },
   ];
+  /* PR #66 — 블러 프리셋 선명(0) / 은은(4) / 흐림(10) */
+  const blurPresetLabels: Array<{ blur: number; label: string }> = [
+    { blur: INLINE_IMAGE_BLUR_PRESETS[0], label: t('imageBlurSharp') || '선명' },
+    { blur: INLINE_IMAGE_BLUR_PRESETS[1], label: t('imageBlurSoft') || '은은' },
+    { blur: INLINE_IMAGE_BLUR_PRESETS[2], label: t('imageBlurStrong') || '흐림' },
+  ];
 
   /* ── 렌더 ─────────────────────────────────────────────────────────── */
   const signedIn = !!uid;
@@ -1575,6 +1613,24 @@ export default function WriteView() {
                   className="fw-lexical"
                   onChange={handleLexicalChange}
                   onFocusChange={setLexicalFocused}
+                  resolveInlineImage={(kind, ref) => {
+                    if (kind === 'local') {
+                      const pending = pendingImages.find((p) => p.localId === ref);
+                      return pending ? pending.previewUrl : undefined;
+                    }
+                    const kept = keptImages.find((k) => k.path === ref);
+                    return kept ? kept.previewUrl || kept.url || undefined : undefined;
+                  }}
+                  onInlineImageWidth={applyImageWidth}
+                  onInlineImageBlur={applyImageBlur}
+                  onInlineImageRemove={(kind, ref) => {
+                    if (kind === 'local') {
+                      const pending = pendingRef.current.find((p) => p.localId === ref);
+                      if (pending) requestRemovePhoto('new', pending.uid);
+                      return;
+                    }
+                    requestRemovePhoto('kept', ref);
+                  }}
                 />
               </Suspense>
             ) : (
@@ -1641,12 +1697,13 @@ export default function WriteView() {
               className="fw-photo-strip fw-inline-list"
               id="photoStrip"
               aria-label={t('inlineImageListAria') || '본문 사진'}
-              hidden={photoTotal === 0}
+              hidden={stripItems.length === 0}
               data-testid="photo-strip"
             >
-              {inlineItems.map((item) => {
+              {stripItems.map((item) => {
                 const token = item.token;
                 const width = token ? token.width : INLINE_IMAGE_DEFAULT_WIDTH;
+                const blur = token ? clampImageBlur(token.blur) : INLINE_IMAGE_DEFAULT_BLUR;
                 return (
                   <li
                     className={`fw-photo fw-inline-item${token ? ' has-token' : ''}`}
@@ -1659,7 +1716,12 @@ export default function WriteView() {
                     <div className="fw-inline-head">
                       <span className="fw-inline-thumb">
                         {item.previewUrl ? (
-                          <img src={item.previewUrl} alt={t('photoAlt') || '사진'} decoding="async" />
+                          <img
+                            src={item.previewUrl}
+                            alt={t('photoAlt') || '사진'}
+                            decoding="async"
+                            style={{ filter: blur > 0 ? `blur(${blur}px)` : undefined }}
+                          />
                         ) : (
                           <span className="fw-photo-placeholder" />
                         )}
@@ -1668,7 +1730,7 @@ export default function WriteView() {
                         <span className="fw-photo-meta">{item.meta}</span>
                         {token ? (
                           <span className="fw-inline-pct" data-testid="inline-image-pct">
-                            {width}%
+                            {width}%{blur > 0 ? ` · blur ${blur}px` : ''}
                           </span>
                         ) : null}
                       </span>
@@ -1719,6 +1781,26 @@ export default function WriteView() {
                           <span className="fw-inline-slider-val" aria-hidden="true">
                             {INLINE_IMAGE_MIN_WIDTH}–{INLINE_IMAGE_MAX_WIDTH}%
                           </span>
+                        </div>
+                        {/* PR #66 — 블러 프리셋 선명(0) / 은은(4) / 흐림(10) */}
+                        <div
+                          className="fw-inline-presets fw-inline-blur-presets"
+                          role="group"
+                          aria-label={t('imageBlurLabel') || '사진 흐림'}
+                        >
+                          {blurPresetLabels.map((preset) => (
+                            <button
+                              type="button"
+                              key={preset.blur}
+                              className={`fw-inline-preset prj-btn${blur === preset.blur ? ' active' : ''}`}
+                              aria-pressed={blur === preset.blur}
+                              data-testid={`inline-blur-${preset.blur}`}
+                              data-blur={preset.blur}
+                              onClick={() => applyImageBlur(item.tokenKind, item.tokenRef, preset.blur)}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     ) : null}

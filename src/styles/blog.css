@@ -1213,3 +1213,16 @@ html[data-theme="dark"] [data-view="blog"] .cm-status-err {color: #ff9b8f;}
 @media (prefers-reduced-motion: reduce) {
   [data-view="blog"] .cm-input {transition: none;}
 }
+
+/* PR #66 — 인라인 사진 블러 프레임: 폭(width%)·둥근 모서리·overflow:hidden 으로 CSS blur 번짐을
+   이미지 경계 밖으로 새지 않게 자른다. 안쪽 img 는 프레임 100% 를 채우고 filter: blur(Npx) 를 받는다. */
+[data-view="blog"] .post-body .post-inline-frame {display: block;
+  max-width: 100%;
+  margin: 16px 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: transparent;
+  line-height: 0;}
+[data-view="blog"] .post-body .post-inline-frame .post-inline-img {width: 100%;
+  margin: 0;
+  border-radius: 0;}
