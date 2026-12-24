@@ -9,37 +9,44 @@ import { PickleEmojiDecorator, type EmojiPopupController } from '../../lib/emoji
  *  `src/lib/emoji-decorator.js` (PickleEmojiDecorator.openPopup)가 그대로 만들고,
  *  이 컴포넌트는 React 뷰(DiaryView · WriteView)가 `open` 상태로 열고 닫게 감싼다.
  *  `적용` 시 대상 textarea 에 값이 반영되고 `input` 이벤트가 발생한다(React onChange → 상태·저장).
+ *  · PR #67: textarea 가 없는 Lexical 편집기에서도 같은 시트를 재사용한다 — `getTarget` 대신
+ *    `initialText` 를 넘기면 그 글로 시트를 채워 열고, `적용` 결과는 `onApply(output)` 로만 돌려준다
+ *    (textarea 값 쓰기·input 이벤트 없음 → 호출부가 선택 범위/블록을 Lexical 안에서 치환한다).
  */
 export interface EmojiPopupProps {
   open: boolean;
-  /** 팝업 대상 textarea 를 돌려준다(대상이 없으면 열지 않는다) */
-  getTarget: () => HTMLTextAreaElement | null;
-  /** 적용 직후 호출 — 글자 수·높이 갱신·즉시 저장(flush) */
+  /** 팝업 대상 textarea 를 돌려준다 — `initialText` 없이 이 값도 없으면 열지 않는다 */
+  getTarget?: () => HTMLTextAreaElement | null;
+  /** PR #67: 대상 textarea 없이 시트를 미리 채울 글(선택 범위/문단 텍스트 · Lexical 모드) */
+  initialText?: string | null;
+  /** 적용 직후 호출 — 글자 수·높이 갱신·즉시 저장(flush) · Lexical 치환 */
   onApply?: (output: string) => void;
   /** 팝업이 닫히면(적용·취소·배경·Esc) 호출 */
   onClose?: () => void;
   title?: string;
 }
 
-export default function EmojiPopup({ open, getTarget, onApply, onClose, title }: EmojiPopupProps) {
+export default function EmojiPopup({ open, getTarget, initialText, onApply, onClose, title }: EmojiPopupProps) {
   const { t } = useApp();
-  const cbRef = useRef({ getTarget, onApply, onClose });
-  cbRef.current = { getTarget, onApply, onClose };
+  const cbRef = useRef({ getTarget, initialText, onApply, onClose });
+  cbRef.current = { getTarget, initialText, onApply, onClose };
   const ctrlRef = useRef<EmojiPopupController | null>(null);
 
   useEffect(() => {
     if (!open) return undefined;
-    const target = cbRef.current.getTarget();
-    if (!target) {
+    const target = cbRef.current.getTarget ? cbRef.current.getTarget() : null;
+    const seed = cbRef.current.initialText;
+    if (!target && seed == null) {
       cbRef.current.onClose?.();
       return undefined;
     }
     const ctrl = PickleEmojiDecorator.openPopup({
-      targetEl: target,
+      targetEl: target || undefined,
+      initialText: seed == null ? undefined : seed,
       lang: 'ko',
       title: title || t('emojiDecoTitle'),
       onApply: (output) => {
-        cbRef.current.onApply?.(String(output ?? target.value));
+        cbRef.current.onApply?.(String(output ?? (target ? target.value : seed ?? '')));
       },
     });
     ctrlRef.current = ctrl;

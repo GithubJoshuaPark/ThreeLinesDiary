@@ -8,7 +8,8 @@
  *      4. ”  — 인용 ↔ 문단(`$createQuoteNode()` ↔ `$createParagraphNode()`)
  *      5. •  — 글머리표 목록 토글(`INSERT_UNORDERED_LIST_COMMAND` ↔ `REMOVE_LIST_COMMAND`)
  *      6. 😊 — 기존 공용 `EmojiPalette` 를 열어 고른 이모지를 현재 Lexical 선택 위치에 삽입
- *      7. ↶ / ↷ — 실행 취소 / 다시 실행(`UNDO_COMMAND` / `REDO_COMMAND`, `!canUndo` / `!canRedo` 면 disabled)
+ *      7. ✨ — (PR #67 · `onDecorate` 가 있을 때만) 선택 범위/현재 블록을 `EmojiPopup`(기존 ✨ 이모지 꾸미기 시트)으로
+ *      8. ↶ / ↷ — 실행 취소 / 다시 실행(`UNDO_COMMAND` / `REDO_COMMAND`, `!canUndo` / `!canRedo` 면 disabled)
  *  · 이 파일은 `LexicalForThreeLines`(lazy 청크) 안에서만 import 된다 — 초기/메인 번들 영향 0.
  *  · 서식 버튼은 `onMouseDown preventDefault` 로 편집기 포커스·선택을 뺏지 않으며, 한글 IME 조합 중
  *    (`composingRef` 또는 `editor.isComposing()`)에는 어떤 명령도 실행하지 않는다.
@@ -46,6 +47,8 @@ import EmojiPalette, {
 export interface LexicalToolbarProps {
   /** 편집기(`LexicalForThreeLines`)의 한글 IME 조합 상태 ref — 조합 중에는 명령을 실행하지 않는다. */
   composingRef?: { current: boolean };
+  /** PR #67 — ✨ 이모지 꾸미기 시트 열기(선택 범위/현재 블록 스냅샷은 WriteView 핸들이 잡는다). */
+  onDecorate?: () => void;
 }
 
 interface ToolbarState {
@@ -111,7 +114,7 @@ function sameToolbarState(a: ToolbarState, b: ToolbarState): boolean {
   );
 }
 
-export default function LexicalToolbar({ composingRef }: LexicalToolbarProps) {
+export default function LexicalToolbar({ composingRef, onDecorate }: LexicalToolbarProps) {
   const [editor] = useLexicalComposerContext();
   const { t } = useApp();
   const [state, setState] = useState<ToolbarState>(INITIAL_TOOLBAR_STATE);
@@ -287,6 +290,7 @@ export default function LexicalToolbar({ composingRef }: LexicalToolbarProps) {
   const labelQuote = t('editorQuote');
   const labelList = t('editorList');
   const labelEmoji = t('editorEmoji');
+  const labelDecorate = t('emojiDecoAria') || '이모지 꾸미기';
   const labelUndo = t('editorUndo');
   const labelRedo = t('editorRedo');
 
@@ -393,6 +397,23 @@ export default function LexicalToolbar({ composingRef }: LexicalToolbarProps) {
             😊
           </span>
         </button>
+        {onDecorate ? (
+          <button
+            type="button"
+            className="tld-lexical-tool-btn tld-lexical-tool-decorate"
+            data-testid="toolbar-decorate"
+            aria-label={labelDecorate}
+            title={labelDecorate}
+            aria-haspopup="dialog"
+            data-fs-lock="1"
+            onMouseDown={preventBlur}
+            onClick={onDecorate}
+          >
+            <span className="tld-lexical-tool-glyph" aria-hidden="true">
+              ✨
+            </span>
+          </button>
+        ) : null}
         <span className="tld-lexical-tool-divider" aria-hidden="true" />
         <button
           type="button"

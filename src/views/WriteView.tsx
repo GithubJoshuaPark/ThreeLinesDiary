@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
-import type { LexicalForThreeLinesHandle } from '../components/editor/LexicalForThreeLines';
+import type { LexicalDecorateTarget, LexicalForThreeLinesHandle } from '../components/editor/LexicalForThreeLines';
 import { isLexicalEditorEnabled } from '../lib/editorFlag';
 import {
   LEXICAL_TOKEN_PROGRAMMATIC_TAG,
@@ -85,6 +85,11 @@ import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '..
  *      - 사진 `×` + `ConfirmDialog` · 본문에서 토큰 삭제: 핸들 `removeTokenFromLexical` 로 `body` · `bodyLexical` 모두에서 토큰을 지우고
  *        `pendingImages` · `keptImages` 를 그대로 맞춘다(프로그램 방식 제거는 `LEXICAL_TOKEN_PROGRAMMATIC_TAG` 로 구분).
  *      - 기본 `<textarea>` 모드의 초안·토큰 동작은 그대로다.
+ *  · PR #67 — Lexical 모드 ✨ 이모지 꾸미기 + typingPulse 타자기 사운드/펄스:
+ *      - 본문 아래 `✨ 이모지` 버튼과 툴바 `✨` 버튼 모두 — 현재 Lexical 선택 범위(펼친 선택) 또는 현재 문단/블록(접힌 커서)을
+ *        캡처(`captureDecorateTarget`) → 키보드 blur → 기존 `EmojiPopup` 시트를 그 글로 미리 채워 연다.
+ *      - 적용 시 `replaceDecorateTarget` 으로 정확히 그 범위/블록만 치환(주변 문단·제목·인용·목록·사진 토큰 보존 · ↶/↷ 실행 취소).
+ *      - 타이핑 사운드/펄스는 `typingPulse.ts` 를 `LexicalForThreeLines` 안에서 재사용하고 `typingFxEnabled`(tld_typing_fx_v1)를 따른다.
  */
 
 const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
@@ -295,6 +300,10 @@ export default function WriteView() {
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
+  /** PR #67: Lexical 모드 ✨ 이모지 꾸미기 — 캡처한 선택 범위/블록 스냅샷(시트가 열려 있는 동안 보관) */
+  const [lexicalDecorate, setLexicalDecorate] = useState<LexicalDecorateTarget | null>(null);
+  const lexicalDecorateRef = useRef<LexicalDecorateTarget | null>(null);
+  lexicalDecorateRef.current = lexicalDecorate;
   /** 공용 ConfirmDialog — 사진 빼기(×) 확인 (PR #20 · Step 2 → Step 3 인라인 토큰 연동) */
   const [photoRemove, setPhotoRemove] = useState<{ kind: PhotoKind; key: string | number } | null>(null);
   /** 공용 ConfirmDialog — 본문 textarea 편집으로 사진 토큰이 사라졌을 때 확인 (Step 3) */
@@ -1401,6 +1410,34 @@ export default function WriteView() {
     writeRecentEmojis(nextRecents);
   };
 
+  /* ── PR #67: Lexical 모드 ✨ 이모지 꾸미기 — 선택 범위/현재 블록 스냅샷 → 기존 EmojiPopup 시트 ──
+   *  · 선택이 펼쳐져 있으면 정확한 선택 범위 글, 접힌 커서면 현재 문단(제목·인용·목록 항목) 글을 시트에 미리 채운다.
+   *  · 모바일 키보드를 내리기 위해 캡처 직후 편집기·버튼 포커스를 blur 한다(시트만 떠 있게).
+   *  · 시트에서 적용하면 그 범위/블록만 Lexical 안에서 치환되고, 취소하면 편집기는 그대로다. */
+  const openLexicalDecorate = useCallback(() => {
+    if (!lexicalMode) return;
+    const handle = lexicalHandleRef.current;
+    if (!handle) return;
+    const target = handle.captureDecorateTarget();
+    if (!target) return;
+    handle.blur();
+    try {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body) active.blur();
+    } catch {
+      /* ignore */
+    }
+    setLexicalDecorate(target);
+    setEmojiOpen(true);
+  }, [lexicalMode]);
+
+  const applyLexicalDecorate = useCallback((out: string) => {
+    const target = lexicalDecorateRef.current;
+    if (target) lexicalHandleRef.current?.replaceDecorateTarget(target, out);
+    setLexicalDecorate(null);
+    setEmojiOpen(false);
+  }, []);
+
   /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2 → Step 3 인라인 이미지 삽입 → PR #52 이모지 삽입 · 저장) ──
    *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` · `😊 이모지 삽입` · `💾 발행하기/수정 저장` 3항목을 연다.
    *  · `insert-image` — 커서 스냅샷을 `pendingInsertRef` 에 보관하고 파일 피커를 연다 —
@@ -1613,6 +1650,8 @@ export default function WriteView() {
                   className="fw-lexical"
                   onChange={handleLexicalChange}
                   onFocusChange={setLexicalFocused}
+                  typingFxEnabled={typingFxEnabled}
+                  onDecorateRequest={openLexicalDecorate}
                   resolveInlineImage={(kind, ref) => {
                     if (kind === 'local') {
                       const pending = pendingImages.find((p) => p.localId === ref);
@@ -1671,8 +1710,16 @@ export default function WriteView() {
                   aria-label={t('emojiDecoAria') || '이모지 꾸미기'}
                   title={t('emojiDecoAria') || '이모지 꾸미기'}
                   data-testid="write-emoji-btn"
+                  onMouseDown={(event) => {
+                    /* PR #67: Lexical 모드에서는 선택을 잃지 않도록 mousedown 기본동작(포커스 이동)을 막고 직접 blur 한다 */
+                    if (lexicalMode) event.preventDefault();
+                  }}
                   onClick={(event) => {
                     event.preventDefault();
+                    if (lexicalMode) {
+                      openLexicalDecorate();
+                      return;
+                    }
                     setEmojiOpen(true);
                   }}
                 >
@@ -1937,10 +1984,19 @@ export default function WriteView() {
 
       <EmojiPopup
         open={emojiOpen}
-        getTarget={() => bodyRef.current}
+        getTarget={lexicalMode ? undefined : () => bodyRef.current}
+        initialText={lexicalMode ? lexicalDecorate?.text : undefined}
         title={t('emojiDecoTitle') || '✨ 이모지 꾸미기'}
-        onClose={() => setEmojiOpen(false)}
+        onClose={() => {
+          setEmojiOpen(false);
+          setLexicalDecorate(null);
+        }}
         onApply={(out) => {
+          if (lexicalMode) {
+            /* PR #67: Lexical — 캡처한 선택 범위/현재 블록만 정확히 치환(취소 시 편집기 무변경) */
+            applyLexicalDecorate(out);
+            return;
+          }
           // controlled textarea — input 이벤트에 기대지 않고 상태를 직접 맞춘다
           applyUserBodyChange(out);
           syncCountAndGrow();
