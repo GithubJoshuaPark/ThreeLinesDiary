@@ -136,6 +136,11 @@
   font-size: 16px;
 }
 
+/* PR #67 — ✨ 이모지 꾸미기 버튼 (😊 바로 옆 · 9버튼으로도 한 줄 유지) */
+.tld-lexical-tool-decorate .tld-lexical-tool-glyph {
+  font-size: 15px;
+}
+
 .tld-lexical-tool-divider {
   flex: none;
   width: 1px;
@@ -197,6 +202,30 @@ html[data-theme="dark"] .tld-lexical-tool-btn:disabled {
 
 .tld-lexical-root:focus-visible {
   outline: none;
+}
+
+/* PR #67 — typingPulse 시각 펄스: 타자 한 소절마다 편집기 글자에 은은한 민트 글로우가 번졌다 사라진다.
+ *  (소리는 기존 `typingPulse.ts` · 이 클래스는 340ms 동안만 붙는다 · prefers-reduced-motion 이면 끔) */
+.tld-lexical-root.is-typing-pulse {
+  animation: tldLexicalTypingPulse .34s ease-out;
+}
+
+@keyframes tldLexicalTypingPulse {
+  0% {
+    text-shadow: 0 0 0 rgba(62, 201, 174, 0);
+  }
+  30% {
+    text-shadow: 0 0 11px rgba(62, 201, 174, .42), 0 0 2px rgba(62, 201, 174, .3);
+  }
+  100% {
+    text-shadow: 0 0 0 rgba(62, 201, 174, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tld-lexical-root.is-typing-pulse {
+    animation: none;
+  }
 }
 
 .tld-lexical-root ::selection {
