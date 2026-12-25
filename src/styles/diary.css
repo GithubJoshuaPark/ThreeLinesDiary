@@ -302,6 +302,23 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-shee
 @keyframes riffleSheetSheen {0%   { background-position: 130% 0; opacity: 0; }
   18%  { opacity: .9; }
   100% { background-position: -40% 0; opacity: 0; }}
+/* PR #68: 역방향 좌르륵(`<< 처음으로`) — 오른쪽 경첩 기준 rotateY(+180deg) 로 왼쪽→오른쪽 대칭 넘김 · 빛 스침도 반대 방향 */
+:is([data-view="diary"],[data-view="past"]) .riffle-stack[data-dir="prev"] .riffle-sheet {transform-origin: right center;
+  animation-name: riffleSheetFlipPrev;}
+:is([data-view="diary"],[data-view="past"]) .riffle-stack[data-dir="prev"] .riffle-sheet::before {left: auto;
+  right: 0;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(270deg, rgba(11, 143, 122, .28), rgba(255, 255, 255, .72) 55%, transparent);}
+:is([data-view="diary"],[data-view="past"]) .riffle-stack[data-dir="prev"] .riffle-sheet::after {background-position: -40% 0;
+  animation-name: riffleSheetSheenPrev;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-stack[data-dir="prev"] .riffle-sheet::before {background: linear-gradient(270deg, rgba(62, 201, 174, .34), rgba(255, 255, 255, .22) 55%, transparent);}
+@keyframes riffleSheetFlipPrev {0%   { transform: translateZ(var(--riffle-z, 0px)) rotateY(0deg); opacity: .88; }
+  14%  { opacity: .97; }
+  72%  { opacity: .86; }
+  100% { transform: translateZ(var(--riffle-z, 0px)) rotateY(180deg); opacity: 0; }}
+@keyframes riffleSheetSheenPrev {0%   { background-position: -40% 0; opacity: 0; }
+  18%  { opacity: .9; }
+  100% { background-position: 130% 0; opacity: 0; }}
 /* 착지: 리플이 끝나면 오늘 카드(화이트 글래스)가 살짝 settle 스케일(0.962 → 1.018 → 1)로 내려앉는다 */
 :is([data-view="diary"],[data-view="past"]) .glass-stage.is-riffle-landed .glass {animation: riffleCardSettle 340ms cubic-bezier(.22, 1.28, .36, 1) both;}
 @keyframes riffleCardSettle {0%   { transform: scale(.962); opacity: .78; }
@@ -1001,14 +1018,25 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .tld-toast {
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: none;}
 }
+/* PR #68: 날짜 점프 칩 행 — 카드 바로 위 같은 자리에 `<< 처음으로` · `>> 오늘로` 를 나란히(gap 8px · 줄바꿈 없음)
+ * 기존 `오늘로` 칩과 같은 하단 10px 마진 · 오른쪽 정렬을 유지한다. */
+:is([data-view="diary"],[data-view="past"]) .date-jump-chips {display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  width: 100%;
+  margin: 0 0 10px;}
 /* PR #34: `오늘로` 버튼 리디자인 — 투박한 초록 `↩` 이모지 제거 · 미니멀 글래스 필(999px)
- * 은은한 민트/에메랄드 틴트 유리 · 헤어라인 테두리 · 상단 하이라이트 · hover/active 스프링 피드백 */
-:is([data-view="diary"],[data-view="past"]) #backTodayChip {position: relative;
+ * 은은한 민트/에메랄드 틴트 유리 · 헤어라인 테두리 · 상단 하이라이트 · hover/active 스프링 피드백
+ * PR #68: `처음으로`(#backFirstChip.first-chip)도 같은 `.today-chip` 스타일을 공유한다 */
+:is([data-view="diary"],[data-view="past"]) .today-chip {position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   width: fit-content;
-  margin: 0 0 10px auto;
+  margin: 0;
+  flex: 0 0 auto;
   padding: 7px 14px 7px 11px;
   border-radius: 999px;
   border: 1px solid rgba(11, 143, 122, .26);
@@ -1032,28 +1060,29 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .tld-toast {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   transition: transform .16s cubic-bezier(.22, 1.28, .36, 1), box-shadow .22s ease, border-color .22s ease, background .22s ease, opacity .18s ease;}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip:hover {border-color: rgba(11, 143, 122, .42);
+:is([data-view="diary"],[data-view="past"]) .today-chip:hover {border-color: rgba(11, 143, 122, .42);
   box-shadow:
     0 8px 22px rgba(11, 143, 122, .17),
     0 1px 2px rgba(22, 26, 34, .05),
     inset 0 1px 0 rgba(255, 255, 255, .98),
     inset 0 -1px 0 rgba(11, 143, 122, .12);
   transform: translateY(-1px);}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip:active {transform: scale(.95);}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip:disabled {opacity: .72; cursor: default; transform: none;}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip .today-chip-ico {display: block; flex: 0 0 auto; transition: transform .2s ease;}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip:hover .today-chip-ico {transform: translateX(1.5px);}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip .today-chip-txt {display: block; white-space: nowrap;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayChip {border-color: rgba(62, 201, 174, .36);
+:is([data-view="diary"],[data-view="past"]) .today-chip:active {transform: scale(.95);}
+:is([data-view="diary"],[data-view="past"]) .today-chip:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px;}
+:is([data-view="diary"],[data-view="past"]) .today-chip:disabled {opacity: .72; cursor: default; transform: none;}
+:is([data-view="diary"],[data-view="past"]) .today-chip .today-chip-ico {display: block; flex: 0 0 auto; transition: transform .2s ease;}
+:is([data-view="diary"],[data-view="past"]) .today-chip:hover .today-chip-ico {transform: translateX(1.5px);}
+:is([data-view="diary"],[data-view="past"]) .first-chip:hover .today-chip-ico {transform: translateX(-1.5px);}
+:is([data-view="diary"],[data-view="past"]) .today-chip .today-chip-txt {display: block; white-space: nowrap;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .today-chip {border-color: rgba(62, 201, 174, .36);
   background:
     linear-gradient(120deg, rgba(255, 255, 255, .10) 0%, transparent 40%, transparent 100%),
     linear-gradient(180deg, rgba(38, 54, 58, .88) 0%, rgba(24, 34, 40, .78) 52%, rgba(22, 56, 52, .58) 100%);
   box-shadow: 0 8px 22px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(62, 201, 174, .14);
   color: #7fe7d0;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #backTodayChip:hover {border-color: rgba(62, 201, 174, .56);
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .today-chip:hover {border-color: rgba(62, 201, 174, .56);
   box-shadow: 0 10px 26px rgba(0, 0, 0, .42), 0 0 16px rgba(62, 201, 174, .14), inset 0 1px 0 rgba(255, 255, 255, .16);}
-:is([data-view="diary"],[data-view="past"]) #backTodayChip .prj-water-ring {display: none;}
+:is([data-view="diary"],[data-view="past"]) .today-chip .prj-water-ring {display: none;}
 :is([data-view="diary"],[data-view="past"]) #calOpenBtn {display: inline-flex;
   align-items: center;
   justify-content: center;
