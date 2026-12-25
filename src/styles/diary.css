@@ -1019,10 +1019,10 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .tld-toast {
   :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: none;}
 }
 /* PR #68: 날짜 점프 칩 행 — 카드 바로 위 같은 자리에 `<< 처음으로` · `>> 오늘로` 를 나란히(gap 8px · 줄바꿈 없음)
- * 기존 `오늘로` 칩과 같은 하단 10px 마진 · 오른쪽 정렬을 유지한다. */
+ * 기존 `오늘로` 칩과 같은 하단 10px 마진. PR #69: 가운데 정렬(center). */
 :is([data-view="diary"],[data-view="past"]) .date-jump-chips {display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 8px;
   flex-wrap: nowrap;
   width: 100%;
