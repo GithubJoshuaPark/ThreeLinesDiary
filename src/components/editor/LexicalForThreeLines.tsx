@@ -562,6 +562,12 @@ export interface LexicalForThreeLinesProps {
   mode?: LexicalForThreeLinesMode;
   /** PR #71 — compact 모드에서 편집기 포커스 시에만 미니 툴바를 노출한다(기본 true). false면 compact에서도 항상 표시. */
   showToolbarOnFocus?: boolean;
+  /**
+   * PR #72 — compact 모드에서 blur 후 미니 툴바를 접기까지의 지연(ms, 기본 0 = 즉시).
+   * 타임시트처럼 다른 행의 배지를 탭할 때 포커스가 빠지면서 툴바가 즉시 사라지면 행 높이가 바뀌어
+   * 그 순간의 탭이 빗나간다 — 잠깐 지연해 레이아웃이 흔들리지 않게 한다. full 모드에는 영향 0.
+   */
+  compactToolbarHideDelay?: number;
   /** 기존 순수 텍스트 본문(마이그레이션 초기값). 최초 마운트 때만 읽는다. */
   initialPlainText?: string;
   /** 저장된 Lexical 직렬화 JSON(수정 모드 초기값). 깨졌으면 `initialPlainText` 로 폴백한다. */
@@ -645,6 +651,7 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
     {
       mode = 'full',
       showToolbarOnFocus = true,
+      compactToolbarHideDelay = 0,
       initialPlainText = '',
       initialLexicalJson,
       onChange,
@@ -666,6 +673,15 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
     /* PR #71 — compact 모드 여부 · 포커스 연동 미니 툴바용 포커스 상태 */
     const compact = mode === 'compact';
     const [focused, setFocused] = useState(false);
+    /* PR #72 — blur 후 compact 툴바 접기 지연 타이머(행 높이 급변 방지) */
+    const blurHideTimerRef = useRef<number | null>(null);
+    const clearBlurHideTimer = useCallback(() => {
+      if (blurHideTimerRef.current !== null) {
+        window.clearTimeout(blurHideTimerRef.current);
+        blurHideTimerRef.current = null;
+      }
+    }, []);
+    useEffect(() => () => clearBlurHideTimer(), [clearBlurHideTimer]);
     /* 한글 IME 조합 상태 — 조합 중에는 maxLength 자르기를 건너뛴다. */
     const composingRef = useRef(false);
     /* PR #67 — 타이핑 펄스 (음시음 · 시각 펄스) 상태와 핸들러 ref */
@@ -842,12 +858,21 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
                   spellCheck={false}
                   data-testid="lexical-editor"
                   onFocus={() => {
+                    clearBlurHideTimer();
                     setFocused(true);
                     onFocusChange?.(true);
                   }}
                   onBlur={() => {
-                    setFocused(false);
                     onFocusChange?.(false);
+                    if (compact && compactToolbarHideDelay > 0) {
+                      clearBlurHideTimer();
+                      blurHideTimerRef.current = window.setTimeout(() => {
+                        blurHideTimerRef.current = null;
+                        setFocused(false);
+                      }, compactToolbarHideDelay);
+                    } else {
+                      setFocused(false);
+                    }
                   }}
                   /* PR #67: Lexical 의 네이티브 input 리스너가 루트에서 stopPropagation 하므로 캡처 단계에서 먼저 받는다. */
                   onInputCapture={handleEditableInput}

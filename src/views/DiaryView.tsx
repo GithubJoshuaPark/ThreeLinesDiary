@@ -156,6 +156,7 @@ export default function DiaryView() {
     isMoreOpen,
     setMoreShare,
     typingFxEnabled,
+    goTimesheet,
   } = useApp();
   const diary = useDiaryContext();
   const auth = useAuthContext();
@@ -1014,9 +1015,35 @@ export default function DiaryView() {
     return (
       <div className="line-field" key={n}>
         <div className="line-title-row">
-          <label className="line-title" htmlFor={`diaryLine${n}`}>
-            {title}
-          </label>
+          <div className="line-title-lead">
+            <label className="line-title" htmlFor={`diaryLine${n}`}>
+              {title}
+            </label>
+            {/* PR #72 — 프랭클린 타임시트 진입 칩: 항상 보이고, `오늘 마음에 남은 것` 라벨 바로 옆에 인라인으로 놓인다.
+                · 클릭 시 `/timesheet.html?date={activeDateKey}` (href) 또는 SPA `?view=timesheet&date=…` 로 이동.
+                · 비로그인이어도 막지 않고 진입 후 AuthModal(forced: true) 가 안내한다 (PR #72 로그인 전용 가드).
+                · 오른쪽 Reset(×) 버튼(.line-clear-btn)과는 flex 로 분리되어 절대 겹치지 않는다. */}
+            {n === 1 ? (
+              <a
+                className="timesheet-entry-chip"
+                href={`timesheet.html?date=${activeDateKey}`}
+                data-testid="open-timesheet"
+                aria-label={`${activeDateKey} ${t('timesheetOpenChip') || '타임시트'} 열기`}
+                onClick={(event) => {
+                  // 수식키·새 탭 등은 브라우저 기본 동작(href)에 맡긴다
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  flush();
+                  goTimesheet(activeDateKey);
+                }}
+              >
+                <span className="timesheet-entry-ico" aria-hidden="true">
+                  ⏱️
+                </span>
+                <span>{t('timesheetOpenChip') || '타임시트'}</span>
+              </a>
+            ) : null}
+          </div>
           {hasText ? (
             <button
               type="button"

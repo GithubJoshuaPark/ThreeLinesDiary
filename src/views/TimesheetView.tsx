@@ -1,0 +1,688 @@
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import EmojiPopup from '../components/common/EmojiPopup';
+import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
+import type {
+  LexicalDecorateTarget,
+  LexicalForThreeLinesHandle,
+} from '../components/editor/LexicalForThreeLines';
+import { useApp } from '../context/AppContext';
+import { useAuthContext } from '../context/AuthContext';
+import {
+  addDaysKey,
+  dateFromKey,
+  isDateKey,
+  keyOfDate,
+  labelOfDate,
+  pad2,
+  todayKey,
+} from '../lib/diaryStorage';
+import { getTimesheetDay, saveTimesheetSlot } from '../lib/timesheetStore';
+import {
+  TIMESHEET_STATUS_META,
+  nextTimesheetPriority,
+  nextTimesheetStatus,
+  type TimesheetDay,
+  type TimesheetPriority,
+  type TimesheetSlot,
+  type TimesheetStatus,
+} from '../types/timesheet';
+import '../styles/timesheet.css';
+
+/**
+ * ⏱️ 프랭클린 타임시트 — 일자단위 타임시트 뷰 (PR #72 · 3단계)
+ *
+ *  · 라우트: `/timesheet.html` · `?view=timesheet&date=YYYY-MM-DD&h=HH` (routing.ts · App.tsx lazy 청크)
+ *  · 로그인 사용자 전용 가드 — WriteView 와 완전히 동일한 `AuthModal(forced: true)` 패턴.
+ *      - 비로그인: 기록·수정·저장 화면을 잠그고(잠금 패널 + 로그인 버튼) AuthModal(forced) 을 띄운다.
+ *      - 로그인 완료 즉시 URL 의 해당 날짜 타임시트가 열린다.
+ *  · 모바일 와이드 레이아웃 (사용자 지시: "특히 모바일 기기에서는 화면을 최대한 시원하게 넓게 넓게 사용하자")
+ *      - 바깥 카드 중첩 없음 · main padding-inline 8px · 시간대 행 사이는 얇은 hairline 만.
+ *      - 좌측 슬림 열: [hh24 24px] [기표 1탭 순환 배지 22px] [우선순위 1탭 순환 배지 22px] → 본문 입력란이 가로 폭 ~80%.
+ *      - 비포커스 입력란 테두리 제거(transparent) → 포커스된 행만 은은한 민트 링 + compact 6버튼 미니 툴바 노출.
+ *      - 심야(00–05) 기본 접힘 + 기록이 있으면 자동 펼침 + 접힌 상태에서 건수 배지.
+ *      - 오늘 날짜로 열면 현재 시각(hh24) 행으로 부드럽게 자동 스크롤 · 현재 시각 행은 민트 글로우.
+ *  · 저장 & 명사 토큰화 — 행 입력은 500ms 디바운스(blur 시 즉시) → `saveTimesheetSlot(dateKey, hour, patch)`
+ *      → 명사 토큰 자동 추출 + IndexedDB `tld_timesheet_v1`(days · tokenIndex) 갱신.
+ *      기표·우선순위는 1탭 즉시 저장. 저장은 날짜 단위로 직렬 큐에 넣어 read-modify-write 경합을 막는다.
+ *  · `LexicalForThreeLines mode="compact"` (PR #71) 그대로 재사용 · `✨ 이모지 꾸미기`는 핸들
+ *      `captureDecorateTarget` / `replaceDecorateTarget` 으로 연동한다.
+ */
+
+const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
+const DAY_HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06..23
+const SAVE_DEBOUNCE_MS = 500;
+const COMPACT_MAX_LENGTH = 500;
+
+function emptySlot(hour: number): TimesheetSlot {
+  return {
+    hour,
+    plainText: '',
+    lexicalJson: '',
+    priority: null,
+    status: 'planned',
+    tokens: [],
+    updatedAt: '',
+  };
+}
+
+function formatHHMM(d: Date): string {
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+function hhmmFromIso(iso: string | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return formatHHMM(d);
+}
+
+function slotIsActive(slot: TimesheetSlot | undefined): boolean {
+  if (!slot) return false;
+  return (
+    slot.plainText.trim().length > 0 ||
+    slot.lexicalJson.trim().length > 0 ||
+    slot.priority !== null ||
+    slot.status !== 'planned'
+  );
+}
+
+interface PendingContent {
+  dateKey: string;
+  plainText: string;
+  lexicalJson: string;
+}
+
+type Phase = 'checking' | 'locked' | 'loading' | 'ready';
+
+export default function TimesheetView() {
+  const {
+    route,
+    navigate,
+    goDiary,
+    openMore,
+    isMoreOpen,
+    openAuth,
+    authForced,
+    t,
+    typingFxEnabled,
+  } = useApp();
+  const auth = useAuthContext();
+  const user = auth.user;
+  const uid = user?.uid || null;
+
+  /* ── 날짜 상태 — URL `date` 를 정본으로 동기화 ───────────────────────── */
+  const routeDate = route.dateKey && isDateKey(route.dateKey) ? route.dateKey : null;
+  const hourHint = typeof route.hour === 'number' ? route.hour : null;
+  const [dateKey, setDateKey] = useState<string>(() => routeDate || todayKey());
+  const dateKeyRef = useRef(dateKey);
+  dateKeyRef.current = dateKey;
+
+  /* 현재 시각(30초마다 갱신) — 오늘 판정 · 현재 시각 행 민트 글로우 · 자동 스크롤 */
+  const [now, setNow] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+  const today = keyOfDate(now);
+  const nowHour = now.getHours();
+  const isToday = dateKey === today;
+
+  const [phase, setPhase] = useState<Phase>('checking');
+  const [slots, setSlots] = useState<Record<number, TimesheetSlot>>({});
+  const slotsRef = useRef<Record<number, TimesheetSlot>>({});
+  const [dayTokens, setDayTokens] = useState<string[]>([]);
+  const [savedAt, setSavedAt] = useState<string>('');
+  const [nightOpen, setNightOpen] = useState<boolean>(false);
+  const [focusedHour, setFocusedHour] = useState<number | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [decorateHour, setDecorateHour] = useState<number | null>(null);
+
+  const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const handleRefs = useRef<Record<number, LexicalForThreeLinesHandle | null>>({});
+  const decorateTargetRef = useRef<LexicalDecorateTarget | null>(null);
+  const scrollDoneRef = useRef<string>('');
+
+  /* 저장 직렬 큐 + 디바운스 타이머 + 대기 내용 */
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const timersRef = useRef<Map<number, number>>(new Map());
+  const pendingRef = useRef<Map<number, PendingContent>>(new Map());
+
+  const commitSlots = useCallback(
+    (updater: (prev: Record<number, TimesheetSlot>) => Record<number, TimesheetSlot>) => {
+      const next = updater(slotsRef.current);
+      slotsRef.current = next;
+      setSlots(next);
+    },
+    [],
+  );
+
+  const slotOf = useCallback((hour: number): TimesheetSlot => slotsRef.current[hour] ?? emptySlot(hour), []);
+
+  const enqueueSave = useCallback((task: () => Promise<void>) => {
+    saveQueueRef.current = saveQueueRef.current.then(task).catch(() => undefined);
+  }, []);
+
+  /** 저장 결과 반영 — 현재 보고 있는 날짜일 때만 · 낙관적 로컬 내용은 보존하고 토큰·시각만 맞춘다. */
+  const applySavedDay = useCallback(
+    (dk: string, hour: number, day: TimesheetDay) => {
+      if (dateKeyRef.current !== dk) return;
+      const saved = day.slots.find((s) => s.hour === hour) || null;
+      commitSlots((prev) => {
+        const cur = prev[hour];
+        if (!saved) {
+          const pending = pendingRef.current.get(hour);
+          const hasLocalContent = !!(cur && (cur.plainText.trim() || cur.lexicalJson.trim()));
+          if (pending || hasLocalContent) return prev;
+          if (!cur) return prev;
+          const next = { ...prev };
+          delete next[hour];
+          return next;
+        }
+        const base = cur ?? emptySlot(hour);
+        return {
+          ...prev,
+          [hour]: {
+            ...base,
+            tokens: saved.tokens,
+            updatedAt: saved.updatedAt,
+          },
+        };
+      });
+      setDayTokens(day.dayTokens);
+      setSavedAt(formatHHMM(new Date()));
+    },
+    [commitSlots],
+  );
+
+  const flushHour = useCallback(
+    (hour: number) => {
+      const tid = timersRef.current.get(hour);
+      if (tid !== undefined) {
+        window.clearTimeout(tid);
+        timersRef.current.delete(hour);
+      }
+      const pend = pendingRef.current.get(hour);
+      if (!pend) return;
+      pendingRef.current.delete(hour);
+      enqueueSave(async () => {
+        try {
+          const day = await saveTimesheetSlot(pend.dateKey, hour, {
+            plainText: pend.plainText,
+            lexicalJson: pend.lexicalJson,
+          });
+          applySavedDay(pend.dateKey, hour, day);
+        } catch {
+          /* 저장 실패 — 다음 입력·blur 때 다시 시도된다 */
+        }
+      });
+    },
+    [enqueueSave, applySavedDay],
+  );
+
+  const flushAllPending = useCallback(() => {
+    const hours = Array.from(pendingRef.current.keys());
+    hours.forEach((hour) => flushHour(hour));
+  }, [flushHour]);
+
+  /* ── 로그인 전용 가드 — WriteView 와 동일한 AuthModal(forced: true) 패턴 ── */
+  useEffect(() => {
+    if (!auth.state.ready) return;
+    if (!uid) {
+      setPhase('locked');
+      if (!authForced) openAuth({ forced: true });
+    }
+  }, [auth.state.ready, uid, authForced, openAuth]);
+
+  /* ── URL date → dateKey 동기화 (+ date 없는 직접 진입은 오늘로 채워 replace) ── */
+  useEffect(() => {
+    const target = routeDate || todayKey();
+    setDateKey((prev) => (prev === target ? prev : target));
+    if (route.view === 'timesheet' && !routeDate) {
+      navigate({ view: 'timesheet', dateKey: target, hour: hourHint ?? null }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeDate, route.view, navigate]);
+
+  /* ── 날짜별 타임시트 불러오기 — 로그인 완료 즉시 해당 날짜가 열린다 ─────── */
+  useEffect(() => {
+    if (!auth.state.ready || !uid) return undefined;
+    let cancelled = false;
+    flushAllPending();
+    setPhase('loading');
+    setFocusedHour(null);
+    setEmojiOpen(false);
+    setDecorateHour(null);
+    decorateTargetRef.current = null;
+    handleRefs.current = {};
+    scrollDoneRef.current = '';
+    getTimesheetDay(dateKey)
+      .then((day) => {
+        if (cancelled) return;
+        const map: Record<number, TimesheetSlot> = {};
+        const list = day ? day.slots : [];
+        list.forEach((slot) => {
+          map[slot.hour] = slot;
+        });
+        slotsRef.current = map;
+        setSlots(map);
+        setDayTokens(day ? day.dayTokens : []);
+        setSavedAt(day ? hhmmFromIso(day.updatedAt) : '');
+        const nightHasRecord = list.some((slot) => slot.hour <= 5 && slotIsActive(slot));
+        setNightOpen(nightHasRecord || (hourHint !== null && hourHint <= 5));
+        setPhase('ready');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        slotsRef.current = {};
+        setSlots({});
+        setDayTokens([]);
+        setSavedAt('');
+        setNightOpen(hourHint !== null && hourHint <= 5);
+        setPhase('ready');
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.state.ready, uid, dateKey]);
+
+  /* ── 언마운트 시 대기 중인 디바운스 저장을 흘려보낸다 ─────────────────── */
+  useEffect(
+    () => () => {
+      flushAllPending();
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current.clear();
+    },
+    [flushAllPending],
+  );
+
+  /* ── 오늘 날짜로 열면 현재 시각(hh24) 행으로 부드럽게 자동 스크롤 ───────── */
+  useEffect(() => {
+    if (phase !== 'ready') return undefined;
+    const targetHour = hourHint !== null ? hourHint : isToday ? nowHour : null;
+    if (targetHour === null) return undefined;
+    const scrollKey = `${dateKey}#${hourHint !== null ? 'h' + hourHint : 'now'}`;
+    if (scrollDoneRef.current === scrollKey) return undefined;
+    scrollDoneRef.current = scrollKey;
+    if (targetHour <= 5) setNightOpen(true);
+    const timer = window.setTimeout(() => {
+      const el = rowRefs.current[targetHour];
+      if (el && typeof el.scrollIntoView === 'function') {
+        try {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+          el.scrollIntoView();
+        }
+      }
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [phase, dateKey, hourHint, isToday, nowHour]);
+
+  /* ── 날짜 이동 ─────────────────────────────────────────────────────── */
+  const goDate = useCallback(
+    (nextKey: string) => {
+      if (!isDateKey(nextKey) || nextKey === dateKeyRef.current) return;
+      flushAllPending();
+      scrollDoneRef.current = '';
+      setDateKey(nextKey);
+      navigate({ view: 'timesheet', dateKey: nextKey, hour: null }, { replace: true });
+    },
+    [flushAllPending, navigate],
+  );
+
+  const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey)), [dateKey]);
+
+  /* ── 기표·우선순위 1탭 순환 — 즉시 저장 ───────────────────────────────── */
+  const applyStatus = useCallback(
+    (hour: number) => {
+      const cur = slotOf(hour);
+      const next: TimesheetStatus = nextTimesheetStatus(cur.status);
+      const dk = dateKeyRef.current;
+      commitSlots((prev) => ({
+        ...prev,
+        [hour]: { ...(prev[hour] ?? emptySlot(hour)), status: next },
+      }));
+      enqueueSave(async () => {
+        try {
+          const day = await saveTimesheetSlot(dk, hour, { status: next });
+          applySavedDay(dk, hour, day);
+        } catch {
+          /* ignore */
+        }
+      });
+    },
+    [slotOf, commitSlots, enqueueSave, applySavedDay],
+  );
+
+  const applyPriority = useCallback(
+    (hour: number) => {
+      const cur = slotOf(hour);
+      const next: TimesheetPriority = nextTimesheetPriority(cur.priority);
+      const dk = dateKeyRef.current;
+      commitSlots((prev) => ({
+        ...prev,
+        [hour]: { ...(prev[hour] ?? emptySlot(hour)), priority: next },
+      }));
+      enqueueSave(async () => {
+        try {
+          const day = await saveTimesheetSlot(dk, hour, { priority: next });
+          applySavedDay(dk, hour, day);
+        } catch {
+          /* ignore */
+        }
+      });
+    },
+    [slotOf, commitSlots, enqueueSave, applySavedDay],
+  );
+
+  /* ── 행 입력 변경 — 로컬 반영 + 500ms 디바운스 저장 ───────────────────── */
+  const handleRowChange = useCallback(
+    (hour: number, payload: { plainText: string; lexicalJson: string }) => {
+      const plain = payload.plainText;
+      const json = plain.trim() === '' ? '' : payload.lexicalJson;
+      const prev = slotsRef.current[hour];
+      const prevPlain = prev ? prev.plainText : '';
+      const prevJson = prev ? prev.lexicalJson : '';
+      if (plain === prevPlain && json === prevJson) return; // 최초 방출 등 무변경 이벤트
+      const dk = dateKeyRef.current;
+      commitSlots((prevMap) => {
+        const base = prevMap[hour] ?? emptySlot(hour);
+        return { ...prevMap, [hour]: { ...base, plainText: plain, lexicalJson: json } };
+      });
+      pendingRef.current.set(hour, { dateKey: dk, plainText: plain, lexicalJson: json });
+      const existing = timersRef.current.get(hour);
+      if (existing !== undefined) window.clearTimeout(existing);
+      timersRef.current.set(
+        hour,
+        window.setTimeout(() => {
+          timersRef.current.delete(hour);
+          flushHour(hour);
+        }, SAVE_DEBOUNCE_MS),
+      );
+    },
+    [commitSlots, flushHour],
+  );
+
+  const handleRowFocus = useCallback(
+    (hour: number, focused: boolean) => {
+      if (focused) {
+        setFocusedHour(hour);
+        return;
+      }
+      setFocusedHour((prev) => (prev === hour ? null : prev));
+      flushHour(hour); // blur 시 즉시 저장
+    },
+    [flushHour],
+  );
+
+  /* ── ✨ 이모지 꾸미기 — Lexical 핸들 연동 ──────────────────────────────── */
+  const openDecorate = useCallback((hour: number) => {
+    const handle = handleRefs.current[hour];
+    if (!handle) return;
+    const target = handle.captureDecorateTarget();
+    if (!target) return;
+    handle.blur();
+    decorateTargetRef.current = target;
+    setDecorateHour(hour);
+    setEmojiOpen(true);
+  }, []);
+
+  const closeDecorate = useCallback(() => {
+    setEmojiOpen(false);
+    setDecorateHour(null);
+    decorateTargetRef.current = null;
+  }, []);
+
+  const applyDecorate = useCallback(
+    (out: string) => {
+      const target = decorateTargetRef.current;
+      const hour = decorateHour;
+      if (hour !== null && target) {
+        handleRefs.current[hour]?.replaceDecorateTarget(target, out);
+      }
+      setEmojiOpen(false);
+      setDecorateHour(null);
+      decorateTargetRef.current = null;
+    },
+    [decorateHour],
+  );
+
+  /* ── 상태 라벨 ──────────────────────────────────────────────────────── */
+  const statusLabel = useCallback(
+    (s: TimesheetStatus): string => {
+      if (s === 'planned') return t('timesheetStatusPlanned') || '계획';
+      if (s === 'forwarded') return t('timesheetStatusForwarded') || '이월';
+      if (s === 'in_progress') return t('timesheetStatusInProgress') || '진행 중';
+      if (s === 'done') return t('timesheetStatusDone') || '완료';
+      return t('timesheetStatusCanceled') || '취소';
+    },
+    [t],
+  );
+
+  const nightCount = useMemo(
+    () => NIGHT_HOURS.filter((h) => slotIsActive(slots[h])).length,
+    [slots],
+  );
+
+  const placeholderVisibleHour = focusedHour !== null ? focusedHour : isToday ? nowHour : null;
+
+  /* ── 한 행 렌더 ─────────────────────────────────────────────────────── */
+  const renderRow = (hour: number) => {
+    const slot = slots[hour] ?? emptySlot(hour);
+    const isNow = isToday && hour === nowHour;
+    const isFocused = focusedHour === hour;
+    const status = slot.status;
+    const meta = TIMESHEET_STATUS_META[status];
+    const priority = slot.priority;
+    const label = String(hour).padStart(2, '0');
+    const sText = statusLabel(status);
+    const pText = priority ? `우선순위 ${priority}` : '우선순위 없음';
+    return (
+      <div
+        key={hour}
+        className={`ts-row${isNow ? ' is-now' : ''}${isFocused ? ' is-focused' : ''}`}
+        data-testid={`ts-row-${hour}`}
+        data-hour={hour}
+        data-now={isNow ? '1' : undefined}
+        ref={(el) => {
+          rowRefs.current[hour] = el;
+        }}
+      >
+        <span className="ts-hour" aria-hidden="true">
+          {label}
+        </span>
+        <button
+          type="button"
+          className="ts-btn ts-badge ts-status"
+          data-status={status}
+          data-testid={`ts-status-${hour}`}
+          aria-label={`${label}시 기표 — ${sText} · 탭해서 바꾸기`}
+          title={sText}
+          onClick={() => applyStatus(hour)}
+        >
+          <span aria-hidden="true">{meta.glyph}</span>
+        </button>
+        <button
+          type="button"
+          className={`ts-btn ts-badge ts-prio${priority ? ' has-prio' : ''}`}
+          data-priority={priority ?? ''}
+          data-testid={`ts-priority-${hour}`}
+          aria-label={`${label}시 ${pText} · 탭해서 바꾸기`}
+          title={pText}
+          onClick={() => applyPriority(hour)}
+        >
+          <span aria-hidden="true">{priority ?? '·'}</span>
+        </button>
+        <div className="ts-editor">
+          <Suspense fallback={<div className="ts-editor-fallback" aria-hidden="true" />}>
+            <LazyLexicalForThreeLines
+              ref={(handle) => {
+                handleRefs.current[hour] = handle;
+              }}
+              mode="compact"
+              compactToolbarHideDelay={280}
+              initialPlainText={slot.plainText}
+              initialLexicalJson={slot.lexicalJson || undefined}
+              placeholder={placeholderVisibleHour === hour ? t('timesheetPlaceholder') || '이 시간에 한 일을 한 줄로…' : undefined}
+              maxLength={COMPACT_MAX_LENGTH}
+              ariaLabel={`${label}시 타임시트 기록`}
+              className="ts-lexical"
+              typingFxEnabled={typingFxEnabled}
+              onChange={(payload) => handleRowChange(hour, payload)}
+              onFocusChange={(focused) => handleRowFocus(hour, focused)}
+              onDecorateRequest={() => openDecorate(hour)}
+            />
+          </Suspense>
+        </div>
+      </div>
+    );
+  };
+
+  const showBody = phase === 'ready' && !!uid;
+
+  return (
+    <section className="ts-view" data-testid="timesheet-view" data-phase={phase} aria-label={t('timesheetTitle') || '프랭클린 타임시트'}>
+      <header className="ts-head">
+        <div className="ts-head-top">
+          <a
+            className="ts-btn ts-back"
+            href="./"
+            data-testid="timesheet-back"
+            onClick={(event) => {
+              event.preventDefault();
+              flushAllPending();
+              goDiary();
+            }}
+          >
+            {t('timesheetBackDiary') || '← 세 줄'}
+          </a>
+          <span className="ts-head-title">{t('timesheetTitle') || '프랭클린 타임시트'}</span>
+          <button
+            type="button"
+            className="more-menu-btn prj-btn"
+            data-testid="more-btn"
+            aria-label={t('more') || '더보기'}
+            aria-haspopup="dialog"
+            aria-expanded={isMoreOpen}
+            onClick={openMore}
+          >
+            <MoreDotsIcon />
+          </button>
+        </div>
+        <div className="ts-date-nav">
+          <button
+            type="button"
+            className="ts-btn ts-nav-btn"
+            data-testid="timesheet-prev"
+            aria-label={t('timesheetPrevDay') || '전날'}
+            onClick={() => goDate(addDaysKey(dateKey, -1))}
+          >
+            <span aria-hidden="true">‹</span>
+          </button>
+          <div className="ts-date-block">
+            <span className="ts-date-label" data-testid="timesheet-date">
+              {dateLabel}
+            </span>
+            {!isToday ? (
+              <button
+                type="button"
+                className="ts-btn ts-today-chip"
+                data-testid="timesheet-today"
+                onClick={() => goDate(today)}
+              >
+                {t('timesheetToday') || '오늘로'}
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="ts-btn ts-nav-btn"
+            data-testid="timesheet-next"
+            aria-label={t('timesheetNextDay') || '다음날'}
+            onClick={() => goDate(addDaysKey(dateKey, 1))}
+          >
+            <span aria-hidden="true">›</span>
+          </button>
+        </div>
+        <div className="ts-meta-line">
+          <span className="ts-saved" data-testid="timesheet-saved" aria-live="polite" data-saved={savedAt ? '1' : '0'}>
+            {savedAt ? t('timesheetSavedAt', { time: savedAt }) : ''}
+          </span>
+          {savedAt && dayTokens.length > 0 ? (
+            <span className="ts-token-count" data-testid="timesheet-token-count">
+              · {t('timesheetTokenCount', { count: dayTokens.length })}
+            </span>
+          ) : null}
+        </div>
+      </header>
+
+      {phase === 'checking' ? (
+        <p className="ts-loading" role="status" data-testid="timesheet-checking">
+          로그인을 확인하는 중…
+        </p>
+      ) : null}
+
+      {/* 비로그인 잠금 패널 — AuthModal(forced) 이 함께 뜬다 */}
+      {phase === 'locked' ? (
+        <div className="ts-locked" data-testid="timesheet-locked">
+          <p className="ts-locked-ico" aria-hidden="true">
+            🔒
+          </p>
+          <h2 className="ts-locked-title">{t('timesheetTitle') || '프랭클린 타임시트'}</h2>
+          <p className="ts-locked-desc">{t('timesheetLoginRequired') || '타임시트 기록은 로그인한 사용자만 쓸 수 있어요.'}</p>
+          <button
+            type="button"
+            className="ts-btn ts-login-btn save-btn prj-btn prj-btn-primary"
+            data-testid="timesheet-login-btn"
+            onClick={() => openAuth({ forced: true })}
+          >
+            {t('timesheetLoginBtn') || '로그인'}
+          </button>
+        </div>
+      ) : null}
+
+      {phase === 'loading' ? (
+        <p className="ts-loading" role="status" data-testid="timesheet-loading">
+          불러오는 중…
+        </p>
+      ) : null}
+
+      {/* 와이드 타임시트 목록 — 카드 중첩 없이 hairline 행만 */}
+      {showBody ? (
+        <div className="ts-list" data-testid="timesheet-list" role="list" aria-label={t('timesheetTitle') || '프랭클린 타임시트'}>
+          {nightOpen ? <div className="ts-night-rows">{NIGHT_HOURS.map(renderRow)}</div> : null}
+          <button
+            type="button"
+            className="ts-btn ts-night-toggle"
+            data-testid="ts-night-toggle"
+            data-open={nightOpen ? '1' : '0'}
+            aria-expanded={nightOpen}
+            onClick={() => setNightOpen((v) => !v)}
+          >
+            <span className="ts-night-toggle-text">
+              {nightOpen
+                ? t('timesheetNightToggleHide') || '🌙 심야 00–05 접기'
+                : t('timesheetNightToggleShow') || '🌙 심야 00–05 펼치기'}
+            </span>
+            {!nightOpen && nightCount > 0 ? (
+              <span className="ts-night-count" data-testid="ts-night-count">
+                {nightCount}
+              </span>
+            ) : null}
+          </button>
+          {DAY_HOURS.map(renderRow)}
+        </div>
+      ) : null}
+
+      {/* ✨ 이모지 꾸미기 — 포커스된 행의 Lexical 핸들로 정확히 그 블록만 치환 */}
+      <EmojiPopup
+        open={emojiOpen}
+        initialText={decorateTargetRef.current ? decorateTargetRef.current.text : undefined}
+        title={t('emojiDecoTitle') || '✨ 이모지 꾸미기'}
+        onClose={closeDecorate}
+        onApply={applyDecorate}
+      />
+    </section>
+  );
+}

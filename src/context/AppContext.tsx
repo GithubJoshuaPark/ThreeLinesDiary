@@ -106,6 +106,8 @@ export interface AppContextValue {
   openWrite: (editId?: string | null) => void;
   goDiary: () => void;
   goPast: () => void;
+  /** PR #72: 타임시트 뷰로 이동 (`?view=timesheet&date=YYYY-MM-DD&h=HH`) */
+  goTimesheet: (dateKey?: string | null, hour?: number | null) => void;
 
   // 테마
   theme: Theme;
@@ -188,7 +190,7 @@ function routeFromLocation(
   const hasHint =
     location.search !== '' ||
     location.hash !== '' ||
-    /(blog|write)\.html$/i.test(location.pathname) ||
+    /(blog|write|timesheet)\.html$/i.test(location.pathname) ||
     /(^|\/)past\/?$/i.test(location.pathname);
   if (!hasHint && parsed.view === 'diary') return { view: initialView, postId: null, editId: null };
   return parsed;
@@ -373,6 +375,19 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       if (view === 'write') {
         next.editId = partial.editId !== undefined ? partial.editId : cur.view === 'write' ? cur.editId : null;
       }
+      if (view === 'timesheet') {
+        /* PR #72: 타임시트 날짜·시각 — 날짜를 바꿀 때 시각 힌트(hour)는 기본 초기화 */
+        if (partial.dateKey !== undefined) {
+          next.dateKey = partial.dateKey ?? null;
+          next.hour = partial.hour !== undefined ? partial.hour ?? null : null;
+        } else if (cur.view === 'timesheet') {
+          next.dateKey = cur.dateKey ?? null;
+          next.hour = partial.hour !== undefined ? partial.hour ?? null : cur.hour ?? null;
+        } else {
+          next.dateKey = null;
+          next.hour = partial.hour ?? null;
+        }
+      }
       // 현재 pathname·무관한 쿼리를 보존하고, 화면을 떠나면 쿼리를 깔끔하게 다시 쓴다.
       const url = buildRouteUrl(location, next);
       routerNavigate(toRouterPath(url), { replace: !!opts?.replace });
@@ -401,6 +416,11 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const openWrite = useCallback((editId?: string | null) => navigate({ view: 'write', postId: null, editId: editId || null }), [navigate]);
   const goDiary = useCallback(() => navigate({ view: 'diary', postId: null, editId: null }), [navigate]);
   const goPast = useCallback(() => navigate({ view: 'past', postId: null, editId: null }), [navigate]);
+  const goTimesheet = useCallback(
+    (dateKey?: string | null, hour?: number | null) =>
+      navigate({ view: 'timesheet', postId: null, editId: null, dateKey: dateKey ?? null, hour: hour ?? null }),
+    [navigate],
+  );
 
   // 라우트가 바뀌면(뒤로/앞으로 포함) 시트·모달을 닫고 새 화면 맨 위로 올린다.
   useEffect(() => {
@@ -483,6 +503,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       openWrite,
       goDiary,
       goPast,
+      goTimesheet,
       theme,
       isDark,
       setTheme,
@@ -526,6 +547,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       openWrite,
       goDiary,
       goPast,
+      goTimesheet,
       theme,
       isDark,
       setTheme,

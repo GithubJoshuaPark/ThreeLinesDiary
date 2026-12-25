@@ -7,6 +7,7 @@
  *   - `?view=blog` · pathname 끝 `/blog.html`  → blog 뷰(목록)
  *   - `?view=past` · pathname 끝 `/past`       → past 뷰(지난 일기 전용 페이지)
  *   - pathname 끝 `/write.html`               → write 뷰
+ *   - `?view=timesheet&date=YYYY-MM-DD&h=HH` · pathname 끝 `/timesheet.html` → timesheet 뷰(PR #72)
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
@@ -14,6 +15,7 @@
  *   - past  : `?view=past`  (GitHub Pages 새로고침·공유 링크가 깨지지 않는 쿼리 라우트)
  *   - blog  : `?view=blog` (목록) · `?post={id}` (상세)
  *   - write : `?view=write` (새 글) · `?edit={id}` (수정)
+ *   - timesheet : `?view=timesheet&date=YYYY-MM-DD` (선택 `&h=HH`)
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
  */
 import type { AppRoute, AppView } from '../types/diary';
@@ -27,8 +29,25 @@ function safeDecode(v: string): string {
 }
 
 function viewOfParam(v: string | null): AppView | null {
-  if (v === 'diary' || v === 'past' || v === 'blog' || v === 'write') return v;
+  if (v === 'diary' || v === 'past' || v === 'blog' || v === 'write' || v === 'timesheet') return v;
   return null;
+}
+
+/** `?date=YYYY-MM-DD` — 실제 달력 날짜인지 확인하고 정규화(아니면 null) */
+function parseDateKeyParam(v: string | null): string | null {
+  const raw = String(v || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const d = new Date(`${raw}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw) return null;
+  return raw;
+}
+
+/** `?h=HH` — 0..23 정수(아니면 null) */
+function parseHourParam(v: string | null): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 23) return null;
+  return n;
 }
 
 /** pathname 이 지난 일기 별도 페이지(`/past` · `/past/` · `/ThreeLinesDiary/past`)인지 */
@@ -67,12 +86,32 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   if (edit) return { view: 'write', postId: null, editId: edit };
 
   const view = viewOfParam(params.get('view'));
-  if (view) return { view, postId: null, editId: null };
+  if (view) {
+    if (view === 'timesheet') {
+      return {
+        view,
+        postId: null,
+        editId: null,
+        dateKey: parseDateKeyParam(params.get('date')),
+        hour: parseHourParam(params.get('h')),
+      };
+    }
+    return { view, postId: null, editId: null };
+  }
 
-  // 3) pathname 호환 — /blog.html · /write.html · /past
+  // 3) pathname 호환 — /blog.html · /write.html · /timesheet.html · /past
   const path = String(location.pathname || '');
   if (isPastPath(path)) {
     return { view: 'past', postId: null, editId: null };
+  }
+  if (/\/timesheet\.html$/i.test(path) || /^timesheet\.html$/i.test(path)) {
+    return {
+      view: 'timesheet',
+      postId: null,
+      editId: null,
+      dateKey: parseDateKeyParam(params.get('date')),
+      hour: parseHourParam(params.get('h')),
+    };
   }
   if (/\/write\.html$/i.test(path) || /^write\.html$/i.test(path)) {
     return { view: 'write', postId: null, editId: null };
@@ -84,8 +123,8 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   return { view: 'diary', postId: null, editId: null };
 }
 
-/** `/index.html` · `/blog.html` · `/write.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
-const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|past\.html|past))\/?$/i;
+/** `/index.html` · `/blog.html` · `/write.html` · `/timesheet.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
+const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|past\.html|past))\/?$/i;
 
 /** 라우트를 깔끔한 URL 로 직렬화한다(현재 pathname·무관한 쿼리 보존 · 해시 제거). */
 export function buildRouteUrl(
@@ -93,7 +132,7 @@ export function buildRouteUrl(
   route: AppRoute,
 ): string {
   const params = new URLSearchParams(String(location.search || ''));
-  ['view', 'post', 'edit'].forEach((k) => params.delete(k));
+  ['view', 'post', 'edit', 'date', 'h'].forEach((k) => params.delete(k));
 
   if (route.view === 'past') {
     params.set('view', 'past');
@@ -103,6 +142,10 @@ export function buildRouteUrl(
   } else if (route.view === 'write') {
     if (route.editId) params.set('edit', route.editId);
     else params.set('view', 'write');
+  } else if (route.view === 'timesheet') {
+    params.set('view', 'timesheet');
+    if (route.dateKey) params.set('date', route.dateKey);
+    if (typeof route.hour === 'number') params.set('h', String(route.hour));
   }
   // diary — 쿼리 파라미터 없음
 
@@ -114,10 +157,16 @@ export function buildRouteUrl(
 
 /** 같은 라우트인지 비교. */
 export function sameRoute(a: AppRoute, b: AppRoute): boolean {
-  return a.view === b.view && (a.postId || null) === (b.postId || null) && (a.editId || null) === (b.editId || null);
+  return (
+    a.view === b.view &&
+    (a.postId || null) === (b.postId || null) &&
+    (a.editId || null) === (b.editId || null) &&
+    (a.dateKey || null) === (b.dateKey || null) &&
+    (a.hour ?? null) === (b.hour ?? null)
+  );
 }
 
 /** people/추적용 — 이 라우트가 blog 상세인지 */
 export function routeKey(route: AppRoute): string {
-  return `${route.view}|${route.postId || ''}|${route.editId || ''}`;
+  return `${route.view}|${route.postId || ''}|${route.editId || ''}|${route.dateKey || ''}|${route.hour ?? ''}`;
 }
