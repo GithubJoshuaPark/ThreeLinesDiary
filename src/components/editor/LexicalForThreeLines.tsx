@@ -37,6 +37,15 @@
  *        `tld_typing_fx_v1`(더보기 `✨ 효과음 · 리액션`) 설정 prop 으로 켜고 끈다(오디오 코드 중복 0 · iOS audioGate 그대로).
  *        한글 IME 조합 중(`compositionstart`/`isComposing`)에는 조용히 있고 `compositionend` 에서 한 번만,
  *        수정자(Shift/Ctrl/Alt/Meta)·이동 키(Arrow 등)는 keydown 에서 걸러 낸다. `readOnly` 는 완전 무음.
+ *  · PR #71: `mode?: 'full' | 'compact'` (기본 `'full'` = 기존 WriteView 동작 100% 그대로).
+ *      - 셸에 `data-editor-mode={mode}` · `compact` 모드에서만 `.tld-lexical-compact` 스코프를 붙인다.
+ *      - `compact`(프랭클린 타임시트 한 줄 입력): `InlineImagePreview` 비활성(사진 토큰 미리보기 없음) ·
+ *        슬림 민트 글래스 편집 상자(`min-height: 34px` · `padding: 6px 10px`) · 기본 최대 글자 수 500자.
+ *      - 포커스 연동 미니 툴바(`showToolbarOnFocus` 기본 true): 평소에는 툴바를 숨겨 극단적 미니멀을 유지하고,
+ *        편집기 포커스 시에만 `B · I · 😊 · ✨ | ↶ · ↷` 6버튼 한 줄 미니 툴바가 슬며시 나타난다.
+ *      - `initialPlainText`/`initialLexicalJson` · `onChange` 이중 산출 · 한글 IME 안전 `maxLength` ·
+ *        폰트 연동(`--app-font` · `--font-scale` · `data-handwriting="1"` Bold 700 + B 900) ·
+ *        `typingPulse` 사운드/펄스 · `captureDecorateTarget`/`replaceDecorateTarget` · `placeholder` 는 그대로 유지한다.
  */
 import {
   forwardRef,
@@ -546,7 +555,13 @@ export interface LexicalForThreeLinesChangePayload {
   tags?: string[];
 }
 
+export type LexicalForThreeLinesMode = 'full' | 'compact';
+
 export interface LexicalForThreeLinesProps {
+  /** PR #71 — 'full'(기본 · 9버튼 툴바 + 인라인 사진 미리보기) | 'compact'(타임시트 한 줄 · 미니 툴바 + 사진 미리보기 없음 · 기본 최대 500자) */
+  mode?: LexicalForThreeLinesMode;
+  /** PR #71 — compact 모드에서 편집기 포커스 시에만 미니 툴바를 노출한다(기본 true). false면 compact에서도 항상 표시. */
+  showToolbarOnFocus?: boolean;
   /** 기존 순수 텍스트 본문(마이그레이션 초기값). 최초 마운트 때만 읽는다. */
   initialPlainText?: string;
   /** 저장된 Lexical 직렬화 JSON(수정 모드 초기값). 깨졌으면 `initialPlainText` 로 폴백한다. */
@@ -580,6 +595,8 @@ export interface LexicalForThreeLinesProps {
 }
 
 export const DEFAULT_LEXICAL_MAX_LENGTH = 20000;
+/** PR #71 — compact 모드(타임시트 한 줄 기록) 기본 최대 글자 수 */
+export const DEFAULT_LEXICAL_COMPACT_MAX_LENGTH = 500;
 
 /* 타이핑 펄스 시각 효과(초록 물결 글로우) 길이 — `typingPulse.ts` 의 35ms 쿨다운과 별개 */
 const TYPING_PULSE_VISUAL_MS = 340;
@@ -626,11 +643,13 @@ function resolveInitialEditorState(
 const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForThreeLinesProps>(
   function LexicalForThreeLines(
     {
+      mode = 'full',
+      showToolbarOnFocus = true,
       initialPlainText = '',
       initialLexicalJson,
       onChange,
       placeholder,
-      maxLength = DEFAULT_LEXICAL_MAX_LENGTH,
+      maxLength = mode === 'compact' ? DEFAULT_LEXICAL_COMPACT_MAX_LENGTH : DEFAULT_LEXICAL_MAX_LENGTH,
       readOnly = false,
       onFocusChange,
       ariaLabel,
@@ -644,6 +663,9 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
     }: LexicalForThreeLinesProps,
     ref,
   ) {
+    /* PR #71 — compact 모드 여부 · 포커스 연동 미니 툴바용 포커스 상태 */
+    const compact = mode === 'compact';
+    const [focused, setFocused] = useState(false);
     /* 한글 IME 조합 상태 — 조합 중에는 maxLength 자르기를 건너뛴다. */
     const composingRef = useRef(false);
     /* PR #67 — 타이핑 펄스 (음시음 · 시각 펄스) 상태와 핸들러 ref */
@@ -675,14 +697,17 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       (editorState: EditorState, tags?: Set<string>) => {
         const lexicalJson = JSON.stringify(editorState.toJSON());
         const plainText = extractPlainText(lexicalJson);
-        /* PR #66 — 사진 토큰 목록을 라이브 미리보기용으로 동기화(텍스트 토큰 원문은 그대로). */
-        const tokens = parseInlineImageTokens(plainText);
-        const sig = tokens
-          .map((tk) => `${tk.kind}:${tk.ref}:${tk.width}:${tk.blur}:${tk.alt}`)
-          .join('|');
-        if (sig !== inlineTokenSigRef.current) {
-          inlineTokenSigRef.current = sig;
-          setInlineTokens(tokens);
+        /* PR #66 — 사진 토큰 목록을 라이브 미리보기용으로 동기화(텍스트 토큰 원문은 그대로).
+         * PR #71 — compact 모드(타임시트 한 줄)는 사진 미리보기를 쓰지 않으므로 토큰 파싱을 건너뛴다. */
+        if (!compact) {
+          const tokens = parseInlineImageTokens(plainText);
+          const sig = tokens
+            .map((tk) => `${tk.kind}:${tk.ref}:${tk.width}:${tk.blur}:${tk.alt}`)
+            .join('|');
+          if (sig !== inlineTokenSigRef.current) {
+            inlineTokenSigRef.current = sig;
+            setInlineTokens(tokens);
+          }
         }
         onChange({
           plainText,
@@ -691,7 +716,7 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
           tags: tags && tags.size > 0 ? Array.from(tags) : undefined,
         });
       },
-      [onChange],
+      [onChange, compact],
     );
 
     const handleChange = useCallback(
@@ -782,16 +807,31 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       [],
     );
 
+    /* PR #71 — compact 모드: 포커스 시에만 미니 툴바 노출(showToolbarOnFocus=false 면 항상 표시). full 은 항상 표시. */
+    const toolbarVisible = !compact || !showToolbarOnFocus || focused;
+    const shellClassName = ['tld-lexical-shell', compact ? 'tld-lexical-compact' : '', className || '']
+      .filter(Boolean)
+      .join(' ');
+
     return (
       <LexicalComposer initialConfig={initialConfigRef.current}>
         <ImperativeBridge handleRef={ref} />
         <div
-          className={className ? `tld-lexical-shell ${className}` : 'tld-lexical-shell'}
+          className={shellClassName}
           data-testid="lexical-shell"
           data-lexical-editor="1"
+          data-editor-mode={mode}
         >
-          {/* PR #63 · Phase 3: 여백의 기록 미니멀 캡슐 툴바 (B · I · H · ” · • · 😊 · ✨ · ↶/↷) */}
-          {!readOnly ? <LexicalToolbar composingRef={composingRef} onDecorate={onDecorateRequest} /> : null}
+          {/* PR #63 · Phase 3: 여백의 기록 미니멀 캡슐 툴바 (B · I · H · ” · • · 😊 · ✨ · ↶/↷)
+              PR #71 — compact: B · I · 😊 · ✨ | ↶ · ↷ 6버튼 한 줄 미니 툴바 · 포커스 연동 노출 */}
+          {!readOnly ? (
+            <LexicalToolbar
+              composingRef={composingRef}
+              onDecorate={onDecorateRequest}
+              mode={mode}
+              visible={toolbarVisible}
+            />
+          ) : null}
           <div className="tld-lexical-body" data-testid="lexical-body">
             <RichTextPlugin
               contentEditable={
@@ -801,8 +841,14 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
                   aria-label={ariaLabel}
                   spellCheck={false}
                   data-testid="lexical-editor"
-                  onFocus={() => onFocusChange?.(true)}
-                  onBlur={() => onFocusChange?.(false)}
+                  onFocus={() => {
+                    setFocused(true);
+                    onFocusChange?.(true);
+                  }}
+                  onBlur={() => {
+                    setFocused(false);
+                    onFocusChange?.(false);
+                  }}
                   /* PR #67: Lexical 의 네이티브 input 리스너가 루트에서 stopPropagation 하므로 캡처 단계에서 먼저 받는다. */
                   onInputCapture={handleEditableInput}
                   onKeyDown={handleEditableKeyDown}
@@ -828,8 +874,9 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
             <MaxLengthPlugin maxLength={maxLength} composingRef={composingRef} />
             <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
             <InitialEmitPlugin onReady={handleReady} />
-            {/* PR #66 — 본문 사진 토큰 라이브 미리보기(실제 폭% · blur(px) · 크기/블러 조작 · ×) */}
-            {!readOnly && resolveInlineImage ? (
+            {/* PR #66 — 본문 사진 토큰 라이브 미리보기(실제 폭% · blur(px) · 크기/블러 조작 · ×)
+                PR #71 — compact(타임시트 한 줄)에서는 비활성(사진 토큰 미리보기 없음) */}
+            {!readOnly && !compact && resolveInlineImage ? (
               <InlineImagePreview
                 tokens={inlineTokens}
                 resolveSrc={resolveInlineImage}

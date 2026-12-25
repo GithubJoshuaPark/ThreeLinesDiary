@@ -15,6 +15,10 @@
  *    (`composingRef` 또는 `editor.isComposing()`)에는 어떤 명령도 실행하지 않는다.
  *  · 스타일은 `src/styles/lexical-editor.css` 의 `.tld-lexical-toolbar*` 블록이 맡는다
  *    (라이트/다크 AA 대비 · 활성 상태만 은은한 민트 틴트 · `[data-fs-lock]` 로 글자 크기 스케일 제외).
+ *  · PR #71 — `mode?: 'full' | 'compact'` (기본 `'full'`):
+ *      - `full`  : 기존 9버튼(`B · I · H · ” · • · 😊 · ✨ | ↶ · ↷`) 100% 그대로.
+ *      - `compact` : `B · I · 😊 · ✨ | ↶ · ↷` 6버튼만 한 줄(높이 34px · `.tld-lexical-toolbar-compact` · `H/”/•` 제외).
+ *        `visible={false}` 면 래퍼에 `data-toolbar-visible="0"` 이 붙어 CSS 로 숨김(포커스 연동 · 자리·탭 순서 제외).
  */
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -44,11 +48,17 @@ import EmojiPalette, {
   type EmojiAnchor,
 } from '../common/EmojiPalette';
 
+export type LexicalToolbarMode = 'full' | 'compact';
+
 export interface LexicalToolbarProps {
   /** 편집기(`LexicalForThreeLines`)의 한글 IME 조합 상태 ref — 조합 중에는 명령을 실행하지 않는다. */
   composingRef?: { current: boolean };
   /** PR #67 — ✨ 이모지 꾸미기 시트 열기(선택 범위/현재 블록 스냅샷은 WriteView 핸들이 잡는다). */
   onDecorate?: () => void;
+  /** PR #71 — 'full'(9버튼 · 기본) | 'compact'(B · I · 😊 · ✨ | ↶ · ↷ 6버튼 한 줄 미니 툴바). */
+  mode?: LexicalToolbarMode;
+  /** PR #71 — compact 포커스 연동 노출. false 면 툴바를 숨긴다(기본 true). */
+  visible?: boolean;
 }
 
 interface ToolbarState {
@@ -114,7 +124,13 @@ function sameToolbarState(a: ToolbarState, b: ToolbarState): boolean {
   );
 }
 
-export default function LexicalToolbar({ composingRef, onDecorate }: LexicalToolbarProps) {
+export default function LexicalToolbar({
+  composingRef,
+  onDecorate,
+  mode = 'full',
+  visible = true,
+}: LexicalToolbarProps) {
+  const compact = mode === 'compact';
   const [editor] = useLexicalComposerContext();
   const { t } = useApp();
   const [state, setState] = useState<ToolbarState>(INITIAL_TOOLBAR_STATE);
@@ -296,15 +312,20 @@ export default function LexicalToolbar({ composingRef, onDecorate }: LexicalTool
 
   return (
     <>
-      <div className="tld-lexical-toolbar-wrap" data-testid="lexical-toolbar-wrap">
-        <div
-          className="tld-lexical-toolbar"
-        role="toolbar"
-        aria-label={labelToolbar}
-        aria-orientation="horizontal"
-        data-testid="lexical-toolbar"
-        data-fs-lock="1"
+      <div
+        className={compact ? 'tld-lexical-toolbar-wrap tld-lexical-toolbar-wrap-compact' : 'tld-lexical-toolbar-wrap'}
+        data-testid="lexical-toolbar-wrap"
+        {...(compact ? { 'data-toolbar-visible': visible ? '1' : '0', 'data-toolbar-mode': mode } : {})}
       >
+        <div
+          className={compact ? 'tld-lexical-toolbar tld-lexical-toolbar-compact' : 'tld-lexical-toolbar'}
+          role="toolbar"
+          aria-label={labelToolbar}
+          aria-orientation="horizontal"
+          data-testid="lexical-toolbar"
+          data-fs-lock="1"
+          {...(compact ? { 'data-toolbar-mode': mode } : {})}
+        >
         <button
           type="button"
           className="tld-lexical-tool-btn"
@@ -335,51 +356,55 @@ export default function LexicalToolbar({ composingRef, onDecorate }: LexicalTool
             I
           </span>
         </button>
-        <button
-          type="button"
-          className="tld-lexical-tool-btn"
-          data-testid="toolbar-heading"
-          aria-label={labelHeading}
-          title={labelHeading}
-          aria-pressed={state.heading}
-          data-fs-lock="1"
-          onMouseDown={preventBlur}
-          onClick={toggleHeading}
-        >
-          <span className="tld-lexical-tool-glyph" aria-hidden="true">
-            H
-          </span>
-        </button>
-        <button
-          type="button"
-          className="tld-lexical-tool-btn"
-          data-testid="toolbar-quote"
-          aria-label={labelQuote}
-          title={labelQuote}
-          aria-pressed={state.quote}
-          data-fs-lock="1"
-          onMouseDown={preventBlur}
-          onClick={toggleQuote}
-        >
-          <span className="tld-lexical-tool-glyph tld-lexical-tool-quote" aria-hidden="true">
-            ”
-          </span>
-        </button>
-        <button
-          type="button"
-          className="tld-lexical-tool-btn"
-          data-testid="toolbar-list"
-          aria-label={labelList}
-          title={labelList}
-          aria-pressed={state.list}
-          data-fs-lock="1"
-          onMouseDown={preventBlur}
-          onClick={toggleList}
-        >
-          <span className="tld-lexical-tool-glyph tld-lexical-tool-bullet" aria-hidden="true">
-            •
-          </span>
-        </button>
+        {!compact ? (
+          <>
+            <button
+              type="button"
+              className="tld-lexical-tool-btn"
+              data-testid="toolbar-heading"
+              aria-label={labelHeading}
+              title={labelHeading}
+              aria-pressed={state.heading}
+              data-fs-lock="1"
+              onMouseDown={preventBlur}
+              onClick={toggleHeading}
+            >
+              <span className="tld-lexical-tool-glyph" aria-hidden="true">
+                H
+              </span>
+            </button>
+            <button
+              type="button"
+              className="tld-lexical-tool-btn"
+              data-testid="toolbar-quote"
+              aria-label={labelQuote}
+              title={labelQuote}
+              aria-pressed={state.quote}
+              data-fs-lock="1"
+              onMouseDown={preventBlur}
+              onClick={toggleQuote}
+            >
+              <span className="tld-lexical-tool-glyph tld-lexical-tool-quote" aria-hidden="true">
+                ”
+              </span>
+            </button>
+            <button
+              type="button"
+              className="tld-lexical-tool-btn"
+              data-testid="toolbar-list"
+              aria-label={labelList}
+              title={labelList}
+              aria-pressed={state.list}
+              data-fs-lock="1"
+              onMouseDown={preventBlur}
+              onClick={toggleList}
+            >
+              <span className="tld-lexical-tool-glyph tld-lexical-tool-bullet" aria-hidden="true">
+                •
+              </span>
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           ref={emojiBtnRef}
