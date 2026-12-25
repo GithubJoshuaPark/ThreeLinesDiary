@@ -2,7 +2,7 @@
  * 버킷리스트 도메인 타입 — PR #76
  *
  * 1단계(순수 기반 계층): 화면(뷰)은 아직 이 타입을 import 하지 않는다.
- * 버킷리스트 1단계 데이터 스키마 — 5년·5년·마지막 5년 구간(`BucketHorizon`) ·
+ * 버킷리스트 1단계 데이터 스키마 — 유연한 연 단위 목표 연도(`targetYear: number | null`, 5년 구간 강제 없음) ·
  * 각 항목의 S.M.A.R.T. 지표(`BucketSmart`) · 타임시트 기표 5종(○ → • ✓ → ×)·
  * A/B/C 순위를 그대로 재사용한다.
  *
@@ -24,24 +24,23 @@ export {
   nextTimesheetStatus,
 } from './timesheet';
 
-/* ── 구간 (5년 · 5년 · 마지막 5년) ─────────────────────── */
+/* ── 목표 연도 (연 단위 · 유연) ─────────────────────────── */
+
+/** 목표 연도로 허용하는 정수 범위 — 1900..2200 */
+export const BUCKET_TARGET_YEAR_MIN = 1900;
+export const BUCKET_TARGET_YEAR_MAX = 2200;
 
 /**
- * 버킷리스트 구간 — 인생의 남은 시간을 5년 단위 세 구간으로 나눈다.
- *  · `h1`: 1차 5년
- *  · `h2`: 2차 5년
- *  · `h3`: 마지막 5년
+ * 유연한 연 단위 목표 연도 — 5년 구간 같은 고정 묶음은 강제하지 않는다.
+ * 사용자가 원하는 해를 그대로 정한다(정수 1900..2200). 미지정은 `null`.
  */
-export const BUCKET_HORIZONS = ['h1', 'h2', 'h3'] as const;
-
-export type BucketHorizon = (typeof BUCKET_HORIZONS)[number];
-
-/** 새 항목의 기본 구간 — 1차 5년 */
-export const BUCKET_HORIZON_DEFAULT: BucketHorizon = 'h1';
-
-/** 알 수 없는 값이면 false — 저장 레코드·필터 검증에 쓴다. */
-export function isBucketHorizon(value: unknown): value is BucketHorizon {
-  return value === 'h1' || value === 'h2' || value === 'h3';
+export function isBucketTargetYear(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= BUCKET_TARGET_YEAR_MIN &&
+    value <= BUCKET_TARGET_YEAR_MAX
+  );
 }
 
 /* ── S.M.A.R.T. 지표 ───────────────────────────────────── */
@@ -52,7 +51,7 @@ export function isBucketHorizon(value: unknown): value is BucketHorizon {
  *  · `measurable` — Measurable : 어떤 기준/숫자로 확인?
  *  · `actionable` — Actionable : 당장 할 수 있는 행동은?
  *  · `reasonable` — Reasonable : 동기 — 왜 나에게 중요한가?
- *  · `targetTime` — Time       : 성취 체크 목표 시점 (`YYYY-MM` 또는 `YYYY-MM-DD`, 미지정 `''`)
+ *  · `targetTime` — Time       : 성취 체크 목표 시점 (`YYYY` · `YYYY-MM` · `YYYY-MM-DD`, 미지정 `''`)
  */
 export interface BucketSmart {
   specific: string;
@@ -105,25 +104,42 @@ export function countSmartFilled(smart: BucketSmart | null | undefined): number 
   return filled;
 }
 
+const TARGET_TIME_YEAR_RE = /^\d{4}$/;
 const TARGET_TIME_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TARGET_TIME_MONTH_RE = /^\d{4}-\d{2}$/;
 
 /**
- * `smart.targetTime` 형식 검사 — `''` · `YYYY-MM` · `YYYY-MM-DD` 만 허용하고
- * 존재하지 않는 날짜(2026-02-30)·월(2026-13)은 false.
+ * `smart.targetTime` 형식 검사 — `''` · `YYYY` · `YYYY-MM` · `YYYY-MM-DD` 만 허용하고
+ * 존재하지 않는 날짜(2026-02-30)·월(2026-13)·범위 밖 연도(1900..2200 밖)는 false.
  */
 export function isBucketTargetTime(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   if (value === '') return true;
+  if (TARGET_TIME_YEAR_RE.test(value)) {
+    return isBucketTargetYear(Number(value));
+  }
   if (TARGET_TIME_DATE_RE.test(value)) {
+    if (!isBucketTargetYear(Number(value.slice(0, 4)))) return false;
     const d = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
   }
   if (TARGET_TIME_MONTH_RE.test(value)) {
+    if (!isBucketTargetYear(Number(value.slice(0, 4)))) return false;
     const month = Number(value.slice(5, 7));
     return month >= 1 && month <= 12;
   }
   return false;
+}
+
+/**
+ * `smart.targetTime` 의 앞 4자리에서 목표 연도를 뽑는다.
+ * 형식이 잘못됐거나 빈 문자열이면 `null`.
+ */
+export function parseBucketTargetYear(targetTime: unknown): number | null {
+  if (typeof targetTime !== 'string' || targetTime.length < 4) return null;
+  if (!isBucketTargetTime(targetTime)) return null;
+  const year = Number(targetTime.slice(0, 4));
+  return isBucketTargetYear(year) ? year : null;
 }
 
 /* ── 항목 ──────────────────────────────────────────────── */
@@ -140,8 +156,8 @@ export interface BucketItem {
   plainText: string;
   /** `LexicalForThreeLines` compact JSON (없으면 '') */
   lexicalJson: string;
-  /** 5년·5년·마지막 5년 구간 */
-  horizon: BucketHorizon;
+  /** 유연한 연 단위 목표 연도 (정수 1900..2200, 미지정 null) — `smart.targetTime` 앞 4자리에서 자동 추출 */
+  targetYear: number | null;
   /** 타임시트 기표 5종 — 기본 `'planned'` (○) */
   status: TimesheetStatus;
   /** A/B/C 순위 — 기본 `null` */
@@ -158,14 +174,15 @@ export interface BucketItem {
   completedAt?: number | null;
 }
 
-/** `saveBucketItem` 이 받는 입력 — 새 항목은 `horizon` 필수, 기존 항목은 준 필드만 바뀐다. */
+/** `saveBucketItem` 이 받는 입력 — 기존 항목은 준 필드만 바뀐다. */
 export interface BucketItemInput {
   /** 생략하면 새 `bkt_...` 생성 · 있으면 그 id 를 갱신(레코드가 없으면 새로 만든다) */
   id?: string;
   title?: string;
   plainText?: string;
   lexicalJson?: string;
-  horizon?: BucketHorizon;
+  /** 정수 1900..2200 또는 null(미지정) · 생략 시 `smart.targetTime` 앞 4자리에서 자동 추출 */
+  targetYear?: number | null;
   status?: TimesheetStatus;
   priority?: TimesheetPriority;
   smart?: Partial<BucketSmart>;
@@ -175,18 +192,18 @@ export interface BucketItemInput {
   completedAt?: number | null;
 }
 
-/** 정렬 기준 — `'updated'`: 최근 수정순(기본) · `'target'`: 목표 시점 오름차순(미지정은 맨 뒤) */
+/** 정렬 기준 — `'updated'`: 최근 수정순(기본) · `'target'`: 목표 연도·목표 시점 오름차순(미지정은 맨 뒤) */
 export type BucketSortOrder = 'updated' | 'target';
 
 /**
  * `listBucketItems` 필터 — 모든 항목은 선택(AND 결합).
- *  · `horizon`  : null/undefined = 전체
+ *  · `targetYear` : null/undefined = 전체 · `'none'` = 연도 미지정(null)만 · 정수 = 해당 연도만
  *  · `status`   : null/undefined = 전체
  *  · `priority` : null/undefined/'any' = 전체 · 'A'/'B'/'C' = 해당 순위 · 'none' = 순위 미지정(null)만
  *  · `query`    : 명사 토큰(AND) — 제목·본문·S.M.A.R.T. 텍스트 4필드에서 뽑은 `tokens` 를 역색인으로 조회
  */
 export interface BucketListFilter {
-  horizon?: BucketHorizon | null;
+  targetYear?: number | 'none' | null;
   status?: TimesheetStatus | null;
   priority?: TimesheetPriority | 'any' | 'none' | null;
   query?: string;
@@ -205,8 +222,18 @@ export interface BucketTokenCount {
   count: number;
 }
 
-/** 구간별 항목 수 — `all` 은 전체 */
-export type BucketHorizonCounts = Record<BucketHorizon | 'all', number>;
+/** 연도별 항목 수 1건 — `year: 'none'` 은 목표 연도 미지정 */
+export interface BucketYearCount {
+  year: number | 'none';
+  count: number;
+}
+
+/** `countBucketByYear()` 반환 — 실제 저장된 연도만 오름차순 + 미지정 건수 + 전체 */
+export interface BucketYearSummary {
+  total: number;
+  unset: number;
+  years: Array<{ year: number; count: number }>;
+}
 
 /* ── id ────────────────────────────────────────────────── */
 

@@ -15,17 +15,14 @@
  *  · 지연 초기화 — 모듈을 import 하는 것만으로 DB 를 열지 않는다(첫 API 호출에서 연다).
  */
 import {
-  BUCKET_HORIZON_DEFAULT,
-  BUCKET_HORIZONS,
   BUCKET_SMART_FIELDS,
   BUCKET_SMART_TEXT_FIELDS,
   TIMESHEET_STATUS_DEFAULT,
   createBucketId,
   emptyBucketSmart,
-  isBucketHorizon,
   isBucketTargetTime,
-  type BucketHorizon,
-  type BucketHorizonCounts,
+  isBucketTargetYear,
+  parseBucketTargetYear,
   type BucketItem,
   type BucketItemInput,
   type BucketListFilter,
@@ -33,6 +30,7 @@ import {
   type BucketSortOrder,
   type BucketTokenCount,
   type BucketTokenIndexRecord,
+  type BucketYearSummary,
   type TimesheetPriority,
   type TimesheetStatus,
 } from '../types/bucket';
@@ -59,9 +57,10 @@ interface BucketBackend {
 
 /* ── 검증 ─────────────────────────────────────────────── */
 
-function assertHorizon(value: unknown): BucketHorizon {
-  if (isBucketHorizon(value)) return value;
-  throw new TypeError(`유효하지 않은 구간(horizon)입니다: ${String(value)}`);
+function assertTargetYear(value: unknown): number | null {
+  if (value === null) return null;
+  if (isBucketTargetYear(value)) return value;
+  throw new TypeError(`유효하지 않은 목표 연도(targetYear)입니다: ${String(value)}`);
 }
 
 function isTimesheetStatus(value: unknown): value is TimesheetStatus {
@@ -131,7 +130,7 @@ function cloneBucketItem(item: BucketItem): BucketItem {
     title: item.title,
     plainText: item.plainText,
     lexicalJson: item.lexicalJson,
-    horizon: item.horizon,
+    targetYear: item.targetYear,
     status: item.status,
     priority: item.priority,
     smart: cloneSmart(item.smart),
@@ -147,7 +146,6 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
   const rec = raw as Partial<BucketItem> & Record<string, unknown>;
   const id = typeof rec.id === 'string' && rec.id.trim() !== '' ? rec.id : null;
   if (!id) return null;
-  if (!isBucketHorizon(rec.horizon)) return null;
 
   const title = typeof rec.title === 'string' ? rec.title : '';
   const plainText = typeof rec.plainText === 'string' ? rec.plainText : '';
@@ -156,6 +154,9 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
   const priority: TimesheetPriority =
     rec.priority === 'A' || rec.priority === 'B' || rec.priority === 'C' ? rec.priority : null;
   const smart = normalizeSmart(rec.smart);
+  const targetYear = isBucketTargetYear(rec.targetYear)
+    ? rec.targetYear
+    : parseBucketTargetYear(smart.targetTime);
   const rawTokens = Array.isArray(rec.tokens)
     ? rec.tokens.filter((t): t is string => typeof t === 'string' && t.length > 0)
     : null;
@@ -171,7 +172,7 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
     title,
     plainText,
     lexicalJson,
-    horizon: rec.horizon,
+    targetYear,
     status,
     priority,
     smart,
@@ -443,7 +444,8 @@ export async function getBucketItem(id: string): Promise<BucketItem | null> {
 /**
  * 버킷 항목 저장(생성 · 갱신).
  *
- *  · `id` 가 없으면 새 `bkt_...` id 를 만들고, 새 항목의 기본 구간은 `'h1'`(1차 5년)이다.
+ *  · `id` 가 없으면 새 `bkt_...` id 를 만든다. 목표 연도(`targetYear`)는 5년 구간처럼 강제하지 않고
+ *    정수 1900..2200 또는 `null`(미지정)이다 — 생략하면 `smart.targetTime` 앞 4자리에서 자동 추출한다.
  *  · `id` 가 있고 기존 레코드가 있으면 준 필드만 바꾼다(`smart` 는 필드 단위 병합).
  *  · `tokens` 는 제목 · 평문 · S.M.A.R.T. 4개 텍스트 필드에서 자동 계산되고,
  *    `items` + `tokenIndex` 가 한 IndexedDB 트랜잭션에서 원자적으로 갱신된다.
@@ -457,11 +459,6 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
   const rawId = typeof input.id === 'string' ? input.id.trim() : '';
   const id = rawId || createBucketId();
   const prev = rawId ? await backend.getItem(id) : null;
-
-  let horizon: BucketHorizon;
-  if (input.horizon !== undefined) horizon = assertHorizon(input.horizon);
-  else if (prev) horizon = prev.horizon;
-  else horizon = BUCKET_HORIZON_DEFAULT;
 
   const status =
     input.status !== undefined
@@ -493,8 +490,25 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
   }
   if (!isBucketTargetTime(smart.targetTime)) {
     throw new RangeError(
-      `목표 시점(targetTime)은 YYYY-MM · YYYY-MM-DD · 빈 문자열이어야 합니다: ${String(smart.targetTime)}`,
+      `목표 시점(targetTime)은 YYYY · YYYY-MM · YYYY-MM-DD · 빈 문자열이어야 합니다: ${String(smart.targetTime)}`,
     );
+  }
+
+  let targetYear: number | null;
+  if (input.targetYear !== undefined) {
+    targetYear = assertTargetYear(input.targetYear);
+  } else if (prev) {
+    const targetTimeTouched =
+      input.smart !== undefined &&
+      input.smart !== null &&
+      typeof input.smart === 'object' &&
+      (input.smart as Partial<Record<keyof BucketSmart, unknown>>).targetTime !== undefined &&
+      smart.targetTime !== prev.smart.targetTime;
+    targetYear = targetTimeTouched
+      ? parseBucketTargetYear(smart.targetTime)
+      : (prev.targetYear ?? parseBucketTargetYear(smart.targetTime));
+  } else {
+    targetYear = parseBucketTargetYear(smart.targetTime);
   }
 
   const now = Date.now();
@@ -523,7 +537,7 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
     title,
     plainText,
     lexicalJson,
-    horizon,
+    targetYear,
     status,
     priority,
     smart,
@@ -561,18 +575,26 @@ function bucketHaystack(item: BucketItem): string {
 }
 
 /**
- * 버킷 항목 목록 — `horizon` · `status` · `priority` · `query`(명사 토큰 AND) 필터.
+ * 버킷 항목 목록 — `targetYear` · `status` · `priority` · `query`(명사 토큰 AND) 필터.
  *
+ *  · `targetYear`: null/undefined = 전체 · `'none'` = 연도 미지정(null)만 · 정수 = 해당 연도만.
  *  · `query` 는 `tokenizeNouns` 로 명사 토큰을 뽑아 `tokenIndex` 역색인으로 후보를 좁힌 뒤
  *    모든 토큰이 항목 `tokens` 에 있는 항목만 남긴다(제목 · 본문 · S.M.A.R.T. 동기 단어 검색).
  *    질의에서 토큰이 하나도 안 나오면 제목 · 본문 · S.M.A.R.T. 평문 부분 매칭으로 대신한다.
- *  · 정렬: 우선순위 A → B → C → null, 그다음 `sort: 'target'` 이면 `targetTime` 오름차순
- *    (미지정 `''` 은 맨 뒤), 기본 `'updated'` 이면 최신 수정순(`updatedAt` 내림).
+ *  · 정렬: 우선순위 A → B → C → null, 그다음 `sort: 'target'` 이면 목표 연도(`targetYear`,
+ *    없으면 `targetTime` 앞 4자리) · `targetTime` 오름차순(미지정은 맨 뒤),
+ *    기본 `'updated'` 이면 최신 수정순(`updatedAt` 내림).
  */
 export async function listBucketItems(filter: BucketListFilter = {}): Promise<BucketItem[]> {
   const f = filter ?? {};
-  const horizonFilter = f.horizon ?? null;
-  if (horizonFilter !== null) assertHorizon(horizonFilter);
+  const rawTargetYear = f.targetYear ?? null;
+  let targetYearMode: 'any' | 'none' | number = 'any';
+  if (rawTargetYear === 'none') targetYearMode = 'none';
+  else if (rawTargetYear !== null) {
+    const validYear = assertTargetYear(rawTargetYear);
+    if (validYear === null) throw new TypeError(`유효하지 않은 목표 연도(targetYear)입니다: ${String(rawTargetYear)}`);
+    targetYearMode = validYear;
+  }
   const statusFilter = f.status ?? null;
   if (statusFilter !== null) assertStatus(statusFilter);
 
@@ -628,7 +650,11 @@ export async function listBucketItems(filter: BucketListFilter = {}): Promise<Bu
   }
 
   items = items.filter((item) => {
-    if (horizonFilter !== null && item.horizon !== horizonFilter) return false;
+    if (targetYearMode === 'none') {
+      if (item.targetYear !== null) return false;
+    } else if (targetYearMode !== 'any' && item.targetYear !== targetYearMode) {
+      return false;
+    }
     if (statusFilter !== null && item.status !== statusFilter) return false;
     if (priorityMode === 'none') {
       if (item.priority !== null) return false;
@@ -642,6 +668,13 @@ export async function listBucketItems(filter: BucketListFilter = {}): Promise<Bu
     const p = priorityOrder(a.priority) - priorityOrder(b.priority);
     if (p !== 0) return p;
     if (sort === 'target') {
+      const ya = a.targetYear ?? parseBucketTargetYear(a.smart.targetTime);
+      const yb = b.targetYear ?? parseBucketTargetYear(b.smart.targetTime);
+      if (ya !== yb) {
+        if (ya === null) return 1;
+        if (yb === null) return -1;
+        return ya - yb;
+      }
       const ta = a.smart.targetTime || '\uffff';
       const tb = b.smart.targetTime || '\uffff';
       if (ta !== tb) return ta < tb ? -1 : 1;
@@ -667,15 +700,23 @@ export async function getTopBucketTokens(limit = 20): Promise<BucketTokenCount[]
     .slice(0, max);
 }
 
-/** 구간별 항목 수 — `{ h1, h2, h3, all }` (항목 전체 기준 · 상태 무관) */
-export async function countBucketByHorizon(): Promise<BucketHorizonCounts> {
+/**
+ * 연도별 항목 수 — 실제 데이터에 있는 연도만 오름차순으로 동적 집계한다(5년 구간 없음).
+ *  · `years`: `[{ year, count }]` 연도 오름차순
+ *  · `unset`: 목표 연도 미지정(`targetYear === null`) 건수
+ *  · `total`: 항목 전체 건수 (상태 무관)
+ */
+export async function countBucketByYear(): Promise<BucketYearSummary> {
   const backend = await getBackend();
   const items = await backend.getAllItems();
-  const counts: BucketHorizonCounts = { h1: 0, h2: 0, h3: 0, all: 0 };
-  for (const horizon of BUCKET_HORIZONS) counts[horizon] = 0;
+  const counts = new Map<number, number>();
+  let unset = 0;
   for (const item of items) {
-    counts[item.horizon] += 1;
-    counts.all += 1;
+    if (item.targetYear === null) unset += 1;
+    else counts.set(item.targetYear, (counts.get(item.targetYear) ?? 0) + 1);
   }
-  return counts;
+  const years = Array.from(counts.entries())
+    .map(([year, count]) => ({ year, count }))
+    .sort((a, b) => a.year - b.year);
+  return { total: items.length, unset, years };
 }
