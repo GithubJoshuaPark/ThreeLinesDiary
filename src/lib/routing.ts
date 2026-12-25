@@ -8,6 +8,7 @@
  *   - `?view=past` · pathname 끝 `/past`       → past 뷰(지난 일기 전용 페이지)
  *   - pathname 끝 `/write.html`               → write 뷰
  *   - `?view=timesheet&date=YYYY-MM-DD&h=HH` · pathname 끝 `/timesheet.html` → timesheet 뷰(PR #72)
+ *   - `?view=timesheet-manage` · pathname 끝 `/timesheet-manage.html` → timesheet-manage 뷰(PR #73)
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
@@ -16,6 +17,7 @@
  *   - blog  : `?view=blog` (목록) · `?post={id}` (상세)
  *   - write : `?view=write` (새 글) · `?edit={id}` (수정)
  *   - timesheet : `?view=timesheet&date=YYYY-MM-DD` (선택 `&h=HH`)
+ *   - timesheet-manage : `?view=timesheet-manage`
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
  */
 import type { AppRoute, AppView } from '../types/diary';
@@ -29,7 +31,7 @@ function safeDecode(v: string): string {
 }
 
 function viewOfParam(v: string | null): AppView | null {
-  if (v === 'diary' || v === 'past' || v === 'blog' || v === 'write' || v === 'timesheet') return v;
+  if (v === 'diary' || v === 'past' || v === 'blog' || v === 'write' || v === 'timesheet' || v === 'timesheet-manage') return v;
   return null;
 }
 
@@ -104,6 +106,9 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   if (isPastPath(path)) {
     return { view: 'past', postId: null, editId: null };
   }
+  if (/\/timesheet-manage\.html$/i.test(path) || /^timesheet-manage\.html$/i.test(path)) {
+    return { view: 'timesheet-manage', postId: null, editId: null };
+  }
   if (/\/timesheet\.html$/i.test(path) || /^timesheet\.html$/i.test(path)) {
     return {
       view: 'timesheet',
@@ -124,7 +129,7 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
 }
 
 /** `/index.html` · `/blog.html` · `/write.html` · `/timesheet.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
-const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|past\.html|past))\/?$/i;
+const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|past\.html|past))\/?$/i;
 
 /** 라우트를 깔끔한 URL 로 직렬화한다(현재 pathname·무관한 쿼리 보존 · 해시 제거). */
 export function buildRouteUrl(
@@ -146,6 +151,8 @@ export function buildRouteUrl(
     params.set('view', 'timesheet');
     if (route.dateKey) params.set('date', route.dateKey);
     if (typeof route.hour === 'number') params.set('h', String(route.hour));
+  } else if (route.view === 'timesheet-manage') {
+    params.set('view', 'timesheet-manage');
   }
   // diary — 쿼리 파라미터 없음
 

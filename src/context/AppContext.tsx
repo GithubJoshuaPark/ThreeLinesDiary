@@ -108,6 +108,8 @@ export interface AppContextValue {
   goPast: () => void;
   /** PR #72: 타임시트 뷰로 이동 (`?view=timesheet&date=YYYY-MM-DD&h=HH`) */
   goTimesheet: (dateKey?: string | null, hour?: number | null) => void;
+  /** PR #73: 타임시트 관리 뷰로 이동 (`?view=timesheet-manage`) */
+  goTimesheetManage: () => void;
 
   // 테마
   theme: Theme;
@@ -190,7 +192,7 @@ function routeFromLocation(
   const hasHint =
     location.search !== '' ||
     location.hash !== '' ||
-    /(blog|write|timesheet)\.html$/i.test(location.pathname) ||
+    /(blog|write|timesheet|timesheet-manage)\.html$/i.test(location.pathname) ||
     /(^|\/)past\/?$/i.test(location.pathname);
   if (!hasHint && parsed.view === 'diary') return { view: initialView, postId: null, editId: null };
   return parsed;
@@ -421,6 +423,10 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       navigate({ view: 'timesheet', postId: null, editId: null, dateKey: dateKey ?? null, hour: hour ?? null }),
     [navigate],
   );
+  const goTimesheetManage = useCallback(
+    () => navigate({ view: 'timesheet-manage', postId: null, editId: null }),
+    [navigate],
+  );
 
   // 라우트가 바뀌면(뒤로/앞으로 포함) 시트·모달을 닫고 새 화면 맨 위로 올린다.
   useEffect(() => {
@@ -504,6 +510,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goDiary,
       goPast,
       goTimesheet,
+      goTimesheetManage,
       theme,
       isDark,
       setTheme,
@@ -548,6 +555,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goDiary,
       goPast,
       goTimesheet,
+      goTimesheetManage,
       theme,
       isDark,
       setTheme,

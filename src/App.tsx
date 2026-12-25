@@ -19,6 +19,11 @@ import WriteView from './views/WriteView';
  *  · 타임시트로 이동할 때만 TimesheetView 청크 + Lexical 청크가 순차로 요청된다.
  */
 const TimesheetView = lazy(() => import('./views/TimesheetView'));
+/**
+ * PR #73 — 타임시트 관리 뷰(명사 토큰 검색·필터·일자별 결과)도 React.lazy() 별도 청크로만 내려받는다.
+ *  · 메인 번들(DiaryView·BlogView·WriteView)에 타임시트·Lexical 코드가 섞이지 않는다.
+ */
+const TimesheetManageView = lazy(() => import('./views/TimesheetManageView'));
 
 /**
  * 현재 라우트(일기 · 지난 일기 · 여백의 기록 · 글쓰기 · 타임시트)에 맞는 뷰를 고른다.
@@ -30,6 +35,19 @@ function AppViewSwitch() {
   if (view === 'past') return <PastView />;
   if (view === 'blog') return <BlogView />;
   if (view === 'write') return <WriteView />;
+  if (view === 'timesheet-manage') {
+    return (
+      <Suspense
+        fallback={
+          <p className="load-status" role="status" data-testid="timesheet-manage-suspense">
+            불러오는 중…
+          </p>
+        }
+      >
+        <TimesheetManageView />
+      </Suspense>
+    );
+  }
   if (view === 'timesheet') {
     return (
       <Suspense
@@ -76,6 +94,7 @@ export default function App() {
                       <Route path="/blog.html" element={<AppViewSwitch />} />
                       <Route path="/write.html" element={<AppViewSwitch />} />
                       <Route path="/timesheet.html" element={<AppViewSwitch />} />
+                      <Route path="/timesheet-manage.html" element={<AppViewSwitch />} />
                       <Route path="*" element={<AppViewSwitch />} />
                     </Routes>
                   </AppLayout>
