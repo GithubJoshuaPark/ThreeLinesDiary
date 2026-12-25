@@ -406,6 +406,9 @@ html[data-theme="dark"] [data-view="timesheet-manage"] .tm-reset {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color .14s ease;
+  /* PR #74 — 90일+ 다량 데이터(900슬롯) 성능 점검: 화면 밖 행은 렌더를 건너뛴다(필터 클릭 시 900→112건 DOM 재조정 219→135ms 실측 · 높이는 auto 로 기억) */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 [data-view="timesheet-manage"] .tm-hit:active {
