@@ -9,6 +9,7 @@
  *   - pathname 끝 `/write.html`               → write 뷰
  *   - `?view=timesheet&date=YYYY-MM-DD&h=HH` · pathname 끝 `/timesheet.html` → timesheet 뷰(PR #72)
  *   - `?view=timesheet-manage` · pathname 끝 `/timesheet-manage.html` → timesheet-manage 뷰(PR #73)
+ *   - `?view=bucket` · pathname 끝 `/bucket.html` → bucket 뷰(버킷리스트 · PR #77)
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
@@ -18,6 +19,7 @@
  *   - write : `?view=write` (새 글) · `?edit={id}` (수정)
  *   - timesheet : `?view=timesheet&date=YYYY-MM-DD` (선택 `&h=HH`)
  *   - timesheet-manage : `?view=timesheet-manage`
+ *   - bucket : `?view=bucket`
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
  */
 import type { AppRoute, AppView } from '../types/diary';
@@ -31,7 +33,16 @@ function safeDecode(v: string): string {
 }
 
 function viewOfParam(v: string | null): AppView | null {
-  if (v === 'diary' || v === 'past' || v === 'blog' || v === 'write' || v === 'timesheet' || v === 'timesheet-manage') return v;
+  if (
+    v === 'diary' ||
+    v === 'past' ||
+    v === 'blog' ||
+    v === 'write' ||
+    v === 'timesheet' ||
+    v === 'timesheet-manage' ||
+    v === 'bucket'
+  )
+    return v;
   return null;
 }
 
@@ -113,6 +124,9 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   if (/\/timesheet-manage\.html$/i.test(path) || /^timesheet-manage\.html$/i.test(path)) {
     return { view: 'timesheet-manage', postId: null, editId: null };
   }
+  if (/\/bucket\.html$/i.test(path) || /^bucket\.html$/i.test(path)) {
+    return { view: 'bucket', postId: null, editId: null };
+  }
   if (/\/timesheet\.html$/i.test(path) || /^timesheet\.html$/i.test(path)) {
     return {
       view: 'timesheet',
@@ -134,7 +148,7 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
 }
 
 /** `/index.html` · `/blog.html` · `/write.html` · `/timesheet.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
-const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|past\.html|past))\/?$/i;
+const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|bucket\.html|past\.html|past))\/?$/i;
 
 /** 라우트를 깔끔한 URL 로 직렬화한다(현재 pathname·무관한 쿼리 보존 · 해시 제거). */
 export function buildRouteUrl(
@@ -158,6 +172,8 @@ export function buildRouteUrl(
     if (typeof route.hour === 'number') params.set('h', String(route.hour));
   } else if (route.view === 'timesheet-manage') {
     params.set('view', 'timesheet-manage');
+  } else if (route.view === 'bucket') {
+    params.set('view', 'bucket');
   } else if (route.view === 'diary' && route.dateKey) {
     /* PR #75: 타임시트에서 `← 세 줄` 로 날짜를 들고 오는 동안에만 `?date=` 를 남긴다 — DiaryView 가 소비한 뒤 지운다 */
     params.set('date', route.dateKey);

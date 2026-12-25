@@ -18,7 +18,7 @@
 
 /* ── 앱 셸 ─────────────────────────────────────────────── */
 
-export type AppView = 'diary' | 'past' | 'blog' | 'write' | 'timesheet' | 'timesheet-manage';
+export type AppView = 'diary' | 'past' | 'blog' | 'write' | 'timesheet' | 'timesheet-manage' | 'bucket';
 export type Theme = 'light' | 'dark';
 /** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
 export type UiLang = 'ko' | 'en' | 'ja';
