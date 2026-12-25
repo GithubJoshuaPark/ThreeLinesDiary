@@ -50,6 +50,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     showToast,
     goPast,
     goTimesheetManage,
+    goBucket,
     openExport,
     goBlogList,
     openPwaInstall,
@@ -111,6 +112,12 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     goTimesheetManage();
   };
 
+  // PR #77 — 🪣 버킷리스트(미니 대시보드 · CRUD · S.M.A.R.T. · Lexical compact)
+  const onBucket = () => {
+    closeMore();
+    goBucket();
+  };
+
   const onExport = () => {
     closeMore();
     diary.flush();
@@ -157,7 +164,8 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
   const showTimesheetManage = view !== 'timesheet-manage';
   const showBlog = view !== 'blog' && view !== 'write';
   const showAnnual = !!onOpenAnnualReview;
-  const hasRecordGroup = showPast || showTimesheetManage || showBlog || showAnnual;
+  const showBucket = view !== 'bucket';
+  const hasRecordGroup = showPast || showTimesheetManage || showBlog || showAnnual || showBucket;
 
   const recordTitle = t('moreGroupRecord') || '기록 · 이동';
   const shareTitle = t('moreGroupShare') || '공유 · 백업';
@@ -218,6 +226,14 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 {showAnnual ? (
                   <button type="button" className="app-more-item" data-testid="more-annual" onClick={onAnnual}>
                     <span className="app-more-label">{t('moreAnnual') || '📊 월간 · 연간 회고'}</span>
+                    <span className="app-more-chev" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+                ) : null}
+                {showBucket ? (
+                  <button type="button" className="app-more-item" data-testid="more-bucket" onClick={onBucket}>
+                    <span className="app-more-label">{t('bucketMenu') || '🪣 버킷리스트'}</span>
                     <span className="app-more-chev" aria-hidden="true">
                       ›
                     </span>

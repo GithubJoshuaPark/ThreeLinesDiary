@@ -24,6 +24,11 @@ const TimesheetView = lazy(() => import('./views/TimesheetView'));
  *  · 메인 번들(DiaryView·BlogView·WriteView)에 타임시트·Lexical 코드가 섞이지 않는다.
  */
 const TimesheetManageView = lazy(() => import('./views/TimesheetManageView'));
+/**
+ * PR #77 — 버킷리스트 뷰(미니 대시보드 · CRUD · LexicalForThreeLines compact)도 React.lazy() 별도 청크로만 내려받는다.
+ *  · 메인 번들(DiaryView·BlogView·WriteView)에 버킷리스트·Lexical 코드가 섞이지 않는다.
+ */
+const BucketView = lazy(() => import('./views/BucketView'));
 
 /**
  * 현재 라우트(일기 · 지난 일기 · 여백의 기록 · 글쓰기 · 타임시트)에 맞는 뷰를 고른다.
@@ -61,6 +66,19 @@ function AppViewSwitch() {
       </Suspense>
     );
   }
+  if (view === 'bucket') {
+    return (
+      <Suspense
+        fallback={
+          <p className="load-status" role="status" data-testid="bucket-suspense">
+            불러오는 중…
+          </p>
+        }
+      >
+        <BucketView />
+      </Suspense>
+    );
+  }
   return <DiaryView />;
 }
 
@@ -95,6 +113,7 @@ export default function App() {
                       <Route path="/write.html" element={<AppViewSwitch />} />
                       <Route path="/timesheet.html" element={<AppViewSwitch />} />
                       <Route path="/timesheet-manage.html" element={<AppViewSwitch />} />
+                      <Route path="/bucket.html" element={<AppViewSwitch />} />
                       <Route path="*" element={<AppViewSwitch />} />
                     </Routes>
                   </AppLayout>
