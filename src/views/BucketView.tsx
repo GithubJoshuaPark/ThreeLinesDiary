@@ -1,5 +1,5 @@
 /**
- * 🪣 버킷리스트 — PR #77 (2단계 화면 · CRUD · 겸손한 미니 대시보드 · Lexical compact)
+ * 🪣 버킷리스트 — 목록 뷰 (PR #77 2단계 · PR #78 독립 편집 페이지 분리)
  *
  *  · 라우트: `?view=bucket` · `/bucket.html` (routing.ts · App.tsx lazy 청크 · MoreSheet `🪣 버킷리스트`).
  *  · 로그인 사용자 전용 가드 — WriteView · TimesheetView 와 동일한 `AuthModal(forced: true)` 패턴.
@@ -8,19 +8,18 @@
  *  · 극단적 단순 UI — TimesheetView / TimesheetManageView 와 같은 좌우 8px 와이드 모바일 UI ·
  *    카드 중첩 0 · 1px hairline 행 · 한 줄 가로 스크롤 칩 바 · 라이트/다크 대응.
  *  · 목록: [기표 1탭 순환] [A/B/C 1탭 순환] 한 줄 제목 + 오른쪽 S·M·A·R·T 5점 미니 도트 + 목표 시점.
- *  · 작성/수정 바텀 시트: 한 줄 제목 · 유연한 targetYear · 접이식 S.M.A.R.T. 5칸 ·
- *    본문 `LexicalForThreeLines (mode="compact")` — `React.lazy()` 별도 청크(메인 번들 Lexical 유입 0).
+ *  · PR #78: 작성/수정 바텀 시트를 제거하고 독립 편집 페이지(`?view=bucket-edit` · `?view=bucket-edit&id={id}`)
+ *    로 옮겼다 — `+ 추가` · `+ 첫 목표 추가` · 목록 행 탭 → `goBucketEdit()` / `goBucketEdit(item.id)`.
+ *    이 목록 뷰에는 Lexical·편집 코드가 없다(BucketEditView 별도 lazy 청크).
  *  · 명사 토큰 검색(200ms 디바운스) · Top 12 자주 쓴 명사 토큰 칩 · 동적 연도 필터 칩.
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import BucketMiniDashboard from '../components/bucket/BucketMiniDashboard';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
-import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import {
   countBucketByYear,
-  deleteBucketItem,
   getTopBucketTokens,
   listBucketItems,
   saveBucketItem,
@@ -29,17 +28,11 @@ import {
   BUCKET_SMART_FIELDS,
   TIMESHEET_STATUS_META,
   countSmartFilled,
-  emptyBucketSmart,
-  isBucketTargetTime,
-  isBucketTargetYear,
   nextTimesheetPriority,
   nextTimesheetStatus,
   type BucketItem,
-  type BucketSmart,
-  type BucketSmartField,
   type BucketTokenCount,
   type BucketYearSummary,
-  type TimesheetPriority,
   type TimesheetStatus,
 } from '../types/bucket';
 import '../styles/bucket.css';
@@ -50,50 +43,7 @@ type StatusFilter = 'all' | TimesheetStatus;
 
 const SEARCH_DEBOUNCE_MS = 200;
 const TOP_TOKEN_LIMIT = 12;
-const BUCKET_BODY_MAX_LENGTH = 2000;
 const EMPTY_YEAR_SUMMARY: BucketYearSummary = { total: 0, unset: 0, years: [] };
-
-const SMART_TEXT_FIELDS: ReadonlyArray<{
-  field: Exclude<BucketSmartField, 'targetTime'>;
-  labelKey: string;
-  placeholderKey: string;
-  testId: string;
-  fallbackLabel: string;
-  fallbackPh: string;
-}> = [
-  {
-    field: 'specific',
-    labelKey: 'bucketSmartSpecificLabel',
-    placeholderKey: 'bucketSmartSpecificPlaceholder',
-    testId: 'bucket-smart-specific',
-    fallbackLabel: 'S · Specific — 무엇을 구체적으로?',
-    fallbackPh: '이루고 싶은 일',
-  },
-  {
-    field: 'measurable',
-    labelKey: 'bucketSmartMeasurableLabel',
-    placeholderKey: 'bucketSmartMeasurablePlaceholder',
-    testId: 'bucket-smart-measurable',
-    fallbackLabel: 'M · Measurable — 어떤 기준·숫자로 확인?',
-    fallbackPh: '확인할 수 있는 기준이나 숫자',
-  },
-  {
-    field: 'actionable',
-    labelKey: 'bucketSmartActionableLabel',
-    placeholderKey: 'bucketSmartActionablePlaceholder',
-    testId: 'bucket-smart-actionable',
-    fallbackLabel: 'A · Actionable — 당장 할 수 있는 행동은?',
-    fallbackPh: '바로 시작할 수 있는 첫 행동',
-  },
-  {
-    field: 'reasonable',
-    labelKey: 'bucketSmartReasonableLabel',
-    placeholderKey: 'bucketSmartReasonablePlaceholder',
-    testId: 'bucket-smart-reasonable',
-    fallbackLabel: 'R · Reasonable — 왜 나에게 중요한가? (동기)',
-    fallbackPh: '나에게 중요한 이유',
-  },
-];
 
 /** 목록 오른쪽 목표 시점 표기 — `2028-12` → `2028.12`, `2030` → `2030`, 없으면 `''` */
 function targetTextOf(item: BucketItem): string {
@@ -104,16 +54,7 @@ function targetTextOf(item: BucketItem): string {
 }
 
 export default function BucketView() {
-  const {
-    goDiary,
-    openMore,
-    isMoreOpen,
-    openAuth,
-    authForced,
-    typingFxEnabled,
-    showToast,
-    t,
-  } = useApp();
+  const { goDiary, goBucketEdit, openMore, isMoreOpen, openAuth, authForced, showToast, t } = useApp();
   const auth = useAuthContext();
   const user = auth.user;
   const uid = user?.uid || null;
@@ -130,23 +71,6 @@ export default function BucketView() {
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [yearFilter, setYearFilter] = useState<YearFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-
-  /* ── 작성/수정 바텀 시트 상태 ─────────────────────────────────────────── */
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [targetYearInput, setTargetYearInput] = useState('');
-  const [draftStatus, setDraftStatus] = useState<TimesheetStatus>('planned');
-  const [draftPriority, setDraftPriority] = useState<TimesheetPriority>(null);
-  const [smart, setSmart] = useState<BucketSmart>(() => emptyBucketSmart());
-  const [smartOpen, setSmartOpen] = useState(false);
-  const [initialBody, setInitialBody] = useState<{ plainText: string; lexicalJson: string }>({
-    plainText: '',
-    lexicalJson: '',
-  });
-  const bodyRef = useRef<{ plainText: string; lexicalJson: string }>({ plainText: '', lexicalJson: '' });
-  const [saving, setSaving] = useState(false);
-  const [deleteArmed, setDeleteArmed] = useState(false);
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
@@ -234,23 +158,6 @@ export default function BucketView() {
     if (!yearSummary.years.some((y) => y.year === yearFilter)) setYearFilter('all');
   }, [yearSummary, yearFilter]);
 
-  /* ── 삭제 2탭 확인 — 4초 뒤 자동 해제 ────────────────────────────────── */
-  useEffect(() => {
-    if (!deleteArmed) return undefined;
-    const id = window.setTimeout(() => setDeleteArmed(false), 4000);
-    return () => window.clearTimeout(id);
-  }, [deleteArmed]);
-
-  /* ── 시트 ESC 닫기 ──────────────────────────────────────────────────── */
-  useEffect(() => {
-    if (!editorOpen) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving) setEditorOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editorOpen, saving]);
-
   const toggleStatusFilter = useCallback((status: TimesheetStatus) => {
     setStatusFilter((prev) => (prev === status ? 'all' : status));
   }, []);
@@ -307,115 +214,6 @@ export default function BucketView() {
     [refresh, showToast, t],
   );
 
-  /* ── 작성/수정 바텀 시트 열기 ─────────────────────────────────────────── */
-  const openEditor = useCallback((item: BucketItem | null) => {
-    const nextSmart = item ? { ...item.smart } : emptyBucketSmart();
-    setEditingId(item?.id ?? null);
-    setTitle(item?.title ?? '');
-    setTargetYearInput(item && item.targetYear !== null ? String(item.targetYear) : '');
-    setDraftStatus(item?.status ?? 'planned');
-    setDraftPriority(item?.priority ?? null);
-    setSmart(nextSmart);
-    setSmartOpen(!!item && countSmartFilled(nextSmart) > 0);
-    setDeleteArmed(false);
-    setInitialBody({
-      plainText: item?.plainText ?? '',
-      lexicalJson: item?.lexicalJson ?? '',
-    });
-    bodyRef.current = {
-      plainText: item?.plainText ?? '',
-      lexicalJson: item?.lexicalJson ?? '',
-    };
-    setEditorOpen(true);
-  }, []);
-
-  const closeEditor = useCallback(() => {
-    if (saving) return;
-    setEditorOpen(false);
-    setDeleteArmed(false);
-  }, [saving]);
-
-  const updateSmart = useCallback((field: BucketSmartField, value: string) => {
-    setSmart((prev) => ({ ...prev, [field]: value }));
-  }, []);
-
-  /* ── 저장 (생성/수정) ─────────────────────────────────────────────────── */
-  const handleSave = useCallback(async () => {
-    if (saving) return;
-    const titleTrim = title.trim();
-    if (!titleTrim) {
-      showToast(t('bucketTitleRequired') || '제목을 적어 주세요.', { type: 'warning' });
-      return;
-    }
-
-    const tyRaw = targetYearInput.trim();
-    let targetYearParam: number | null | undefined;
-    if (tyRaw === '') {
-      /* 비우면 S.M.A.R.T. Time 의 연도를 따라간다(Time 도 비면 미지정 null) */
-      targetYearParam = smart.targetTime.trim() ? undefined : null;
-    } else {
-      const n = Number(tyRaw);
-      if (!isBucketTargetYear(n)) {
-        showToast(t('bucketTargetYearInvalid') || '목표 연도는 1900~2200 사이의 네 자리 숫자여야 해요.', {
-          type: 'warning',
-        });
-        return;
-      }
-      targetYearParam = n;
-    }
-
-    if (!isBucketTargetTime(smart.targetTime)) {
-      showToast(
-        t('bucketTargetTimeInvalid') || '목표 시점은 YYYY · YYYY-MM · YYYY-MM-DD 형식이어야 해요.',
-        { type: 'warning' },
-      );
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await saveBucketItem({
-        ...(editingId ? { id: editingId } : {}),
-        title: titleTrim,
-        plainText: bodyRef.current.plainText,
-        lexicalJson: bodyRef.current.lexicalJson,
-        ...(targetYearParam !== undefined ? { targetYear: targetYearParam } : {}),
-        status: draftStatus,
-        priority: draftPriority,
-        smart: { ...smart },
-      });
-      setEditorOpen(false);
-      setDeleteArmed(false);
-      refresh();
-      showToast(t('bucketSavedToast') || '버킷리스트에 저장했어요', { type: 'success' });
-    } catch {
-      showToast(t('bucketSaveFailedToast') || '저장하지 못했어요', { type: 'error' });
-    } finally {
-      setSaving(false);
-    }
-  }, [saving, title, targetYearInput, smart, editingId, draftStatus, draftPriority, refresh, showToast, t]);
-
-  /* ── 삭제 — 인라인 2탭 확인 ──────────────────────────────────────────── */
-  const handleDeleteTap = useCallback(async () => {
-    if (!editingId || saving) return;
-    if (!deleteArmed) {
-      setDeleteArmed(true);
-      return;
-    }
-    setSaving(true);
-    try {
-      await deleteBucketItem(editingId);
-      setEditorOpen(false);
-      setDeleteArmed(false);
-      refresh();
-      showToast(t('bucketDeletedToast') || '버킷리스트에서 삭제했어요', { type: 'info' });
-    } catch {
-      showToast(t('bucketDeleteFailedToast') || '삭제하지 못했어요', { type: 'error' });
-    } finally {
-      setSaving(false);
-    }
-  }, [editingId, saving, deleteArmed, refresh, showToast, t]);
-
   /* ── 화면 표시 값 ─────────────────────────────────────────────────────── */
   const displayName = (user?.displayName || '').trim();
   const titleText = displayName
@@ -435,11 +233,9 @@ export default function BucketView() {
     return chips;
   }, [yearSummary, t]);
 
-  const smartFilled = countSmartFilled(smart);
   const showBody = phase === 'ready' && !!uid;
   const hasAnyItems = allItems.length > 0;
   const resultText = t('bucketResultCount', { count: items.length }) || `${items.length}개`;
-  const editing = editingId !== null;
   const keywordActiveToken = keyword.trim().toLowerCase();
 
   return (
@@ -472,7 +268,7 @@ export default function BucketView() {
             data-testid="bucket-add-btn"
             aria-label={t('bucketAddAria') || '버킷리스트 항목 추가'}
             disabled={!showBody}
-            onClick={() => openEditor(null)}
+            onClick={() => goBucketEdit()}
           >
             {t('bucketAddBtn') || '+ 추가'}
           </button>
@@ -718,7 +514,7 @@ export default function BucketView() {
                           className="bk-btn bk-row-main"
                           data-testid={`bucket-row-open-${item.id}`}
                           aria-label={`${item.title || '—'} · ${smartAria} · ${targetText || (t('bucketYearUnset') || '미지정')}`}
-                          onClick={() => openEditor(item)}
+                          onClick={() => goBucketEdit(item.id)}
                         >
                           <span className="bk-row-title" data-testid={`bucket-row-title-${item.id}`}>
                             {item.title || '—'}
@@ -774,7 +570,7 @@ export default function BucketView() {
                     type="button"
                     className="bk-btn bk-empty-btn"
                     data-testid="bucket-empty-add"
-                    onClick={() => openEditor(null)}
+                    onClick={() => goBucketEdit()}
                   >
                     {t('bucketAddFirst') || '+ 첫 목표 추가'}
                   </button>
@@ -784,251 +580,6 @@ export default function BucketView() {
           )}
         </div>
       ) : null}
-
-      {/* ── 작성/수정 바텀 시트 ───────────────────────────────────────────── */}
-      <div
-        className={`fs-backdrop bk-sheet-backdrop${editorOpen ? ' open' : ''}`}
-        data-testid="bucket-editor-backdrop"
-        aria-hidden={!editorOpen}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeEditor();
-        }}
-      >
-        <section
-          className="fs-sheet bk-sheet"
-          role="dialog"
-          aria-modal="true"
-          aria-label={editing ? t('bucketEditorEdit') || '버킷리스트 수정' : t('bucketEditorNew') || '새 버킷리스트'}
-          data-testid="bucket-editor"
-          data-editing={editing ? '1' : '0'}
-          data-menu-bold="1"
-        >
-          {editorOpen ? (
-            <>
-              <header className="bk-sheet-head">
-                <h2 className="bk-sheet-title" data-testid="bucket-editor-title">
-                  {editing
-                    ? t('bucketEditorEdit') || '버킷리스트 수정'
-                    : t('bucketEditorNew') || '새 버킷리스트'}
-                </h2>
-                <button
-                  type="button"
-                  className="bk-btn bk-sheet-close"
-                  data-testid="bucket-editor-close"
-                  aria-label={t('close') || '닫기'}
-                  onClick={closeEditor}
-                  disabled={saving}
-                >
-                  {t('close') || '닫기'}
-                </button>
-              </header>
-
-              <div className="bk-sheet-body">
-                <label className="bk-field">
-                  <span className="bk-field-label">{t('bucketTitleInputLabel') || '제목'}</span>
-                  <input
-                    type="text"
-                    className="bk-input"
-                    data-testid="bucket-title-input"
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    placeholder={t('bucketTitlePlaceholder') || '예: 가족과 성지순례 다녀오기'}
-                    maxLength={120}
-                    autoComplete="off"
-                  />
-                </label>
-
-                <label className="bk-field">
-                  <span className="bk-field-label">{t('bucketTargetYearLabel') || '목표 연도'}</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    className="bk-input bk-input-year"
-                    data-testid="bucket-target-year-input"
-                    value={targetYearInput}
-                    onChange={(event) => setTargetYearInput(event.target.value)}
-                    placeholder={t('bucketTargetYearPlaceholder') || '예: 2030 (비우면 미지정)'}
-                    maxLength={4}
-                    autoComplete="off"
-                  />
-                  <span className="bk-field-hint">
-                    {t('bucketTargetYearHint') || '비워 두면 S.M.A.R.T. Time 의 연도를 따라가요'}
-                  </span>
-                </label>
-
-                <div className="bk-edit-badges">
-                  <button
-                    type="button"
-                    className="bk-btn bk-cycle-btn bk-cycle-status"
-                    data-testid="bucket-edit-status"
-                    data-status={draftStatus}
-                    aria-label={
-                      t('bucketStatusAria', { status: statusLabel(draftStatus) }) ||
-                      `기표 ${statusLabel(draftStatus)} · 탭해서 바꾸기`
-                    }
-                    onClick={() => setDraftStatus((s) => nextTimesheetStatus(s))}
-                  >
-                    <span className="bk-cycle-glyph" aria-hidden="true">
-                      {TIMESHEET_STATUS_META[draftStatus].glyph}
-                    </span>
-                    <span>{statusLabel(draftStatus)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`bk-btn bk-cycle-btn bk-cycle-prio${draftPriority ? ' has-prio' : ''}`}
-                    data-testid="bucket-edit-priority"
-                    data-priority={draftPriority ?? ''}
-                    aria-label={
-                      draftPriority
-                        ? `${t('bucketPriorityAria', { priority: draftPriority }) || `우선순위 ${draftPriority}`}`
-                        : `${t('bucketPriorityNone') || '우선순위 없음'} · 탭해서 바꾸기`
-                    }
-                    onClick={() => setDraftPriority((p) => nextTimesheetPriority(p))}
-                  >
-                    {draftPriority ? null : (
-                      <span className="bk-cycle-glyph" aria-hidden="true">
-                        ·
-                      </span>
-                    )}
-                    <span>
-                      {draftPriority
-                        ? `${t('bucketPriorityLabel') || '우선순위'} ${draftPriority}`
-                        : t('bucketPriorityNone') || '우선순위 없음'}
-                    </span>
-                  </button>
-                </div>
-
-                <div className="bk-field">
-                  <span className="bk-field-label">{t('bucketBodyLabel') || '본문'}</span>
-                  <div className="bk-lexical" data-testid="bucket-lexical">
-                    <Suspense fallback={<div className="bk-lexical-fallback" aria-hidden="true" />}>
-                      <LazyLexicalForThreeLines
-                        mode="compact"
-                        compactToolbarHideDelay={280}
-                        initialPlainText={initialBody.plainText}
-                        initialLexicalJson={initialBody.lexicalJson || undefined}
-                        placeholder={t('bucketBodyPlaceholder') || '이루고 싶은 일을 자유롭게 적어 보세요…'}
-                        maxLength={BUCKET_BODY_MAX_LENGTH}
-                        ariaLabel={t('bucketBodyAria') || '버킷리스트 본문'}
-                        className="bk-lexical-editor"
-                        typingFxEnabled={typingFxEnabled}
-                        onChange={(payload) => {
-                          bodyRef.current = {
-                            plainText: payload.plainText,
-                            lexicalJson: payload.lexicalJson,
-                          };
-                        }}
-                      />
-                    </Suspense>
-                  </div>
-                </div>
-
-                {/* 접이식 S.M.A.R.T. 5칸 */}
-                <div className="bk-smart" data-testid="bucket-smart" data-open={smartOpen ? '1' : '0'}>
-                  <button
-                    type="button"
-                    className="bk-btn bk-smart-toggle"
-                    data-testid="bucket-smart-toggle"
-                    aria-expanded={smartOpen}
-                    aria-controls="bucketSmartPanel"
-                    onClick={() => setSmartOpen((v) => !v)}
-                  >
-                    <span className="bk-smart-toggle-label">
-                      {t('bucketSmartTitle') || 'S.M.A.R.T. 지표'}
-                    </span>
-                    <span className="bk-smart-toggle-count" data-testid="bucket-smart-count">
-                      {t('bucketSmartCount', { count: smartFilled }) || `${smartFilled}/5`}
-                    </span>
-                    <span className={`bk-smart-chev${smartOpen ? ' is-open' : ''}`} aria-hidden="true">
-                      ›
-                    </span>
-                    <span className="bk-sr-only">
-                      {smartOpen
-                        ? t('bucketSmartHide') || 'S.M.A.R.T. 접기'
-                        : t('bucketSmartShow') || 'S.M.A.R.T. 펼치기'}
-                    </span>
-                  </button>
-
-                  {smartOpen ? (
-                    <div className="bk-smart-panel" id="bucketSmartPanel" data-testid="bucket-smart-panel">
-                      {SMART_TEXT_FIELDS.map((cfg) => (
-                        <label key={cfg.field} className="bk-field bk-smart-field">
-                          <span className="bk-field-label">
-                            {t(cfg.labelKey) || cfg.fallbackLabel}
-                          </span>
-                          <input
-                            type="text"
-                            className="bk-input"
-                            data-testid={cfg.testId}
-                            value={smart[cfg.field]}
-                            onChange={(event) => updateSmart(cfg.field, event.target.value)}
-                            placeholder={t(cfg.placeholderKey) || cfg.fallbackPh}
-                            maxLength={240}
-                            autoComplete="off"
-                          />
-                        </label>
-                      ))}
-                      <label className="bk-field bk-smart-field">
-                        <span className="bk-field-label">
-                          {t('bucketSmartTimeLabel') ||
-                            'T · Time — 성취 체크 목표 시점 (YYYY · YYYY-MM · YYYY-MM-DD)'}
-                        </span>
-                        <input
-                          type="text"
-                          className="bk-input"
-                          data-testid="bucket-smart-targetTime"
-                          value={smart.targetTime}
-                          onChange={(event) => updateSmart('targetTime', event.target.value)}
-                          placeholder={t('bucketSmartTimePlaceholder') || '예: 2030 · 2030-12 · 2030-12-31'}
-                          maxLength={10}
-                          inputMode="numeric"
-                          autoComplete="off"
-                        />
-                      </label>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-
-              <footer className="bk-sheet-footer">
-                {editing ? (
-                  <button
-                    type="button"
-                    className={`bk-btn bk-delete-btn${deleteArmed ? ' is-armed' : ''}`}
-                    data-testid="bucket-delete-btn"
-                    data-confirm={deleteArmed ? '1' : '0'}
-                    disabled={saving}
-                    onClick={() => void handleDeleteTap()}
-                  >
-                    {deleteArmed
-                      ? t('bucketDeleteConfirm') || '정말 삭제할까요? 다시 탭하면 삭제'
-                      : t('bucketDelete') || '삭제'}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="bk-btn bk-cancel-btn"
-                  data-testid="bucket-cancel-btn"
-                  disabled={saving}
-                  onClick={closeEditor}
-                >
-                  {t('bucketCancel') || '취소'}
-                </button>
-                <button
-                  type="button"
-                  className="bk-btn bk-save-btn"
-                  data-testid="bucket-save-btn"
-                  disabled={saving}
-                  onClick={() => void handleSave()}
-                >
-                  {t('bucketSave') || '저장'}
-                </button>
-              </footer>
-            </>
-          ) : null}
-        </section>
-      </div>
     </section>
   );
 }

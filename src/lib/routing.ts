@@ -3,13 +3,15 @@
  *
  *  지원하는 진입 URL (라이브 바닐라 앱·공유 링크와 100% 호환):
  *   - `?post={id}` · `#/post/{id}`           → blog 뷰 + 그 글 상세
- *   - `?edit={id}` · `?view=write`           → write 뷰(수정 / 새 글)
+ *   - `?edit={id}` · `?view=write`           → write 뷰(수정 / 새 글) — `edit=` 는 write 전용이다
  *   - `?view=blog` · pathname 끝 `/blog.html`  → blog 뷰(목록)
  *   - `?view=past` · pathname 끝 `/past`       → past 뷰(지난 일기 전용 페이지)
  *   - pathname 끝 `/write.html`               → write 뷰
  *   - `?view=timesheet&date=YYYY-MM-DD&h=HH` · pathname 끝 `/timesheet.html` → timesheet 뷰(PR #72)
  *   - `?view=timesheet-manage` · pathname 끝 `/timesheet-manage.html` → timesheet-manage 뷰(PR #73)
- *   - `?view=bucket` · pathname 끝 `/bucket.html` → bucket 뷰(버킷리스트 · PR #77)
+ *   - `?view=bucket` · pathname 끝 `/bucket.html` → bucket 뷰(버킷리스트 목록 · PR #77)
+ *   - `?view=bucket-edit` · `?view=bucket-edit&id={id}` · pathname 끝 `/bucket-edit.html` → bucket-edit 뷰(독립 편집 페이지 · PR #78)
+ *     · 수정 id 는 `?id={id}` (또는 `?bucketId={id}`) — write 뷰의 `?edit=` 와 섞이지 않는다
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
@@ -20,6 +22,7 @@
  *   - timesheet : `?view=timesheet&date=YYYY-MM-DD` (선택 `&h=HH`)
  *   - timesheet-manage : `?view=timesheet-manage`
  *   - bucket : `?view=bucket`
+ *   - bucket-edit : `?view=bucket-edit` (새 항목) · `?view=bucket-edit&id={id}` (수정)
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
  */
 import type { AppRoute, AppView } from '../types/diary';
@@ -40,7 +43,8 @@ function viewOfParam(v: string | null): AppView | null {
     v === 'write' ||
     v === 'timesheet' ||
     v === 'timesheet-manage' ||
-    v === 'bucket'
+    v === 'bucket' ||
+    v === 'bucket-edit'
   )
     return v;
   return null;
@@ -61,6 +65,12 @@ function parseHourParam(v: string | null): number | null {
   const n = Number(v);
   if (!Number.isInteger(n) || n < 0 || n > 23) return null;
   return n;
+}
+
+/** PR #78: 버킷리스트 편집 대상 id — `?id=` 우선, 없으면 `?bucketId=` (빈 값은 null = 새 항목) */
+function parseBucketIdParam(params: URLSearchParams): string | null {
+  const raw = String(params.get('id') ?? params.get('bucketId') ?? '').trim();
+  return raw || null;
 }
 
 /** pathname 이 지난 일기 별도 페이지(`/past` · `/past/` · `/ThreeLinesDiary/past`)인지 */
@@ -109,6 +119,10 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
         hour: parseHourParam(params.get('h')),
       };
     }
+    if (view === 'bucket-edit') {
+      /* PR #78: 독립 편집 페이지 — `?id=` 로 수정할 항목을 고른다(write 뷰의 `?edit=` 와 완전히 분리) */
+      return { view, postId: null, editId: null, bucketId: parseBucketIdParam(params) };
+    }
     if (view === 'diary') {
       /* PR #75: 타임시트 `← 세 줄` 이 넘기는 `?date=YYYY-MM-DD` — 유효하지 않으면 null(오늘로 연다) */
       return { view, postId: null, editId: null, dateKey: parseDateKeyParam(params.get('date')) };
@@ -123,6 +137,9 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   }
   if (/\/timesheet-manage\.html$/i.test(path) || /^timesheet-manage\.html$/i.test(path)) {
     return { view: 'timesheet-manage', postId: null, editId: null };
+  }
+  if (/\/bucket-edit\.html$/i.test(path) || /^bucket-edit\.html$/i.test(path)) {
+    return { view: 'bucket-edit', postId: null, editId: null, bucketId: parseBucketIdParam(params) };
   }
   if (/\/bucket\.html$/i.test(path) || /^bucket\.html$/i.test(path)) {
     return { view: 'bucket', postId: null, editId: null };
@@ -148,7 +165,8 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
 }
 
 /** `/index.html` · `/blog.html` · `/write.html` · `/timesheet.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
-const LEGACY_PATH_RE = /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|bucket\.html|past\.html|past))\/?$/i;
+const LEGACY_PATH_RE =
+  /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|bucket-edit\.html|bucket\.html|past\.html|past))\/?$/i;
 
 /** 라우트를 깔끔한 URL 로 직렬화한다(현재 pathname·무관한 쿼리 보존 · 해시 제거). */
 export function buildRouteUrl(
@@ -156,7 +174,10 @@ export function buildRouteUrl(
   route: AppRoute,
 ): string {
   const params = new URLSearchParams(String(location.search || ''));
-  ['view', 'post', 'edit', 'date', 'h'].forEach((k) => params.delete(k));
+  const prevView = params.get('view');
+  ['view', 'post', 'edit', 'date', 'h', 'bucketId'].forEach((k) => params.delete(k));
+  /* PR #78: `?id=` 는 bucket-edit 전용 쿼리다 — bucket-edit 을 드나들 때만 지운다 */
+  if (prevView === 'bucket-edit' || route.view === 'bucket-edit') params.delete('id');
 
   if (route.view === 'past') {
     params.set('view', 'past');
@@ -174,6 +195,9 @@ export function buildRouteUrl(
     params.set('view', 'timesheet-manage');
   } else if (route.view === 'bucket') {
     params.set('view', 'bucket');
+  } else if (route.view === 'bucket-edit') {
+    params.set('view', 'bucket-edit');
+    if (route.bucketId) params.set('id', route.bucketId);
   } else if (route.view === 'diary' && route.dateKey) {
     /* PR #75: 타임시트에서 `← 세 줄` 로 날짜를 들고 오는 동안에만 `?date=` 를 남긴다 — DiaryView 가 소비한 뒤 지운다 */
     params.set('date', route.dateKey);
@@ -193,11 +217,12 @@ export function sameRoute(a: AppRoute, b: AppRoute): boolean {
     (a.postId || null) === (b.postId || null) &&
     (a.editId || null) === (b.editId || null) &&
     (a.dateKey || null) === (b.dateKey || null) &&
-    (a.hour ?? null) === (b.hour ?? null)
+    (a.hour ?? null) === (b.hour ?? null) &&
+    (a.bucketId || null) === (b.bucketId || null)
   );
 }
 
 /** people/추적용 — 이 라우트가 blog 상세인지 */
 export function routeKey(route: AppRoute): string {
-  return `${route.view}|${route.postId || ''}|${route.editId || ''}|${route.dateKey || ''}|${route.hour ?? ''}`;
+  return `${route.view}|${route.postId || ''}|${route.editId || ''}|${route.dateKey || ''}|${route.hour ?? ''}|${route.bucketId || ''}`;
 }
