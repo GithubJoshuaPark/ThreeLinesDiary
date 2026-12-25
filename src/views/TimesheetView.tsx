@@ -18,6 +18,7 @@ import {
   pad2,
   todayKey,
 } from '../lib/diaryStorage';
+import { celebrateGoalComplete } from '../lib/celebrateFanfare';
 import { getTimesheetDay, listTimesheetDates, saveTimesheetSlot } from '../lib/timesheetStore';
 import { playPageFlipSound } from '../lib/typingPulse';
 import {
@@ -49,6 +50,8 @@ import '../styles/timesheet.css';
  *      기표·우선순위는 1탭 즉시 저장. 저장은 날짜 단위로 직렬 큐에 넣어 read-modify-write 경합을 막는다.
  *  · `LexicalForThreeLines mode="compact"` (PR #71) 그대로 재사용 · `✨ 이모지 꾸미기`는 핸들
  *      `captureDecorateTarget` / `replaceDecorateTarget` 으로 연동한다.
+ *  · PR #86: 기표 5종·우선순위 4종 1탭 순환마다 DiaryView ‘오늘의 우선순위’와 같은 공용 토스트(`showToast`)
+ *      — ✓ 완료로 새로 전환할 때는 `celebrateGoalComplete()` 팡파레(6음 화음 + 색종이) + `success` 3200ms 토스트.
  */
 
 const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
@@ -135,6 +138,7 @@ export default function TimesheetView() {
     authForced,
     lang,
     t,
+    showToast,
     typingFxEnabled,
   } = useApp();
   const auth = useAuthContext();
@@ -537,11 +541,13 @@ export default function TimesheetView() {
   const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey), lang), [dateKey, lang]);
 
   /* ── 기표·우선순위 1탭 순환 — 즉시 저장 ───────────────────────────────── */
+  /** PR #86: 기표 5종 1탭 순환 — 저장 직후 DiaryView ‘오늘의 우선순위’와 같은 토스트 톤 + ✓ 완료 팡파레 */
   const applyStatus = useCallback(
     (hour: number) => {
       const cur = slotOf(hour);
       const next: TimesheetStatus = nextTimesheetStatus(cur.status);
       const dk = dateKeyRef.current;
+      const label = String(hour).padStart(2, '0');
       commitSlots((prev) => ({
         ...prev,
         [hour]: { ...(prev[hour] ?? emptySlot(hour)), status: next },
@@ -554,15 +560,40 @@ export default function TimesheetView() {
           /* ignore */
         }
       });
+      if (next === 'done') {
+        if (cur.status !== 'done') celebrateGoalComplete();
+        showToast(
+          t('timesheetToastStatusDone', { hour: label }) || `🎉 ${label}시 · ✓ 완료! 멋져요!`,
+          { type: 'success', duration: 3200 },
+        );
+      } else if (next === 'in_progress') {
+        showToast(t('timesheetToastStatusInProgress', { hour: label }) || `${label}시 · • 진행 중으로 바꿨어요`, {
+          type: 'info',
+        });
+      } else if (next === 'forwarded') {
+        showToast(t('timesheetToastStatusForwarded', { hour: label }) || `${label}시 · → 이월로 표시했어요`, {
+          type: 'info',
+        });
+      } else if (next === 'canceled') {
+        showToast(t('timesheetToastStatusCanceled', { hour: label }) || `${label}시 · × 취소로 표시했어요`, {
+          type: 'error',
+        });
+      } else {
+        showToast(t('timesheetToastStatusPlanned', { hour: label }) || `${label}시 · ○ 계획으로 되돌렸어요`, {
+          type: 'info',
+        });
+      }
     },
-    [slotOf, commitSlots, enqueueSave, applySavedDay],
+    [slotOf, commitSlots, enqueueSave, applySavedDay, showToast, t],
   );
 
+  /** PR #86: 우선순위 4상태 1탭 순환(null → A → B → C → null) — 상태별 토스트 톤 */
   const applyPriority = useCallback(
     (hour: number) => {
       const cur = slotOf(hour);
       const next: TimesheetPriority = nextTimesheetPriority(cur.priority);
       const dk = dateKeyRef.current;
+      const label = String(hour).padStart(2, '0');
       commitSlots((prev) => ({
         ...prev,
         [hour]: { ...(prev[hour] ?? emptySlot(hour)), priority: next },
@@ -575,8 +606,25 @@ export default function TimesheetView() {
           /* ignore */
         }
       });
+      if (next === 'A') {
+        showToast(t('timesheetToastPriorityA', { hour: label }) || `${label}시 우선순위 · A 핵심으로 정했어요`, {
+          type: 'success',
+        });
+      } else if (next === 'B') {
+        showToast(t('timesheetToastPriorityB', { hour: label }) || `${label}시 우선순위 · B 중요로 바꿨어요`, {
+          type: 'info',
+        });
+      } else if (next === 'C') {
+        showToast(t('timesheetToastPriorityC', { hour: label }) || `${label}시 우선순위 · C 보조로 바꿨어요`, {
+          type: 'info',
+        });
+      } else {
+        showToast(t('timesheetToastPriorityNone', { hour: label }) || `${label}시 우선순위 · 해제했어요`, {
+          type: 'info',
+        });
+      }
     },
-    [slotOf, commitSlots, enqueueSave, applySavedDay],
+    [slotOf, commitSlots, enqueueSave, applySavedDay, showToast, t],
   );
 
   /* ── 행 입력 변경 — 로컬 반영 + 500ms 디바운스 저장 ───────────────────── */
