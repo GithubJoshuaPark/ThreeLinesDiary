@@ -72,9 +72,10 @@ import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '..
  *        Firestore `essays/{postId}` 에 저장한다. 저장 성공 후 `pendingDeletes`(원본 images[] − 유지 images[])는
  *        Function `deleteEssayImages` 로 비동기 삭제 + PickleImageCache(IndexedDB) 정리.
  *  · 공용 `ConfirmDialog` (PR #20 · Step 2) — 사진 빼기·본문 토큰 삭제 확인.
- *  · Lexical 기본 편집기 기능 플래그 (PR #62 · Phase 2): `?editor=lexical` 또는 localStorage `tld_editor_mode === 'lexical'`
- *    일 때만 본문 `<textarea>` 대신 `LazyLexicalForThreeLines`(lazy 청크 · Suspense)를 마운트한다. 기본은 OFF →
- *    기존 `<textarea>` 그대로 · Lexical 청크 요청 0. 켜지면 `onChange` 마다 `body`(순수 텍스트 ≤20,000) ·
+ *  · Lexical 기본 편집기 기능 플래그 (PR #62 · Phase 2 → PR #82 기본 ON): 기본으로 본문 `<textarea>` 대신
+ *    `LazyLexicalForThreeLines`(lazy 청크 · Suspense)를 마운트한다. 비상 롤백은 `?editor=plain` 또는 localStorage
+ *    `tld_editor_mode === 'plain'` 일 때만 → 기존 `<textarea>` 그대로 · Lexical 청크 요청 0. `?editor=lexical` 은
+ *    저장값과 무관하게 명시적으로 켠다. 켜지면 `onChange` 마다 `body`(순수 텍스트 ≤20,000) ·
  *    `bodyLexical`(JSON) · `bodyFormat='lexical'` 을 이중 생산하고, 본문 경로의 `FireflyCursor` 는 마운트하지 않는다.
  *  · PR #64(Phase 4) — Lexical 초안 자동저장·복원 + 인라인 사진 토큰 연동:
  *      - 초안 `draftSignature` · `draftHasContent` · `draftRecordOf` · `DraftSnapshot` · `saveDraft` 가 `bodyFormat` · `bodyLexical`
@@ -282,7 +283,7 @@ export default function WriteView() {
 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  /** PR #62: Lexical 편집기 기능 플래그(기본 OFF) — 켜지면 본문 대신 lazy Lexical 편집기를 마운트한다. */
+  /** PR #62 · PR #82: Lexical 편집기 기능 플래그(기본 ON · `?editor=plain`/`tld_editor_mode='plain'` 롤백) — 켜지면 본문 대신 lazy Lexical 편집기를 마운트한다. */
   const [lexicalMode] = useState<boolean>(() => isLexicalEditorEnabled());
   /** PR #62: 본문 저장 형식 · Lexical 직렬화 JSON · 편집기 마운트 키(외부 본문 교체 시 재마운트) */
   const [bodyFormat, setBodyFormat] = useState<EssayBodyFormat>(() => (lexicalMode ? 'lexical' : 'plain'));

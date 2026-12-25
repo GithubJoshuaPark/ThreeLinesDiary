@@ -680,7 +680,9 @@ export default function TimesheetView() {
     const priority = slot.priority;
     const label = String(hour).padStart(2, '0');
     const sText = statusLabel(status);
-    const pText = priority ? `우선순위 ${priority}` : '우선순위 없음';
+    const pText = priority
+      ? `${t('bucketPriorityLabel') || '우선순위'} ${priority}`
+      : t('bucketPriorityNone') || '우선순위 없음';
     return (
       <div
         key={hour}
@@ -700,7 +702,10 @@ export default function TimesheetView() {
           className="ts-btn ts-badge ts-status"
           data-status={status}
           data-testid={`ts-status-${hour}`}
-          aria-label={`${label}시 기표 — ${sText} · 탭해서 바꾸기`}
+          aria-label={
+            t('timesheetStatusAria', { hour: label, status: sText }) ||
+            `${label}시 기표 — ${sText} · 탭해서 바꾸기`
+          }
           title={sText}
           onClick={() => applyStatus(hour)}
         >
@@ -711,7 +716,13 @@ export default function TimesheetView() {
           className={`ts-btn ts-badge ts-prio${priority ? ' has-prio' : ''}`}
           data-priority={priority ?? ''}
           data-testid={`ts-priority-${hour}`}
-          aria-label={`${label}시 ${pText} · 탭해서 바꾸기`}
+          aria-label={
+            priority
+              ? t('timesheetPriorityAria', { hour: label, priority }) ||
+                `${label}시 우선순위 ${priority} · 탭해서 바꾸기`
+              : t('timesheetPriorityNoneAria', { hour: label }) ||
+                `${label}시 우선순위 없음 · 탭해서 바꾸기`
+          }
           title={pText}
           onClick={() => applyPriority(hour)}
         >
@@ -729,7 +740,7 @@ export default function TimesheetView() {
               initialLexicalJson={slot.lexicalJson || undefined}
               placeholder={placeholderVisibleHour === hour ? t('timesheetPlaceholder') || '이 시간에 한 일을 한 줄로…' : undefined}
               maxLength={COMPACT_MAX_LENGTH}
-              ariaLabel={`${label}시 타임시트 기록`}
+              ariaLabel={t('timesheetRowAria', { hour: label }) || `${label}시 타임시트 기록`}
               className="ts-lexical"
               typingFxEnabled={typingFxEnabled}
               onChange={(payload) => handleRowChange(hour, payload)}
@@ -849,7 +860,7 @@ export default function TimesheetView() {
 
       {phase === 'checking' ? (
         <p className="ts-loading" role="status" data-testid="timesheet-checking">
-          로그인을 확인하는 중…
+          {t('bucketChecking') || '로그인을 확인하는 중…'}
         </p>
       ) : null}
 
@@ -874,7 +885,7 @@ export default function TimesheetView() {
 
       {phase === 'loading' ? (
         <p className="ts-loading" role="status" data-testid="timesheet-loading">
-          불러오는 중…
+          {t('loading') || '불러오는 중…'}
         </p>
       ) : null}
 

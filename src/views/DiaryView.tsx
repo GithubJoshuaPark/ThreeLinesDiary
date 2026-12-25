@@ -931,7 +931,7 @@ export default function DiaryView() {
         setFaceSrc(dataUrl);
         setFaceOpen(false);
       })
-      .catch(() => showToast('사진을 읽지 못했어요', { type: 'warning' }));
+      .catch(() => showToast(t('photoFailToast') || '사진을 읽지 못했어요', { type: 'warning' }));
   };
   const onFaceReset = () => {
     removeItem(FACE_KEY);
@@ -1042,7 +1042,10 @@ export default function DiaryView() {
                 className="timesheet-entry-chip"
                 href={`timesheet.html?date=${activeDateKey}`}
                 data-testid="open-timesheet"
-                aria-label={`${activeDateKey} ${t('timesheetOpenChip') || '타임시트'} 열기`}
+                aria-label={
+                  t('timesheetOpenChipAria', { date: activeDateKey }) ||
+                  `${activeDateKey} ${t('timesheetOpenChip') || '타임시트'} 열기`
+                }
                 onClick={(event) => {
                   // 수식키·새 탭 등은 브라우저 기본 동작(href)에 맡긴다
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -1111,7 +1114,7 @@ export default function DiaryView() {
               title={t('faceChange') || '얼굴 바꾸기'}
               onClick={() => setFaceOpen(true)}
             >
-              <img id="headerFaceImg" src={faceSrc} alt="내 얼굴" />
+              <img id="headerFaceImg" src={faceSrc} alt={t('faceHeaderAlt') || '내 얼굴'} />
             </button>
           </div>
           <div>
@@ -1120,7 +1123,7 @@ export default function DiaryView() {
               className="date"
               id="dateLabel"
               ref={dateLabelRef}
-              aria-label={`${dateLabel} · 달력 열기`}
+              aria-label={t('dateCalendar', { date: dateLabel }) || `${dateLabel} · 달력 열기`}
               data-testid="diary-date"
               onClick={openCalendar}
             >
@@ -1347,8 +1350,8 @@ export default function DiaryView() {
               id="rankBtn"
               type="button"
               className={rank === 'A' ? 'is-a' : rank === 'B' ? 'is-b' : 'is-c'}
-              aria-label={`우선순위 등급 ${rank} — 탭해서 바꾸기`}
-              title="우선순위 등급 (A → B → C)"
+              aria-label={t('rankAria', { rank }) || `우선순위 등급 ${rank} — 탭해서 바꾸기`}
+              title={t('rankTitle') || '우선순위 등급 (A → B → C)'}
               data-testid="rank-cycle"
               onClick={(event) => {
                 event.stopPropagation();
