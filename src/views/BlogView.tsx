@@ -41,7 +41,7 @@ import type { EssayImage, EssayPost, EssaySource, ImageCacheResolved } from '../
  *  · 인증 — 더보기 시트의 계정 줄 → 공통 AuthModal (글쓰기·수정·삭제·전환은 로그인한 작성자만)
  */
 
-type VisBadge = { cls: string; text: string };
+type VisBadge = { cls: string; textKey: string };
 type ShotSrc = { url: string; fromCache: boolean };
 type ShotSrcs = Record<string, ShotSrc>;
 /** PR #47 — 현재 로드된 페이지에 없는 글의 직링크(`?post={id}`) 단건 조회 폴백 상태 */
@@ -65,9 +65,9 @@ function srcOf(post: EssayPost | null | undefined): EssaySource {
 
 function visBadge(post: EssayPost): VisBadge {
   const s = srcOf(post);
-  if (s === 'private') return { cls: 'vis-private', text: '🔒 나만보기' };
-  if (s === 'public') return { cls: 'vis-public', text: '🌐 모두보기' };
-  return { cls: 'vis-default', text: '기본 글' };
+  if (s === 'private') return { cls: 'vis-private', textKey: 'postMenuPrivate' };
+  if (s === 'public') return { cls: 'vis-public', textKey: 'postMenuPublic' };
+  return { cls: 'vis-default', textKey: 'postBadgeDefault' };
 }
 
 function authorLine(post: EssayPost): string {
@@ -634,9 +634,9 @@ export default function BlogView() {
     }
     if (missingToastRef.current !== postId) {
       missingToastRef.current = postId;
-      showToast('글을 찾을 수 없어요', { type: 'warning' });
+      showToast(t('postMissingTitle') || '글을 찾을 수 없어요', { type: 'warning' });
     }
-  }, [postId, currentPost, waiting, showToast]);
+  }, [postId, currentPost, waiting, showToast, t]);
 
   /* ── 직링크 단건 조회 폴백 (PR #47) — 로드된 페이지(20건)에 없는 옛 글도 `?post=` 로 연다 ──
    *  · 목록 로딩이 끝나고도 현재 페이지 캐시에 없으면 getEssay(id) 가 Firestore `essays/{id}` 를 단건 조회한다.
@@ -772,7 +772,7 @@ export default function BlogView() {
     const src = srcOf(post);
     if (!(src === 'public' || src === 'private')) return;
     if (!isOwner(post)) {
-      showToast('로그인한 작성자만 공개 범위를 바꿀 수 있어요', { type: 'warning' });
+      showToast(t('blogOnlyOwnerVisToast') || '로그인한 작성자만 공개 범위를 바꿀 수 있어요', { type: 'warning' });
       return;
     }
     if (toggling) return;
@@ -780,10 +780,15 @@ export default function BlogView() {
     essay
       .toggleVisibility(post.id)
       .then((res) => {
-        showToast(res.to === 'public' ? '🌐 모두보기로 바꿨어요' : '🔒 나만보기로 바꿨어요', { type: 'success' });
+        showToast(
+          res.to === 'public'
+            ? t('blogVisNowPublicToast') || '🌐 모두보기로 바꿨어요'
+            : t('blogVisNowPrivateToast') || '🔒 나만보기로 바꿨어요',
+          { type: 'success' },
+        );
       })
       .catch((err: unknown) => {
-        showToast((err as Error)?.message || '공개 범위를 바꾸지 못했어요.', { type: 'error' });
+        showToast((err as Error)?.message || t('blogVisChangeFailToast') || '공개 범위를 바꾸지 못했어요.', { type: 'error' });
       })
       .finally(() => setToggling(false));
   };
@@ -815,12 +820,17 @@ export default function BlogView() {
       .removeEssay(post.id, src, storage, post.images)
       .then(() => {
         setConfirmDeleteOpen(false);
-        showToast(src === 'private' ? '🔒 나만보기 글을 삭제했어요' : '🌐 모두보기 글을 삭제했어요', { type: 'success' });
+        showToast(
+          src === 'private'
+            ? t('blogDeletedPrivateToast') || '🔒 나만보기 글을 삭제했어요'
+            : t('blogDeletedPublicToast') || '🌐 모두보기 글을 삭제했어요',
+          { type: 'success' },
+        );
         goBlogList();
       })
       .catch((err: unknown) => {
         setConfirmDeleteOpen(false);
-        showToast((err as Error)?.message || '삭제하지 못했어요.', { type: 'error' });
+        showToast((err as Error)?.message || t('blogDeleteFailToast') || '삭제하지 못했어요.', { type: 'error' });
       })
       .finally(() => setDeleting(false));
   };
@@ -830,7 +840,7 @@ export default function BlogView() {
     if (!post || !isOwner(post)) return;
     if (!deleteArmed) {
       setDeleteArmed(true);
-      showToast('한 번 더 누르면 삭제돼요', { type: 'warning' });
+      showToast(t('blogDeleteConfirmAgain') || '한 번 더 누르면 삭제돼요', { type: 'warning' });
       return;
     }
     setDeleteArmed(false);
@@ -876,12 +886,12 @@ export default function BlogView() {
   const listStatus = posts.length
     ? null
     : !summary.staticLoaded
-      ? '글을 불러오는 중…'
+      ? t('blogLoading') || '글을 불러오는 중…'
       : summary.staticError
-        ? '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'
+        ? t('blogLoadError') || '글을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'
         : loading || summary.firestore.status === 'loading'
-          ? '글을 불러오는 중…'
-          : '아직 남긴 긴 글은 없어요.';
+          ? t('blogLoading') || '글을 불러오는 중…'
+          : t('blogEmpty') || '아직 남긴 긴 글은 없어요.';
 
   const badge = currentPost ? visBadge(currentPost) : null;
   const editable = !!currentPost && (srcOf(currentPost) === 'public' || srcOf(currentPost) === 'private') && isOwner(currentPost);
@@ -901,15 +911,15 @@ export default function BlogView() {
     <>
       {/* ── 목록 뷰: ←(《세 줄 일기》로 복귀) · 여백의 기록 · ✍️ 글쓰기 · ··· ── */}
       {showList ? (
-        <section id="listView" ref={listRef} aria-label="글 목록" data-testid="blog-list">
+        <section id="listView" ref={listRef} aria-label={t('blogListAria') || '글 목록'} data-testid="blog-list">
           <header className="head">
             <div className="head-left">
               <a
                 className="icon-btn prj-btn"
                 id="homeBtn"
                 href="?"
-                aria-label="세 줄 일기로 돌아가기"
-                title="세 줄 일기로 돌아가기"
+                aria-label={t('blogBackDiaryAria') || '세 줄 일기로 돌아가기'}
+                title={t('blogBackDiaryAria') || '세 줄 일기로 돌아가기'}
                 onClick={(event) => {
                   event.preventDefault();
                   goDiary();
@@ -924,13 +934,13 @@ export default function BlogView() {
                 className="write-btn prj-btn"
                 id="writeBtn"
                 href="?view=write"
-                aria-label="긴 글 쓰기"
+                aria-label={t('blogWriteAria') || '긴 글 쓰기'}
                 onClick={(event) => {
                   event.preventDefault();
                   openWrite(null);
                 }}
               >
-                ✍️ 글쓰기
+                {t('blogWriteBtn') || '✍️ 글쓰기'}
               </a>
               <button
                 className="icon-btn more-menu-btn prj-btn"
@@ -1035,7 +1045,7 @@ export default function BlogView() {
                     ) : null}
                     <h2 className="card-title">{post.title || ''}</h2>
                     <p className="card-loc">
-                      <span className={`vis-badge ${bi.cls}`}>{bi.text}</span>
+                      <span className={`vis-badge ${bi.cls}`}>{t(bi.textKey)}</span>
                       <span className="card-byline">{authorLine(post)}</span>
                     </p>
                     <p className="card-excerpt">{post.excerpt || ''}</p>
@@ -1076,7 +1086,7 @@ export default function BlogView() {
         <article
           id="postView"
           className={heroBgSrc ? 'has-hero-bg' : undefined}
-          aria-label="글 읽기"
+          aria-label={t('blogReadAria') || '글 읽기'}
           data-testid="post-view"
           data-post-id={currentPost.id}
         >
@@ -1098,7 +1108,7 @@ export default function BlogView() {
             </div>
           ) : null}
           <header className="head">
-            <button className="icon-btn prj-btn" id="backBtn" type="button" aria-label="목록으로 돌아가기" onClick={() => goBlogList()}>
+            <button className="icon-btn prj-btn" id="backBtn" type="button" aria-label={t('blogBackToListAria') || '목록으로 돌아가기'} onClick={() => goBlogList()}>
               ←
             </button>
             <button
@@ -1138,7 +1148,7 @@ export default function BlogView() {
                       onClick={() => setVisMenuOpen((open) => !open)}
                     >
                       <span className="vis-badge-txt">
-                        {currentIsPrivate ? t('postMenuPrivate') || '🔒 나만보기' : t('postMenuPublic') || '🌐 모두보기'}
+                        {t(badge.textKey)}
                       </span>
                       <svg className="vis-badge-caret" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
                         <path d="M3 4.6L6 7.6L9 4.6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
@@ -1201,7 +1211,7 @@ export default function BlogView() {
                   </div>
                 ) : (
                   <span className={`vis-badge ${badge.cls}`} id="postVisBadge">
-                    {badge.text}
+                    {t(badge.textKey)}
                   </span>
                 )}
                 <span className="post-location" id="postLocation">
@@ -1303,7 +1313,7 @@ export default function BlogView() {
                 data-testid="share-card-btn"
                 onClick={() => openShareCard(currentPost)}
               >
-                ✨ 공유 카드
+                {t('blogShareCardBtn') || '✨ 공유 카드'}
               </button>
               {editable ? (
                 <div className="owner-actions" id="ownerActions" data-testid="owner-actions">
@@ -1313,13 +1323,13 @@ export default function BlogView() {
                     type="button"
                     data-testid="toggle-vis"
                     disabled={toggling}
-                    aria-label={currentIsPrivate ? '이 글을 🌐 모두보기로 공개 전환' : '이 글을 🔒 나만보기로 비공개 전환'}
+                    aria-label={currentIsPrivate ? t('blogTogglePublicAria') || '이 글을 🌐 모두보기로 공개 전환' : t('blogTogglePrivateAria') || '이 글을 🔒 나만보기로 비공개 전환'}
                     onClick={onToggleVisibility}
                   >
-                    {currentIsPrivate ? '🌐 공개로' : '🔒 비공개로'}
+                    {currentIsPrivate ? t('blogToggleToPublic') || '🌐 공개로' : t('blogToggleToPrivate') || '🔒 비공개로'}
                   </button>
                   <button className="nav-btn prj-btn" id="editBtn" type="button" data-testid="edit-btn" onClick={onEdit}>
-                    ✏️ 수정
+                    {t('postMenuEdit') || '✏️ 수정'}
                   </button>
                   <button
                     className={`nav-btn prj-btn${deleteArmed ? ' is-armed' : ''}`}
@@ -1328,7 +1338,7 @@ export default function BlogView() {
                     data-testid="delete-btn"
                     onClick={onDelete}
                   >
-                    {deleteArmed ? '🗑 정말 삭제?' : '🗑 삭제'}
+                    {deleteArmed ? t('blogDeleteArmed') || '🗑 정말 삭제?' : t('postMenuDelete') || '🗑 삭제'}
                   </button>
                 </div>
               ) : null}
@@ -1350,7 +1360,7 @@ export default function BlogView() {
                       >
                         <span className="related-card-title">{p.title || ''}</span>
                         <span className="related-card-sub">
-                          {visBadge(p).text} · {authorLine(p) || ''}
+                          {t(visBadge(p).textKey)} · {authorLine(p) || ''}
                         </span>
                         <span className="related-card-excerpt">{p.excerpt || ''}</span>
                       </a>
@@ -1360,17 +1370,17 @@ export default function BlogView() {
               </section>
             ) : null}
             {showNav ? (
-              <nav className="post-nav" id="postNav" aria-label="이전·다음 글">
+              <nav className="post-nav" id="postNav" aria-label={t('blogPostNavAria') || '이전·다음 글'}>
                 {newer ? (
                   <button
                     className="nav-btn prj-btn"
                     id="prevBtn"
                     type="button"
-                    aria-label={'이전 글: ' + newer.title}
+                    aria-label={t('blogPrevPostAria', { title: newer.title }) || '이전 글: ' + newer.title}
                     data-target={newer.id}
                     onClick={() => openPost(newer.id)}
                   >
-                    ← 이전 글
+                    {t('blogPrevPost') || '← 이전 글'}
                   </button>
                 ) : null}
                 {older ? (
@@ -1378,11 +1388,11 @@ export default function BlogView() {
                     className="nav-btn prj-btn"
                     id="nextBtn"
                     type="button"
-                    aria-label={'다음 글: ' + older.title}
+                    aria-label={t('blogNextPostAria', { title: older.title }) || '다음 글: ' + older.title}
                     data-target={older.id}
                     onClick={() => openPost(older.id)}
                   >
-                    다음 글 →
+                    {t('blogNextPost') || '다음 글 →'}
                   </button>
                 ) : null}
               </nav>
@@ -1393,14 +1403,14 @@ export default function BlogView() {
 
       {/* ── 직링크 진입 — Firestore 응답 전 로딩 뷰 ── */}
       {waiting ? (
-        <section id="postLoading" aria-label="글 불러오는 중" data-testid="post-loading">
+        <section id="postLoading" aria-label={t('blogPostLoadingAria') || '글 불러오는 중'} data-testid="post-loading">
           <header className="head">
-            <button className="icon-btn prj-btn" id="loadingBackBtn" type="button" aria-label="목록으로 돌아가기" onClick={() => goBlogList()}>
+            <button className="icon-btn prj-btn" id="loadingBackBtn" type="button" aria-label={t('blogBackToListAria') || '목록으로 돌아가기'} onClick={() => goBlogList()}>
               ←
             </button>
           </header>
           <p className="list-status post-loading-text" id="postLoadingText" role="status" aria-live="polite">
-            글을 불러오는 중…
+            {t('blogLoading') || '글을 불러오는 중…'}
           </p>
         </section>
       ) : null}
@@ -1462,28 +1472,28 @@ export default function BlogView() {
 
       {/* ✨ 공유 카드 모달 — src/lib/blogShareCard.js 가 이 root 안의 요소를 조작한다 */}
       <div ref={shareRootRef} data-testid="blog-share-root">
-        <div className="sc-backdrop" id="shareBackdrop" role="dialog" aria-modal="true" aria-label="공유 카드">
+        <div className="sc-backdrop" id="shareBackdrop" role="dialog" aria-modal="true" aria-label={t('blogShareCard') || '공유 카드'}>
           <div className="sc-sheet" id="scSheet">
             <div className="sc-head">
-              <h2 className="sc-title">공유 카드</h2>
+              <h2 className="sc-title">{t('blogShareCard') || '공유 카드'}</h2>
               <button type="button" className="sc-close prj-btn" id="scCloseBtn" aria-label={t('close') || '닫기'}>
                 ✕
               </button>
             </div>
             <div className="sc-preview-wrap">
               <div className="sc-preview-frame">
-                <img className="sc-preview" id="scPreviewImg" alt="여백의 기록 공유 카드 미리보기" hidden />
+                <img className="sc-preview" id="scPreviewImg" alt={t('blogShareCardPreviewAlt') || '여백의 기록 공유 카드 미리보기'} hidden />
                 <div className="sc-loading" id="scLoading">
-                  카드 만드는 중…
+                  {t('blogShareCardMaking') || '카드 만드는 중…'}
                 </div>
               </div>
             </div>
             <div className="sc-actions">
               <button type="button" className="sc-btn sc-btn-primary prj-btn" id="scShareBtn">
-                공유하기
+                {t('blogShareCardShare') || '공유하기'}
               </button>
               <button type="button" className="sc-btn prj-btn" id="scSaveBtn">
-                카드 저장 (PNG)
+                {t('blogShareCardSavePng') || '카드 저장 (PNG)'}
               </button>
             </div>
           </div>

@@ -275,9 +275,9 @@ export default function WriteView() {
   const [viewMode, setViewMode] = useState<ViewMode>('loading');
   const [mode, setMode] = useState<WriteMode>(() => (editId ? 'edit' : 'new'));
   const [editPost, setEditPost] = useState<EssayPost | null>(null);
-  const [missing, setMissing] = useState<{ title: string; desc: string; canSwitch: boolean }>({
-    title: '글을 찾을 수 없어요',
-    desc: '이미 지워졌거나 주소가 바뀐 글일 수 있어요.',
+  const [missing, setMissing] = useState<{ titleKey: string; descKey: string; canSwitch: boolean }>({
+    titleKey: 'postMissingTitle',
+    descKey: 'writeMissingDesc',
     canSwitch: false,
   });
 
@@ -489,26 +489,26 @@ export default function WriteView() {
   const showMissing = useCallback((status: string) => {
     if (status === 'static') {
       setMissing({
-        title: '기본 글은 고칠 수 없어요',
-        desc: '여백의 기록에 처음 올라간 기본 글은 이 화면에서 수정하거나 삭제할 수 없어요.',
+        titleKey: 'writeStaticTitle',
+        descKey: 'writeStaticDesc',
         canSwitch: false,
       });
     } else if (status === 'not-owner') {
       setMissing({
-        title: '이 글은 고칠 수 없어요',
-        desc: '작성자 계정으로 로그인했을 때만 고칠 수 있어요.',
+        titleKey: 'writeNotOwnerTitle',
+        descKey: 'writeNotOwnerDesc',
         canSwitch: true,
       });
     } else if (status === 'unavailable' || status === 'permission-denied' || status === 'timeout' || status === 'offline' || status === 'error') {
       setMissing({
-        title: '지금은 글을 불러올 수 없어요',
-        desc: '네트워크 연결이나 권한 때문에 이 글을 열지 못했어요. 잠시 뒤 다시 열어 주세요.',
+        titleKey: 'writeUnavailableTitle',
+        descKey: 'writeUnavailableDesc',
         canSwitch: false,
       });
     } else {
       setMissing({
-        title: '글을 찾을 수 없어요',
-        desc: '이미 지워졌거나 주소가 바뀐 글일 수 있어요.',
+        titleKey: 'postMissingTitle',
+        descKey: 'writeMissingDesc',
         canSwitch: false,
       });
     }
@@ -588,7 +588,7 @@ export default function WriteView() {
     loadedUidRef.current = uid;
     loadedEditRef.current = editId || null;
     setFormError('');
-    setMissing({ title: '글을 찾을 수 없어요', desc: '이미 지워졌거나 주소가 바뀐 글일 수 있어요.', canSwitch: false });
+    setMissing({ titleKey: 'postMissingTitle', descKey: 'writeMissingDesc', canSwitch: false });
 
     if (editId) {
       setMode('edit');
@@ -839,16 +839,22 @@ export default function WriteView() {
 
   /* ── 공개 범위 순환토글 ────────────────────────────────────────────── */
   const isPub = vis === 'public';
-  const visSample = isPub ? '🌐 모두보기' : '🔒 나만보기';
+  const visSample = isPub ? t('postMenuPublic') || '🌐 모두보기' : t('postMenuPrivate') || '🔒 나만보기';
   const visDesc = isPub
-    ? '여백의 기록에 올라가 누구나 읽을 수 있어요 · 언제든 바꿀 수 있어요'
-    : '로그인한 나만 볼 수 있어요 · 언제든 모두보기로 바꿀 수 있어요';
-  const visState = isPub ? '모두' : '나만';
+    ? t('writeVisPublicDesc') || '여백의 기록에 올라가 누구나 읽을 수 있어요 · 언제든 바꿀 수 있어요'
+    : t('writeVisPrivateDesc') || '로그인한 나만 볼 수 있어요 · 언제든 모두보기로 바꿀 수 있어요';
+  const visState = isPub ? t('writeVisStatePublic') || '모두' : t('writeVisStatePrivate') || '나만';
 
-  const accountHint = user?.email ? '🔐 ' + user.email + ' 계정으로 발행돼요' : '🔐 로그인한 계정으로 발행돼요';
+  const accountHint = user?.email
+    ? t('writeAccountHint', { email: user.email }) || '🔐 ' + user.email + ' 계정으로 발행돼요'
+    : t('writeAccountHintLogin') || '🔐 로그인한 계정으로 발행돼요';
   const editHint =
     mode === 'edit' && editPost
-      ? '🔐 ' + (user?.email || '내 계정') + ' 계정의 글 · 저장하면 ' + (vis === 'public' ? '🌐 모두보기' : '🔒 나만보기') + '로 저장돼요'
+      ? t('writeEditHint', {
+          email: user?.email || t('writeMyAccount') || '내 계정',
+          vis: vis === 'public' ? t('postMenuPublic') || '🌐 모두보기' : t('postMenuPrivate') || '🔒 나만보기',
+        }) ||
+        '🔐 ' + (user?.email || '내 계정') + ' 계정의 글 · 저장하면 ' + (vis === 'public' ? '🌐 모두보기' : '🔒 나만보기') + '로 저장돼요'
       : '';
 
   /* ── 인라인 이미지 파생 상태 ────────────────────────────────────────── */
@@ -1168,7 +1174,7 @@ export default function WriteView() {
       return;
     }
     if (!uid) {
-      setFormError('로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
+      setFormError(t('writeErrLoginRequired') || '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
       openAuth({ forced: true, reason: 'write' });
       return;
     }
@@ -1176,7 +1182,7 @@ export default function WriteView() {
     const bd = body.replace(/^\s+|\s+$/g, '');
     const au = author.trim();
     if (!ttl) {
-      setFormError('제목을 적어 주세요.');
+      setFormError(t('bucketTitleRequired') || '제목을 적어 주세요.');
       try {
         titleRef.current?.focus();
       } catch {
@@ -1185,7 +1191,7 @@ export default function WriteView() {
       return;
     }
     if (!bd) {
-      setFormError('본문을 적어 주세요.');
+      setFormError(t('writeBodyRequired') || '본문을 적어 주세요.');
       try {
         if (bodyRef.current) {
           bodyRef.current.focus();
@@ -1199,7 +1205,7 @@ export default function WriteView() {
       return;
     }
     if (!au) {
-      setFormError('닉네임을 적어 주세요.');
+      setFormError(t('writeAuthorRequired') || '닉네임을 적어 주세요.');
       try {
         authorRef.current?.focus();
       } catch {
@@ -1208,15 +1214,18 @@ export default function WriteView() {
       return;
     }
     if (ttl.length > LIMITS.title) {
-      setFormError('제목은 ' + LIMITS.title + '자까지 쓸 수 있어요.');
+      setFormError(t('writeTitleTooLong', { max: LIMITS.title }) || '제목은 ' + LIMITS.title + '자까지 쓸 수 있어요.');
       return;
     }
     if (bd.length > LIMITS.body) {
-      setFormError('본문은 ' + LIMITS.body.toLocaleString('en-US') + '자까지 쓸 수 있어요.');
+      setFormError(
+        t('writeBodyTooLong', { max: LIMITS.body.toLocaleString('en-US') }) ||
+          '본문은 ' + LIMITS.body.toLocaleString('en-US') + '자까지 쓸 수 있어요.',
+      );
       return;
     }
     if (au.length > LIMITS.author) {
-      setFormError('닉네임은 ' + LIMITS.author + '자까지 쓸 수 있어요.');
+      setFormError(t('writeAuthorTooLong', { max: LIMITS.author }) || '닉네임은 ' + LIMITS.author + '자까지 쓸 수 있어요.');
       return;
     }
 
@@ -1267,19 +1276,19 @@ export default function WriteView() {
             draftTimerRef.current = null;
           }
           void deleteDraft(draftKey);
-          showToast('긴 글을 발행했어요', { type: 'success' });
+          showToast(t('writePublishedToast') || '긴 글을 발행했어요', { type: 'success' });
           openPost(res.post.id);
         })
         .catch((err: unknown) => {
           setSaving(false);
-          setFormError((err as Error)?.message || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+          setFormError((err as Error)?.message || t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
         });
       return;
     }
 
     const post = editPostRef.current;
     if (!post || post.authorUid !== uid) {
-      setFormError('이 글의 작성자만 수정할 수 있어요.');
+      setFormError(t('writeErrOwnerOnly') || '이 글의 작성자만 수정할 수 있어요.');
       return;
     }
     setSaving(true);
@@ -1317,16 +1326,22 @@ export default function WriteView() {
           draftTimerRef.current = null;
         }
         void deleteDraft(draftKey);
-        showToast('수정 내용을 저장했어요', { type: 'success' });
+        showToast(t('writeSavedEditToast') || '수정 내용을 저장했어요', { type: 'success' });
         openPost(res.post.id);
       })
       .catch((err: unknown) => {
         setSaving(false);
-        setFormError((err as Error)?.message || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        setFormError((err as Error)?.message || t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       });
   };
 
-  const saveLabel = saving ? (mode === 'new' ? '발행하는 중…' : '저장하는 중…') : mode === 'new' ? '발행하기' : '수정 저장';
+  const saveLabel = saving
+    ? mode === 'new'
+      ? t('fireflyPublishing') || '발행하는 중…'
+      : t('fireflySavingEdit') || '저장하는 중…'
+    : mode === 'new'
+      ? t('fireflyPublish') || '발행하기'
+      : t('fireflySaveEdit') || '수정 저장';
 
   /* ── PR #52: 컴팩트 이모지 팔레트 — 스냅샷 자리에 삽입 · 포커스/커서 복원 · 닫기 ── */
   const focusInputAt = useCallback((target: HTMLElement | null, pos?: number) => {
@@ -1535,16 +1550,16 @@ export default function WriteView() {
           className="back-pill prj-btn"
           id="backLink"
           href="?view=blog"
-          aria-label="여백의 기록 목록으로 돌아가기"
+          aria-label={t('writeBackListAria') || '여백의 기록 목록으로 돌아가기'}
           onClick={(event) => {
             event.preventDefault();
             goBlogList();
           }}
         >
-          ← 목록
+          {t('writeBackList') || '← 목록'}
         </a>
         <h1 className="write-title" id="writeTitle" data-testid="write-title">
-          {editId ? '✍️ 글 고치기' : t('writeTitle') || '✍️ 긴 글 쓰기'}
+          {editId ? t('writeEditTitle') || '✍️ 글 고치기' : t('writeTitle') || '✍️ 긴 글 쓰기'}
         </h1>
         <button
           className="icon-btn more-menu-btn prj-btn"
@@ -1562,22 +1577,22 @@ export default function WriteView() {
 
       {viewMode === 'loading' ? (
         <p className="load-status" id="loadStatus" role="status">
-          {signedIn ? '글을 불러오는 중…' : '로그인을 확인하는 중…'}
+          {signedIn ? t('writeLoading') || '글을 불러오는 중…' : t('bucketChecking') || '로그인을 확인하는 중…'}
         </p>
       ) : null}
 
       {/* 글을 찾지 못했을 때 · 수정 권한 없음 */}
       {viewMode === 'missing' ? (
-        <section id="missingView" aria-label="글 없음" data-testid="missing-view">
+        <section id="missingView" aria-label={t('writeMissingAria') || '글 없음'} data-testid="missing-view">
           <div className="fw-card missing-card">
             <p className="gate-lock" aria-hidden="true">
               📄
             </p>
             <h2 className="gate-title" id="missingTitle">
-              {missing.title}
+              {t(missing.titleKey)}
             </h2>
             <p className="gate-desc" id="missingDesc">
-              {missing.desc}
+              {t(missing.descKey)}
             </p>
             <a
               className="save-btn prj-btn prj-btn-primary"
@@ -1588,7 +1603,7 @@ export default function WriteView() {
                 goBlogList();
               }}
             >
-              ← 여백의 기록으로
+              {t('writeBackToBlog') || '← 여백의 기록으로'}
             </a>
             {missing.canSwitch ? (
               <button
@@ -1599,7 +1614,7 @@ export default function WriteView() {
                   void auth.signOut();
                 }}
               >
-                다른 계정으로 로그인
+                {t('writeSwitchAccount') || '다른 계정으로 로그인'}
               </button>
             ) : null}
           </div>
@@ -1615,14 +1630,14 @@ export default function WriteView() {
             data-lexical-focused={lexicalFocused ? '1' : '0'}
           >
             <label className="sr-label" htmlFor="titleInput">
-              제목 (최대 120자)
+              {t('writeTitleLabel') || '제목 (최대 120자)'}
             </label>
             <input
               className="fw-title"
               id="titleInput"
               type="text"
               maxLength={120}
-              placeholder="제목"
+              placeholder={t('writeTitlePh') || '제목'}
               autoComplete="off"
               enterKeyHint="next"
               data-testid="write-title-input"
@@ -1632,7 +1647,7 @@ export default function WriteView() {
             />
             <div className="fw-rule" aria-hidden="true" />
             <label className="sr-label" htmlFor={lexicalMode ? undefined : 'bodyInput'}>
-              본문 (최대 20,000자)
+              {t('writeBodyLabel') || '본문 (최대 20,000자)'}
             </label>
             {lexicalMode ? (
               <Suspense
@@ -1645,9 +1660,9 @@ export default function WriteView() {
                   ref={lexicalHandleRef}
                   initialPlainText={body}
                   initialLexicalJson={bodyLexical || undefined}
-                  placeholder="오늘의 여백을 천천히 적어 보세요"
+                  placeholder={t('writeBodyPh') || '오늘의 여백을 천천히 적어 보세요'}
                   maxLength={LIMITS.body}
-                  ariaLabel="본문 (최대 20,000자)"
+                  ariaLabel={t('writeBodyLabel') || '본문 (최대 20,000자)'}
                   className="fw-lexical"
                   onChange={handleLexicalChange}
                   onFocusChange={setLexicalFocused}
@@ -1678,7 +1693,7 @@ export default function WriteView() {
                 className="fw-body"
                 id="bodyInput"
                 maxLength={20000}
-                placeholder="오늘의 여백을 천천히 적어 보세요"
+                placeholder={t('writeBodyPh') || '오늘의 여백을 천천히 적어 보세요'}
                 spellCheck={false}
                 data-testid="write-body-input"
                 ref={bodyRef}
@@ -1873,13 +1888,13 @@ export default function WriteView() {
 
           <div className="fw-row">
             <label className="fw-field" htmlFor="authorInput">
-              <span className="fw-label">닉네임</span>
+              <span className="fw-label">{t('writeAuthorLabel') || '닉네임'}</span>
               <input
                 className="fw-input"
                 id="authorInput"
                 type="text"
                 maxLength={30}
-                placeholder="이름 또는 별명"
+                placeholder={t('writeAuthorPh') || '이름 또는 별명'}
                 autoComplete="nickname"
                 data-testid="write-author-input"
                 ref={authorRef}
@@ -1905,7 +1920,7 @@ export default function WriteView() {
             id="visToggle"
             data-vis={vis}
             data-testid="vis-toggle"
-            aria-label={isPub ? '공개 범위: 모두보기 (누르면 나만보기)' : '공개 범위: 나만보기 (누르면 모두보기)'}
+            aria-label={isPub ? t('writeVisPublicAria') || '공개 범위: 모두보기 (누르면 나만보기)' : t('writeVisPrivateAria') || '공개 범위: 나만보기 (누르면 모두보기)'}
             onClick={() => setVis(vis === 'public' ? 'private' : 'public')}
           >
             <span className="vis-main">
