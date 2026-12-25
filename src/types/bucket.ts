@@ -82,6 +82,15 @@ export const BUCKET_SMART_TEXT_FIELDS = [
 
 export type BucketSmartTextField = (typeof BUCKET_SMART_TEXT_FIELDS)[number];
 
+/**
+ * PR #79 — S.M.A.R.T. 텍스트 4필드의 `LexicalForThreeLines (mode="compact")` 직렬화 JSON.
+ *  · 키는 `specific` · `measurable` · `actionable` · `reasonable` (Time 은 구조화 `<input>` 유지 → 제외).
+ *  · 기존 평문 `smart.{field}` 는 **1급 필드로 그대로 유지**한다 — 명사 토큰 · 검색 · `countSmartFilled` ·
+ *    기존 평문-only 레코드와 100% 호환. 이 값은 서식(굵게·기울임·이모지 꾸미기)을 보존하는 선택 필드다.
+ *  · 구버전 레코드에는 없을 수 있다(없으면 평문 `smart[field]` 로 초기 표시).
+ */
+export type BucketSmartLexical = Partial<Record<BucketSmartTextField, string>>;
+
 /** 모두 빈 문자열인 S.M.A.R.T. 기본값 */
 export function emptyBucketSmart(): BucketSmart {
   return {
@@ -164,6 +173,8 @@ export interface BucketItem {
   priority: TimesheetPriority;
   /** S.M.A.R.T. 지표 5종 */
   smart: BucketSmart;
+  /** PR #79 — S.M.A.R.T. 4칸의 Lexical compact JSON (평문 `smart` 와 함께 저장 · 구버전 레코드에는 없을 수 있다) */
+  smartLexical?: BucketSmartLexical;
   /** `title` + `plainText` + `smart` 4개 텍스트 필드의 `tokenizeNouns` 결과 (중복 제거) */
   tokens: string[];
   /** ms epoch */
@@ -186,6 +197,8 @@ export interface BucketItemInput {
   status?: TimesheetStatus;
   priority?: TimesheetPriority;
   smart?: Partial<BucketSmart>;
+  /** PR #79 — S.M.A.R.T. 4칸 Lexical compact JSON (필드 단위 병합 · 빈 문자열/잘못된 JSON 은 제거) */
+  smartLexical?: BucketSmartLexical;
   /** 새 항목의 생성 시각(ms epoch) 덮어쓰기 — 기본 현재 시각 */
   createdAt?: number;
   /** `done` 전환 시 완료 시각 덮어쓰기 — 기본 현재 시각 */

@@ -1,5 +1,5 @@
 /**
- * 🪣 버킷리스트 편집 — 독립 페이지 (PR #78)
+ * 🪣 버킷리스트 편집 — 독립 페이지 (PR #78 → PR #79)
  *
  *  · 라우트: `?view=bucket-edit` (새 항목) · `?view=bucket-edit&id={id}` (수정) · `/bucket-edit.html`
  *    (routing.ts · App.tsx lazy 청크 · `AppContext.goBucketEdit(id)`). write 뷰의 `?edit=` 와 섞이지 않는다.
@@ -17,10 +17,25 @@
  *  · 기존 기능 100% 보존: 제목 · 유연한 `targetYear`(비우면 S.M.A.R.T. Time 연도 자동 연동) ·
  *      기표 5종 & 우선순위 A/B/C 1탭 순환 · `LexicalForThreeLines (mode="compact")` · 접이식 S.M.A.R.T. 5칸 ·
  *      수정 모드 2탭 인라인 삭제 · 라이트/다크 · 비로그인 `AuthModal(forced: true)` 잠금.
+ *  · PR #79 — 본문 + S·M·A·R 4칸 모두 `LexicalForThreeLines (mode="compact")` + ✨ 이모지 꾸미기(EmojiPopup):
+ *      - 공용 `EmojiPopup` **단 1개**를 마운트하고 `decorateTargetRef`(선택 범위/현재 블록 스냅샷) +
+ *        `decorateFieldRef`(어느 에디터: body | specific | measurable | actionable | reasonable)로 추적한다.
+ *      - `onDecorateRequest` → `captureDecorateTarget()` → `blur()` → 선택 범위(없으면 현재 블록) 글을 프리필로
+ *        EmojiPopup 오픈 → 적용 시 그 에디터의 `replaceDecorateTarget()`(HISTORY_PUSH_TAG → ↶/↷ 실행 취소 참여).
+ *      - S·M·A·R 각 칸은 평문 `smart[field]`(1급 필드) + `smartLexical[field]`(서식 JSON, 선택)을 함께 유지한다
+ *        — 명사 토큰 · 검색 · `countSmartFilled` 100% 호환. 평문-only 구버전 레코드는 `smart[field]` 로 안전하게 초기 표시.
+ *      - `T · Time` 은 기존 구조화 `<input>`(`YYYY` / `YYYY-MM` / `YYYY-MM-DD`) 그대로.
+ *      - iOS 키보드 방지(포커스 시 `scrollIntoView({ block: 'center' })` · `--kb-inset` · `max(16px, …)`)는 4칸에도 동일 적용.
  *  · 저장/삭제가 끝나면 목록(`?view=bucket`)으로 돌아간다 — 목록 미니 대시보드가 즉시 갱신된다.
  */
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import EmojiPopup from '../components/common/EmojiPopup';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
+import type {
+  LexicalDecorateTarget,
+  LexicalForThreeLinesChangePayload,
+  LexicalForThreeLinesHandle,
+} from '../components/editor/LexicalForThreeLines';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { deleteBucketItem, getBucketItem, saveBucketItem } from '../lib/bucketStore';
@@ -34,14 +49,20 @@ import {
   nextTimesheetStatus,
   type BucketSmart,
   type BucketSmartField,
+  type BucketSmartLexical,
+  type BucketSmartTextField,
   type TimesheetPriority,
   type TimesheetStatus,
 } from '../types/bucket';
 import '../styles/bucket.css';
 
 type Phase = 'checking' | 'locked' | 'ready';
+/** PR #79 — ✨ 이모지 꾸미기 대상 에디터 구분 */
+type DecorateField = 'body' | BucketSmartTextField;
 
 const BUCKET_BODY_MAX_LENGTH = 2000;
+/** PR #79 — S·M·A·R 4칸 최대 글자 수(기존 평문 input 의 maxLength 240 그대로) */
+const BUCKET_SMART_MAX_LENGTH = 240;
 /** PR #78: 포커스 후 스크롤 재정렬 지연(ms) — iOS 가상 키보드가 올라온 뒤(약 180~260ms)에 맞춘다 */
 const FOCUS_SCROLL_DELAY_MS = 220;
 /** PR #78: Lexical 편집기는 툴바가 함께 떠서 조금 더 기다렸다가 가운데로 */
@@ -52,7 +73,7 @@ const VIEWPORT_SETTLE_MS = 260;
 const DELETE_ARM_MS = 4000;
 
 const SMART_TEXT_FIELDS: ReadonlyArray<{
-  field: Exclude<BucketSmartField, 'targetTime'>;
+  field: BucketSmartTextField;
   labelKey: string;
   placeholderKey: string;
   testId: string;
@@ -116,7 +137,12 @@ export default function BucketEditView() {
   const [draftStatus, setDraftStatus] = useState<TimesheetStatus>('planned');
   const [draftPriority, setDraftPriority] = useState<TimesheetPriority>(null);
   const [smart, setSmart] = useState<BucketSmart>(() => emptyBucketSmart());
+  /** PR #79 — S·M·A·R 4칸 Lexical compact JSON (평문 `smart` 와 함께 저장) */
+  const [smartLexical, setSmartLexical] = useState<BucketSmartLexical>({});
   const [smartOpen, setSmartOpen] = useState(false);
+  /** PR #79 — ✨ 이모지 꾸미기 팝업(공용 EmojiPopup 단 1개) */
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [decorateField, setDecorateField] = useState<DecorateField | null>(null);
   const [initialBody, setInitialBody] = useState<{ plainText: string; lexicalJson: string }>({
     plainText: '',
     lexicalJson: '',
@@ -129,6 +155,13 @@ export default function BucketEditView() {
   const rootRef = useRef<HTMLElement | null>(null);
   const lexicalWrapRef = useRef<HTMLDivElement | null>(null);
   const scrollTimerRef = useRef<number | null>(null);
+
+  /* ── PR #79: Lexical 핸들 ref · ✨ 이모지 꾸미기 대상 추적 ─────────────────── */
+  const bodyHandleRef = useRef<LexicalForThreeLinesHandle | null>(null);
+  const smartHandleRefs = useRef<Partial<Record<BucketSmartTextField, LexicalForThreeLinesHandle | null>>>({});
+  const smartWrapRefs = useRef<Partial<Record<BucketSmartTextField, HTMLDivElement | null>>>({});
+  const decorateTargetRef = useRef<LexicalDecorateTarget | null>(null);
+  const decorateFieldRef = useRef<DecorateField | null>(null);
 
   const statusLabel = useCallback(
     (s: TimesheetStatus): string => {
@@ -168,6 +201,7 @@ export default function BucketEditView() {
       setDraftStatus('planned');
       setDraftPriority(null);
       setSmart(nextSmart);
+      setSmartLexical({});
       setSmartOpen(false);
       setInitialBody({ plainText: '', lexicalJson: '' });
       bodyRef.current = { plainText: '', lexicalJson: '' };
@@ -192,6 +226,7 @@ export default function BucketEditView() {
         setDraftStatus(item.status);
         setDraftPriority(item.priority);
         setSmart(nextSmart);
+        setSmartLexical({ ...(item.smartLexical ?? {}) });
         setSmartOpen(countSmartFilled(nextSmart) > 0);
         setInitialBody({ plainText: item.plainText, lexicalJson: item.lexicalJson });
         bodyRef.current = { plainText: item.plainText, lexicalJson: item.lexicalJson };
@@ -296,6 +331,58 @@ export default function BucketEditView() {
     setSmart((prev) => ({ ...prev, [field]: value }));
   }, []);
 
+  /* ── PR #79: S·M·A·R compact Lexical 변경 → 평문(1급) + 서식 JSON 함께 갱신 ── */
+  const handleSmartLexicalChange = useCallback(
+    (field: BucketSmartTextField, payload: LexicalForThreeLinesChangePayload) => {
+      const plain = payload.plainText;
+      setSmart((prev) => (prev[field] === plain ? prev : { ...prev, [field]: plain }));
+      setSmartLexical((prev) => {
+        if (plain.trim() === '') {
+          if (!(field in prev)) return prev;
+          const next = { ...prev };
+          delete next[field];
+          return next;
+        }
+        if (prev[field] === payload.lexicalJson) return prev;
+        return { ...prev, [field]: payload.lexicalJson };
+      });
+    },
+    [],
+  );
+
+  /* ── PR #79: ✨ 이모지 꾸미기 — 새로 마운트한 공용 EmojiPopup 하나로 5개 에디터를 전부 처리 ── */
+  const openDecorate = useCallback((field: DecorateField) => {
+    const handle = field === 'body' ? bodyHandleRef.current : smartHandleRefs.current[field];
+    if (!handle) return;
+    const target = handle.captureDecorateTarget();
+    if (!target) return;
+    handle.blur();
+    decorateTargetRef.current = target;
+    decorateFieldRef.current = field;
+    setDecorateField(field);
+    setEmojiOpen(true);
+  }, []);
+
+  const closeDecorate = useCallback(() => {
+    setEmojiOpen(false);
+    setDecorateField(null);
+    decorateTargetRef.current = null;
+    decorateFieldRef.current = null;
+  }, []);
+
+  const applyDecorate = useCallback((out: string) => {
+    const target = decorateTargetRef.current;
+    const field = decorateFieldRef.current;
+    if (field && target) {
+      const handle = field === 'body' ? bodyHandleRef.current : smartHandleRefs.current[field];
+      handle?.replaceDecorateTarget(target, out);
+    }
+    setEmojiOpen(false);
+    setDecorateField(null);
+    decorateTargetRef.current = null;
+    decorateFieldRef.current = null;
+  }, []);
+
   /* ── 저장 (생성/수정) → 목록(`?view=bucket`) 복귀 ─────────────────────── */
   const handleSave = useCallback(async () => {
     if (saving || phase !== 'ready' || !formReady) return;
@@ -340,6 +427,7 @@ export default function BucketEditView() {
         status: draftStatus,
         priority: draftPriority,
         smart: { ...smart },
+        smartLexical: { ...smartLexical },
       });
       setDeleteArmed(false);
       showToast(t('bucketSavedToast') || '버킷리스트에 저장했어요', { type: 'success' });
@@ -356,6 +444,7 @@ export default function BucketEditView() {
     title,
     targetYearInput,
     smart,
+    smartLexical,
     bucketId,
     draftStatus,
     draftPriority,
@@ -391,6 +480,8 @@ export default function BucketEditView() {
   const smartFilled = countSmartFilled(smart);
   const showForm = phase === 'ready' && !notFound && formReady;
   const saveDisabled = phase !== 'ready' || !!notFound || !formReady || saving;
+  const decorateText =
+    decorateField && decorateTargetRef.current ? decorateTargetRef.current.text : undefined;
 
   return (
     <section
@@ -561,6 +652,7 @@ export default function BucketEditView() {
             <div className="bk-lexical" data-testid="bucket-lexical" ref={lexicalWrapRef}>
               <Suspense fallback={<div className="bk-lexical-fallback" aria-hidden="true" />}>
                 <LazyLexicalForThreeLines
+                  ref={bodyHandleRef}
                   mode="compact"
                   compactToolbarHideDelay={280}
                   initialPlainText={initialBody.plainText}
@@ -579,6 +671,7 @@ export default function BucketEditView() {
                       lexicalJson: payload.lexicalJson,
                     };
                   }}
+                  onDecorateRequest={() => openDecorate('body')}
                 />
               </Suspense>
             </div>
@@ -611,20 +704,48 @@ export default function BucketEditView() {
             {smartOpen ? (
               <div className="bk-smart-panel" id="bucketSmartPanel" data-testid="bucket-smart-panel">
                 {SMART_TEXT_FIELDS.map((cfg) => (
-                  <label key={cfg.field} className="bk-field bk-smart-field">
+                  <div
+                    key={cfg.field}
+                    className="bk-field bk-smart-field bk-smart-lexical-field"
+                    data-testid={cfg.testId}
+                    data-field={cfg.field}
+                  >
                     <span className="bk-field-label">{t(cfg.labelKey) || cfg.fallbackLabel}</span>
-                    <input
-                      type="text"
-                      className="bk-input"
-                      data-testid={cfg.testId}
-                      value={smart[cfg.field]}
-                      onChange={(event) => updateSmart(cfg.field, event.target.value)}
-                      onFocus={(event) => keepFieldVisible(event.currentTarget)}
-                      placeholder={t(cfg.placeholderKey) || cfg.fallbackPh}
-                      maxLength={240}
-                      autoComplete="off"
-                    />
-                  </label>
+                    <div
+                      className="bk-smart-lexical"
+                      data-testid={`${cfg.testId}-lexical`}
+                      ref={(el) => {
+                        smartWrapRefs.current[cfg.field] = el;
+                      }}
+                    >
+                      <Suspense fallback={<div className="bk-smart-lexical-fallback" aria-hidden="true" />}>
+                        <LazyLexicalForThreeLines
+                          ref={(handle) => {
+                            smartHandleRefs.current[cfg.field] = handle;
+                          }}
+                          mode="compact"
+                          compactToolbarHideDelay={280}
+                          initialPlainText={smart[cfg.field]}
+                          initialLexicalJson={smartLexical[cfg.field] || undefined}
+                          placeholder={t(cfg.placeholderKey) || cfg.fallbackPh}
+                          maxLength={BUCKET_SMART_MAX_LENGTH}
+                          ariaLabel={t(cfg.labelKey) || cfg.fallbackLabel}
+                          className="bk-smart-lexical-editor"
+                          typingFxEnabled={typingFxEnabled}
+                          onFocusChange={(focused) => {
+                            if (focused) {
+                              keepFieldVisible(
+                                smartWrapRefs.current[cfg.field] ?? null,
+                                LEXICAL_SCROLL_DELAY_MS,
+                              );
+                            }
+                          }}
+                          onChange={(payload) => handleSmartLexicalChange(cfg.field, payload)}
+                          onDecorateRequest={() => openDecorate(cfg.field)}
+                        />
+                      </Suspense>
+                    </div>
+                  </div>
                 ))}
                 <label className="bk-field bk-smart-field">
                   <span className="bk-field-label">
@@ -672,6 +793,15 @@ export default function BucketEditView() {
           {t('bucketLoading') || '불러오는 중…'}
         </p>
       ) : null}
+
+      {/* ✨ 이모지 꾸미기 — 공용 EmojiPopup 단 1개. 어떤 에디터(body | S·M·A·R)에서 눌렀는지 decorateFieldRef 로 추적 */}
+      <EmojiPopup
+        open={emojiOpen}
+        initialText={decorateText}
+        title={t('emojiDecoTitle') || '✨ 이모지 꾸미기'}
+        onClose={closeDecorate}
+        onApply={applyDecorate}
+      />
     </section>
   );
 }
