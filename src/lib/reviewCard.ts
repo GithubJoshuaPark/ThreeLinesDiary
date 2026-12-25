@@ -10,11 +10,10 @@
  *
  *  캔버스에 그리는 그림이라 React 컴포넌트와 분리해 순수 함수 모듈로 둔다.
  */
-import { FACE_KEY, MILESTONES, readItem } from './diaryStorage';
+import { FACE_KEY, MILESTONES, labelOfDate as sharedLabelOfDate, readItem } from './diaryStorage';
 import type { AnnualReport, CalendarStats, DiaryHighlight, Milestone } from '../types/diary';
 
 const DEFAULT_FACE = './icon-192.png';
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const FALLBACK_FONT_STACK = "'Gaegu', 'Pretendard', -apple-system, sans-serif";
 const WATERMARK_FONT =
   "700 24px 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
@@ -23,17 +22,9 @@ function pad2(n: number): string {
   return (n < 10 ? '0' : '') + n;
 }
 
+/** PR #81 — 요일 배열 중복 제거: 공용 `diaryStorage.labelOfDate`(ko 기본) 재사용 */
 function labelOfDate(d: Date): string {
-  return (
-    String(d.getFullYear()).slice(-2) +
-    '.' +
-    pad2(d.getMonth() + 1) +
-    '.' +
-    pad2(d.getDate()) +
-    ' (' +
-    WEEKDAYS[d.getDay()] +
-    ')'
-  );
+  return sharedLabelOfDate(d, 'ko');
 }
 
 function dateFromKey(dk: string): Date {

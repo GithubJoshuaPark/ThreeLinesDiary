@@ -17,6 +17,7 @@ import type {
   AppRoute,
   AppView,
   AuthModalMode,
+  AuthReason,
   I18nMeta,
   I18nSource,
   Theme,
@@ -51,7 +52,21 @@ import type {
  */
 
 export type { AppView, Theme, UiLang, ToastMessage, ToastType, AppRoute, AuthModalMode };
+export type { AuthReason };
 export { THEME_STORAGE_KEY } from '../lib/diaryStorage';
+
+/** PR #81 — UI 언어 영속화 키 (`tld_lang` · 'ko' | 'en' | 'ja' · 기본 'ko') */
+export const LANG_STORAGE_KEY = 'tld_lang';
+
+function readStoredLang(): UiLang {
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === 'ko' || saved === 'en' || saved === 'ja') return saved;
+  } catch {
+    /* localStorage 사용 불가 → 기본 한국어 */
+  }
+  return 'ko';
+}
 
 /** `beforeinstallprompt` 이벤트 — 표준 TS DOM 타입에 없어 직접 정의한다 (PR #19). */
 export interface BeforeInstallPromptEvent extends Event {
@@ -84,9 +99,11 @@ export interface I18nState {
 }
 
 export interface OpenAuthOptions {
-  /** 필수 로그인 가드(닫기 불가 + 목록 돌아가기 링크) */
+  /** 필수 로그인 가드(닫기 불가 + 돌아가기 링크) */
   forced?: boolean;
   mode?: AuthModalMode;
+  /** PR #81 — 강제 가드 사유: write(긴 글 · 기본) | timesheet | bucket */
+  reason?: AuthReason;
 }
 
 export interface NavigateOptions {
@@ -155,6 +172,7 @@ export interface AppContextValue {
   // 공통 로그인 모달
   isAuthOpen: boolean;
   authForced: boolean;
+  authReason: AuthReason;
   authInitialMode: AuthModalMode;
   openAuth: (opts?: OpenAuthOptions) => void;
   closeAuth: (force?: boolean) => void;
@@ -212,8 +230,22 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const prevRouteRef = useRef(route);
 
   const { theme, isDark, setTheme, toggleTheme } = useTheme();
-  const [lang, setLang] = useState<UiLang>('ko');
+  const [lang, setLangState] = useState<UiLang>(readStoredLang);
   const i18nHook = useRtdbI18n(lang);
+
+  // PR #81 — UI 언어를 `tld_lang` 에 저장하고 <html lang> 을 사전 언어 키와 동기화한다.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      /* 저장이 막혀도 이번 화면의 언어는 유지한다 */
+    }
+  }, [lang]);
+
+  const setLang = useCallback((next: UiLang) => {
+    if (next === 'ko' || next === 'en' || next === 'ja') setLangState(next);
+  }, []);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [moreShare, setMoreShareState] = useState<(() => void) | null>(null);
   const setMoreShare = useCallback((fn: (() => void) | null) => {
@@ -227,6 +259,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authForced, setAuthForced] = useState(false);
+  const [authReason, setAuthReason] = useState<AuthReason>('write');
   const [authInitialMode, setAuthInitialMode] = useState<AuthModalMode>('login');
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -313,6 +346,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     setIsMoreOpen(false);
     setIsPwaInstallOpen(false);
     setAuthForced(!!opts?.forced);
+    setAuthReason(opts?.reason || 'write');
     setAuthInitialMode(opts?.mode || 'login');
     setIsAuthOpen(true);
   }, []);
@@ -322,6 +356,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       // 강제 모드(글쓰기)에서는 인증 완료(force) 전까지 닫지 않는다.
       if (authForced && !force) return;
       setAuthForced(false);
+      setAuthReason('write');
       setIsAuthOpen(false);
     },
     [authForced],
@@ -362,7 +397,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
 
   const cycleLang = useCallback((): UiLang => {
     let next: UiLang = 'en';
-    setLang((prev) => {
+    setLangState((prev) => {
       next = UI_LANGS[(UI_LANGS.indexOf(prev) + 1) % UI_LANGS.length];
       return next;
     });
@@ -418,6 +453,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       if (next.view !== cur.view) {
         setIsAuthOpen(false);
         setAuthForced(false);
+        setAuthReason('write');
       }
       // 다음 navigate 가 같은 틱에 이어져도 최신 라우트를 보도록 즉시 반영
       routeRef.current = next;
@@ -468,6 +504,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       setIsPwaInstallOpen(false);
       setIsAuthOpen(false);
       setAuthForced(false);
+      setAuthReason('write');
       try {
         window.scrollTo(0, 0);
       } catch {
@@ -569,6 +606,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       promptNativeInstall,
       isAuthOpen,
       authForced,
+      authReason,
       authInitialMode,
       openAuth,
       closeAuth,
@@ -616,6 +654,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       promptNativeInstall,
       isAuthOpen,
       authForced,
+      authReason,
       authInitialMode,
       openAuth,
       closeAuth,

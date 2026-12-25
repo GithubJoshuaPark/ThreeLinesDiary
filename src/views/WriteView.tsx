@@ -390,7 +390,7 @@ export default function WriteView() {
     if (!user) {
       setViewMode('loading');
       loadedUidRef.current = null;
-      if (!authForced) openAuth({ forced: true });
+      if (!authForced) openAuth({ forced: true, reason: 'write' });
     }
   }, [auth.state.ready, user, authForced, openAuth]);
 
@@ -1168,7 +1168,7 @@ export default function WriteView() {
     }
     if (!uid) {
       setFormError('로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
-      openAuth({ forced: true });
+      openAuth({ forced: true, reason: 'write' });
       return;
     }
     const ttl = title.trim();

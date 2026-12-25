@@ -11,6 +11,7 @@ import ExportSheet from '../components/diary/ExportSheet';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
+import { fontNameOf } from '../hooks/useFontSelect';
 import PrjBtnStyle from '../lib/prjBtnStyle';
 import { installAudioUnlock } from '../lib/audioGate';
 
@@ -117,7 +118,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       >
         <span className="app-more-label">{t('moreFont') || '글씨체 고르기'}</span>
         <span className="app-more-state" data-testid="more-font-state">
-          {font.currentFont.name}
+          {fontNameOf(font.currentFont, t)}
         </span>
         <span className="app-more-chev" aria-hidden="true">
           ›

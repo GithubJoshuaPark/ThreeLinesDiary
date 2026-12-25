@@ -165,7 +165,7 @@ function googleCalendarUrl(lines: [string, string, string], sourceDateKey: strin
 }
 
 export default function ExportSheet({ open, onClose, activeDateKey, today, lines, flush }: ExportSheetProps) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [status, setStatus] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickStatus, setPickStatus] = useState('');
@@ -188,7 +188,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
 
   const l3 = (lines[2] || '').trim();
   const nextKey = addDaysKey(activeDateKey || today, 1);
-  const nextLabel = labelOfDate(dateFromKey(nextKey));
+  const nextLabel = labelOfDate(dateFromKey(nextKey), lang);
   const priority = priorityParts(lines);
   const firstLine = priority.firstLine;
   const icsLine = l3 ? `${nextLabel} 08:30–09:00 · ${priorityPreview(firstLine, priority.extraCount)}` : '';
@@ -196,7 +196,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
 
   const collect = () => {
     flush();
-    return collectAllEntries();
+    return collectAllEntries(lang);
   };
 
   return (
@@ -368,7 +368,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
                 const srcKey = activeDateKey || today;
                 const nk = addDaysKey(srcKey, 1);
                 triggerDownload('three-lines-diary-priority-' + nk + '.ics', buildPriorityIcs(lines, srcKey), 'text/calendar;charset=utf-8');
-                setStatus(labelOfDate(dateFromKey(nk)) + ' 08:30 캘린더 일정 파일을 만들었어요 ✓');
+                setStatus(labelOfDate(dateFromKey(nk), lang) + ' 08:30 캘린더 일정 파일을 만들었어요 ✓');
                 setPickerOpen(false);
               }}
             >

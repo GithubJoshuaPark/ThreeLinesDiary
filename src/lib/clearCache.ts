@@ -8,6 +8,7 @@
  */
 import { PickleImageCache } from './imageCache';
 
+/** PR #81 — 표시 토스트는 i18n `clearCacheToast`(MoreSheet)를 쓴다. 아래 상수는 한국어 기본값(호환용). */
 export const CLEAR_CACHE_TOAST = '캐시를 비우고 새로고침합니다';
 
 export async function clearScreenCache(flush?: () => void): Promise<void> {

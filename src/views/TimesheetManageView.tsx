@@ -67,6 +67,7 @@ export default function TimesheetManageView() {
     isMoreOpen,
     openAuth,
     authForced,
+    lang,
     t,
   } = useApp();
   const auth = useAuthContext();
@@ -90,7 +91,7 @@ export default function TimesheetManageView() {
     if (!auth.state.ready) return;
     if (!uid) {
       setPhase('locked');
-      if (!authForced) openAuth({ forced: true });
+      if (!authForced) openAuth({ forced: true, reason: 'timesheet' });
     }
   }, [auth.state.ready, uid, authForced, openAuth]);
 
@@ -284,7 +285,7 @@ export default function TimesheetManageView() {
             type="button"
             className="ts-btn ts-login-btn save-btn prj-btn prj-btn-primary"
             data-testid="timesheet-manage-login-btn"
-            onClick={() => openAuth({ forced: true })}
+            onClick={() => openAuth({ forced: true, reason: 'timesheet' })}
           >
             {t('timesheetLoginBtn') || '로그인'}
           </button>
@@ -444,7 +445,7 @@ export default function TimesheetManageView() {
           {groups.length > 0 ? (
             <div className="tm-results" data-testid="tm-results" role="list">
               {groups.map((group) => {
-                const dateLabel = labelOfDate(dateFromKey(group.dateKey));
+                const dateLabel = labelOfDate(dateFromKey(group.dateKey), lang);
                 return (
                   <section
                     key={group.dateKey}

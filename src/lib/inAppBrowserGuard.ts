@@ -15,6 +15,7 @@ export interface InAppInfo {
   ua: string;
 }
 
+/** PR #81 — 복사 토스트는 i18n(`inappCopyOk` · `inappCopyFail`)으로 표시한다. 아래 상수는 한국어 기본값(호환용). */
 export const COPY_OK_MSG = '링크를 복사했어요 — Safari·Chrome에 붙여넣어 열어 주세요';
 export const COPY_FAIL_MSG = '복사에 실패했어요 — 주소를 길게 눌러 복사해 주세요';
 

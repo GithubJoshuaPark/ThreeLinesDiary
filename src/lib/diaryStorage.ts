@@ -19,6 +19,7 @@ import type {
   DiaryStatus,
   Milestone,
   PastDiaryItem,
+  UiLang,
 } from '../types/diary';
 
 export const THEME_STORAGE_KEY = 'tld_theme';
@@ -37,6 +38,25 @@ export const STATUS_LABEL: Record<DiaryStatus, string> = {
   cancel: '취소',
   '': '기본',
 };
+
+/* PR #81 — 요일·상태 라벨 다국어 공용 헬퍼 (ko · en · ja) */
+const WEEKDAYS: Record<UiLang, readonly string[]> = {
+  ko: ['일', '월', '화', '수', '목', '금', '토'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  ja: ['日', '月', '火', '水', '木', '金', '土'],
+};
+const STATUS_LABELS: Record<UiLang, Record<DiaryStatus, string>> = {
+  ko: STATUS_LABEL,
+  en: { done: 'Done', doing: 'In progress', carry: 'Carried over', cancel: 'Cancelled', '': 'Default' },
+  ja: { done: '完了', doing: '進行中', carry: '持ち越し', cancel: 'キャンセル', '': '基本' },
+};
+
+export function statusLabel(status: DiaryStatus | string, lang: UiLang = 'ko'): string {
+  const table = STATUS_LABELS[lang] || STATUS_LABELS.ko;
+  const key = (status || '') as DiaryStatus;
+  return table[key] ?? '';
+}
+
 export const MILESTONES: readonly Milestone[] = [
   { emoji: '🌱', days: 3 },
   { emoji: '🔥', days: 7 },
@@ -44,7 +64,6 @@ export const MILESTONES: readonly Milestone[] = [
   { emoji: '👑', days: 30 },
   { emoji: '🏆', days: 60 },
 ];
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function pad2(n: number): string {
@@ -59,8 +78,9 @@ export function todayKey(): string {
   return keyOfDate(new Date());
 }
 
-export function labelOfDate(d: Date): string {
-  return String(d.getFullYear()).slice(-2) + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + WEEKDAYS[d.getDay()] + ')';
+export function labelOfDate(d: Date, lang: UiLang = 'ko'): string {
+  const names = WEEKDAYS[lang] || WEEKDAYS.ko;
+  return String(d.getFullYear()).slice(-2) + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + names[d.getDay()] + ')';
 }
 
 export function storageKey(dateKey: string, n: 1 | 2 | 3): string {
@@ -82,12 +102,12 @@ export function addDaysKey(dk: string, delta: number): string {
   return keyOfDate(d);
 }
 
-export function formatPastDate(dateKey: string): string {
+export function formatPastDate(dateKey: string, lang: UiLang = 'ko'): string {
   const p = dateKey.split('-');
   if (p.length !== 3) return dateKey;
   const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
   if (isNaN(d.getTime())) return dateKey;
-  return labelOfDate(d);
+  return labelOfDate(d, lang);
 }
 
 /* ── PR #49: localStorage 저장 실패 알림 이벤트 ──
@@ -370,7 +390,7 @@ export function collectIndexableDates(): string[] {
 }
 
 /* 전체 내보내기·백업용 목록 — 기존 collectAllEntries 모양 */
-export function collectAllEntries(): DiaryEntry[] {
+export function collectAllEntries(lang: UiLang = 'ko'): DiaryEntry[] {
   const dates: Record<string, Partial<Record<1 | 2 | 3, string>>> = {};
   try {
     for (let i = 0; i < window.localStorage.length; i++) {
@@ -394,7 +414,7 @@ export function collectAllEntries(): DiaryEntry[] {
     .reverse()
     .map((dk) => ({
       date: dk,
-      label: formatPastDate(dk),
+      label: formatPastDate(dk, lang),
       lines: [dates[dk][1] || '', dates[dk][2] || '', dates[dk][3] || ''] as [string, string, string],
     }));
 }

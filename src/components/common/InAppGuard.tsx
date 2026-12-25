@@ -1,13 +1,6 @@
 import { useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import {
-  COPY_FAIL_MSG,
-  COPY_OK_MSG,
-  absUrl,
-  buildExternalUrl,
-  copyUrl,
-  detectInApp,
-} from '../../lib/inAppBrowserGuard';
+import { absUrl, buildExternalUrl, copyUrl, detectInApp } from '../../lib/inAppBrowserGuard';
 
 /**
  * InAppGuard — 인앱 브라우저 안내 배너 (라이브 `assets/inapp-browser-guard.js` renderBanner 이관 · Step 3)
@@ -17,6 +10,7 @@ import {
  *   · Android — `🌐 외부 브라우저로 열기`(kakaotalk:// 또는 intent://) + `🔗 링크 복사`
  *   · iOS     — `🔗 링크 복사` + "우측 하단 ··· → Safari로 열기" 안내
  *  일반 브라우저에서는 아무것도 렌더하지 않는다.
+ *  PR #81 — 배너 문구·버튼·복사 토스트는 i18n(`t('inapp*')`, ko/en/ja)으로 읽는다.
  */
 export interface InAppGuardProps {
   /** 안내할 URL — 기본 현재 주소 */
@@ -26,37 +20,33 @@ export interface InAppGuardProps {
 }
 
 export default function InAppGuard({ url, userAgent }: InAppGuardProps) {
-  const { showToast } = useApp();
+  const { showToast, t } = useApp();
   const info = useMemo(() => detectInApp(userAgent), [userAgent]);
   const href = useMemo(() => absUrl(url), [url]);
 
   if (!info.isInApp) return null;
 
-  const texts =
+  const title = t('inappTitle') || '📱 인앱 브라우저에서 열려 있어요';
+  const desc =
     info.os === 'ios'
-      ? {
-          title: '📱 인앱 브라우저에서 열려 있어요',
-          desc: 'Google 로그인은 외부 브라우저(Safari)에서만 돼요. 이메일/비밀번호 로그인은 여기서 바로 가능해요.',
-          hint: '아이폰: 우측 하단 ··· → Safari로 열기',
-        }
+      ? t('inappDescIos') || 'Google 로그인은 외부 브라우저(Safari)에서만 돼요. 이메일/비밀번호 로그인은 여기서 바로 가능해요.'
       : info.os === 'android'
-        ? {
-            title: '📱 인앱 브라우저에서 열려 있어요',
-            desc: 'Google 로그인은 외부 브라우저(Chrome)에서만 돼요. 이메일/비밀번호 로그인은 여기서 바로 가능해요.',
-            hint: info.app === 'KAKAOTALK' ? '버튼이 안 열리면 우측 하단 ··· → 기본 브라우저로 열기' : '',
-          }
-        : {
-            title: '📱 인앱 브라우저에서 열려 있어요',
-            desc: 'Google 로그인이 막힐 수 있어요. 외부 브라우저로 열거나 링크를 복사해 주세요.',
-            hint: '',
-          };
+        ? t('inappDescAndroid') ||
+          'Google 로그인은 외부 브라우저(Chrome)에서만 돼요. 이메일/비밀번호 로그인은 여기서 바로 가능해요.'
+        : t('inappDescOther') || 'Google 로그인이 막힐 수 있어요. 외부 브라우저로 열거나 링크를 복사해 주세요.';
+  const hint =
+    info.os === 'ios'
+      ? t('inappHintIos') || '아이폰: 우측 하단 ··· → Safari로 열기'
+      : info.os === 'android' && info.app === 'KAKAOTALK'
+        ? t('inappHintAndroidKakao') || '버튼이 안 열리면 우측 하단 ··· → 기본 브라우저로 열기'
+        : '';
 
   const external = info.os === 'android' ? buildExternalUrl(href, userAgent) : '';
 
   return (
     <div className="inapp-guard" role="note" data-testid="inapp-guard">
-      <p className="inapp-guard-title">{texts.title}</p>
-      <p className="inapp-guard-desc">{texts.desc}</p>
+      <p className="inapp-guard-title">{title}</p>
+      <p className="inapp-guard-desc">{desc}</p>
       <div className="inapp-guard-actions">
         {external ? (
           <a
@@ -72,7 +62,7 @@ export default function InAppGuard({ url, userAgent }: InAppGuardProps) {
               }
             }}
           >
-            🌐 외부 브라우저로 열기
+            {t('inappOpenExternal') || '🌐 외부 브라우저로 열기'}
           </a>
         ) : null}
         <button
@@ -80,17 +70,17 @@ export default function InAppGuard({ url, userAgent }: InAppGuardProps) {
           className="inapp-guard-btn inapp-guard-copy"
           onClick={() => {
             void copyUrl(href).then((ok) => {
-              showToast(ok ? COPY_OK_MSG : COPY_FAIL_MSG, {
+              showToast(ok ? t('inappCopyOk') || '링크를 복사했어요' : t('inappCopyFail') || '복사에 실패했어요', {
                 type: ok ? 'success' : 'warning',
                 duration: 3400,
               });
             });
           }}
         >
-          🔗 링크 복사
+          {t('inappCopyLink') || '🔗 링크 복사'}
         </button>
       </div>
-      {texts.hint ? <p className="inapp-guard-hint">{texts.hint}</p> : null}
+      {hint ? <p className="inapp-guard-hint">{hint}</p> : null}
     </div>
   );
 }

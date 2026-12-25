@@ -133,6 +133,7 @@ export default function TimesheetView() {
     isMoreOpen,
     openAuth,
     authForced,
+    lang,
     t,
     typingFxEnabled,
   } = useApp();
@@ -266,7 +267,7 @@ export default function TimesheetView() {
     if (!auth.state.ready) return;
     if (!uid) {
       setPhase('locked');
-      if (!authForced) openAuth({ forced: true });
+      if (!authForced) openAuth({ forced: true, reason: 'timesheet' });
     }
   }, [auth.state.ready, uid, authForced, openAuth]);
 
@@ -533,7 +534,7 @@ export default function TimesheetView() {
     goDate(minDateKey);
   }, [minDateKey, goDate, triggerFlip]);
 
-  const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey)), [dateKey]);
+  const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey), lang), [dateKey, lang]);
 
   /* ── 기표·우선순위 1탭 순환 — 즉시 저장 ───────────────────────────────── */
   const applyStatus = useCallback(
@@ -864,7 +865,7 @@ export default function TimesheetView() {
             type="button"
             className="ts-btn ts-login-btn save-btn prj-btn prj-btn-primary"
             data-testid="timesheet-login-btn"
-            onClick={() => openAuth({ forced: true })}
+            onClick={() => openAuth({ forced: true, reason: 'timesheet' })}
           >
             {t('timesheetLoginBtn') || '로그인'}
           </button>

@@ -8,7 +8,7 @@ import {
   labelOfDate,
   pad2,
   MILESTONES,
-  STATUS_LABEL,
+  statusLabel,
 } from '../../lib/diaryStorage';
 import type { DayMark } from '../../types/diary';
 
@@ -48,7 +48,7 @@ export default function CalendarSheet({
   onOpenMonthlyReview,
   escapeSuspended = false,
 }: CalendarSheetProps) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [view, setView] = useState<{ y: number; m: number }>(() => {
     const d = dateFromKey(activeDateKey || today);
     return { y: d.getFullYear(), m: d.getMonth() };
@@ -128,29 +128,41 @@ export default function CalendarSheet({
     >
       <div className="fs-sheet cal-sheet">
         <div className="fs-head">
-          <h2 className="fs-title">📅 달력</h2>
+          <h2 className="fs-title">{t('calendarHeadTitle') || '📅 달력'}</h2>
           <button type="button" className="fs-close prj-btn" id="calCloseBtn" aria-label={t('close') || '닫기'} onClick={onClose}>
             {t('close') || '닫기'}
           </button>
         </div>
 
-        <button type="button" className={`mission-bar${mission ? ' is-set' : ''}`} id="missionBtn" aria-label={mission ? `내 가치관(사명): ${mission}` : '내 가치관(사명) 한 문장 적기'} onClick={onOpenMission}>
+        <button type="button" className={`mission-bar${mission ? ' is-set' : ''}`} id="missionBtn" aria-label={
+            mission
+              ? t('calendarMissionAria', { mission }) || `내 가치관(사명): ${mission}`
+              : t('calendarMissionEmptyAria') || '내 가치관(사명) 한 문장 적기'
+          }
+          onClick={onOpenMission}
+        >
           <span className="ms-ico" aria-hidden="true">
             🧭
           </span>
           <span className="ms-txt" id="missionBtnText">
-            {mission || '가치관(사명) 한 문장 적기'}
+            {mission || t('calendarMissionEmpty') || '가치관(사명) 한 문장 적기'}
           </span>
         </button>
 
         <p className="cal-summary" id="calSummary" data-testid="cal-summary">
-          {calM + 1}월 {stats.written}일 작성 · 연속 {stats.currentStreak}일
+          {t('calendarSummary', { month: calM + 1, days: stats.written, streak: stats.currentStreak }) ||
+            `${calM + 1}월 ${stats.written}일 작성 · 연속 ${stats.currentStreak}일`}
         </p>
         <p className="cal-week-summary" id="calWeekSummary">
-          📊 이번 주 {stats.recorded}/7 · ✓ {stats.cDone} · → {stats.cCarry} · ● {stats.cDoing}
+          {t('calendarWeekSummary', {
+            recorded: stats.recorded,
+            done: stats.cDone,
+            carry: stats.cCarry,
+            doing: stats.cDoing,
+          }) || `📊 이번 주 ${stats.recorded}/7 · ✓ ${stats.cDone} · → ${stats.cCarry} · ● ${stats.cDoing}`}
         </p>
 
-        <div className="streak-badges" id="streakBadges" aria-label="연속 기록 배지">
+        <div className="streak-badges" id="streakBadges" aria-label={t('calendarStreakAria') || '연속 기록 배지'}>
           {MILESTONES.map((ms) => {
             const on = stats.bestStreak >= ms.days;
             return (
@@ -159,38 +171,42 @@ export default function CalendarSheet({
                 className={`streak-pill${on ? ' is-on' : ''}`}
                 data-days={ms.days}
                 data-unlocked={on ? 'true' : 'false'}
-                aria-label={`${ms.emoji} ${ms.days}일 연속 ${on ? '달성' : '잠김'}`}
+                aria-label={
+                  on
+                    ? t('calendarBadgeAriaOn', { emoji: ms.emoji, days: ms.days }) || `${ms.emoji} ${ms.days}일 연속 달성`
+                    : t('calendarBadgeAriaOff', { emoji: ms.emoji, days: ms.days }) || `${ms.emoji} ${ms.days}일 연속 잠김`
+                }
               >
                 <span className="sp-emo" aria-hidden="true">
                   {ms.emoji}
                 </span>
-                <span>{ms.days}일</span>
+                <span>{t('calendarDaysCount', { days: ms.days }) || `${ms.days}일`}</span>
               </span>
             );
           })}
-          <span className="streak-best">최고 {stats.bestStreak}일</span>
+          <span className="streak-best">{t('calendarBestStreak', { days: stats.bestStreak }) || `최고 ${stats.bestStreak}일`}</span>
         </div>
 
         <div className="cal-nav">
-          <button type="button" className="cal-nav-btn prj-btn" id="calPrevBtn" aria-label="이전 달" data-testid="cal-prev" onClick={prevMonth}>
+          <button type="button" className="cal-nav-btn prj-btn" id="calPrevBtn" aria-label={t('calendarPrevMonth') || '이전 달'} data-testid="cal-prev" onClick={prevMonth}>
             ‹
           </button>
           <span className="cal-month" id="calMonthLabel" data-testid="cal-month">
             {calY}.{pad2(calM + 1)}
           </span>
-          <button type="button" className="cal-nav-btn prj-btn" id="calNextBtn" aria-label="다음 달" data-testid="cal-next" onClick={nextMonth}>
+          <button type="button" className="cal-nav-btn prj-btn" id="calNextBtn" aria-label={t('calendarNextMonth') || '다음 달'} data-testid="cal-next" onClick={nextMonth}>
             ›
           </button>
         </div>
 
         <div className="cal-week-head" aria-hidden="true">
-          <span className="sun">일</span>
-          <span>월</span>
-          <span>화</span>
-          <span>수</span>
-          <span>목</span>
-          <span>금</span>
-          <span className="sat">토</span>
+          <span className="sun">{t('weekdaySun') || '일'}</span>
+          <span>{t('weekdayMon') || '월'}</span>
+          <span>{t('weekdayTue') || '화'}</span>
+          <span>{t('weekdayWed') || '수'}</span>
+          <span>{t('weekdayThu') || '목'}</span>
+          <span>{t('weekdayFri') || '금'}</span>
+          <span className="sat">{t('weekdaySat') || '토'}</span>
         </div>
 
         <div className="cal-grid" id="calGrid" data-testid="cal-grid">
@@ -210,10 +226,14 @@ export default function CalendarSheet({
             else if (m.status === 'carry') dotKind = 'lavender';
             else if (m.status === 'cancel') dotKind = 'cancel';
             else if (m.diary) dotKind = 'mint';
+            const cellStatus = m.status ? statusLabel(m.status, lang) : '';
             const aria =
-              labelOfDate(dateFromKey(dk)) +
-              (m.diary ? ' · 일기 있음' : '') +
-              (m.status ? ' · 우선순위 ' + (STATUS_LABEL[m.status] || '') : '');
+              labelOfDate(dateFromKey(dk), lang) +
+              (m.diary ? ' · ' + (t('calendarCellDiary') || '일기 있음') : '') +
+              (m.status
+                ? ' · ' +
+                  (t('calendarCellPriority', { status: cellStatus }) || '우선순위 ' + cellStatus)
+                : '');
             return (
               <button
                 key={dk}
@@ -235,16 +255,16 @@ export default function CalendarSheet({
 
         <div className="cal-legend">
           <span className="cal-legend-item">
-            <span className="cal-dot mint" /> 일기
+            <span className="cal-dot mint" /> {t('calendarLegendDiary') || '일기'}
           </span>
           <span className="cal-legend-item">
-            <span className="cal-dot gold" /> 완료
+            <span className="cal-dot gold" /> {t('calendarLegendDone') || '완료'}
           </span>
           <span className="cal-legend-item">
-            <span className="cal-dot emerald" /> 진행
+            <span className="cal-dot emerald" /> {t('calendarLegendDoing') || '진행'}
           </span>
           <span className="cal-legend-item">
-            <span className="cal-dot lavender" /> 이월
+            <span className="cal-dot lavender" /> {t('calendarLegendCarry') || '이월'}
           </span>
         </div>
 
@@ -256,7 +276,7 @@ export default function CalendarSheet({
             data-testid="monthly-review-open"
             onClick={() => onOpenMonthlyReview(calY, calM)}
           >
-            ✨ 이 달 회고 카드
+            {t('calendarMonthlyReview') || '✨ 이 달 회고 카드'}
           </button>
         ) : null}
       </div>
