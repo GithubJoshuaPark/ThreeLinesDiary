@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 37,
-  "updatedAt": "2026-12-24T23:14:01+09:00",
+  "version": 38,
+  "updatedAt": "2026-12-25T09:25:23+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -16,6 +16,7 @@
       "faceChange": "얼굴 바꾸기",
       "dateCalendar": "날짜 · 달력 열기",
       "backToday": "오늘로 ↩",
+      "backFirst": "처음으로",
       "pastDiary": "지난 일기",
       "exportBtn": "내보내기",
       "blogLink": "긴 글",
@@ -263,6 +264,7 @@
       "faceChange": "Change face",
       "dateCalendar": "Date · Open calendar",
       "backToday": "Today ↩",
+      "backFirst": "First",
       "pastDiary": "Past diary",
       "exportBtn": "Export",
       "blogLink": "Essays",
@@ -510,6 +512,7 @@
       "faceChange": "顔を変える",
       "dateCalendar": "日付・カレンダーを開く",
       "backToday": "今日へ ↩",
+      "backFirst": "最初へ",
       "pastDiary": "過去の日記",
       "exportBtn": "エクスポート",
       "blogLink": "長文",
