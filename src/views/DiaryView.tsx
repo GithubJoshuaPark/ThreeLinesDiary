@@ -157,6 +157,8 @@ export default function DiaryView() {
     setMoreShare,
     typingFxEnabled,
     goTimesheet,
+    route,
+    navigate,
   } = useApp();
   const diary = useDiaryContext();
   const auth = useAuthContext();
@@ -173,6 +175,17 @@ export default function DiaryView() {
     dayMarks,
     revision,
   } = diary;
+
+  /* ── PR #75: 타임시트 `← 세 줄` 이 넘기는 `?date=YYYY-MM-DD` — 그 날짜 카드로 열고 URL 을 깨끗이 되돌린다 ──
+   *  · 유효한 날짜면 `setActiveDate` 로 그 날짜를 열고 `navigate(replace)` 로 쿼리의 `date` 를 지운다.
+   *  · 없거나 잘못된 날짜면 아무 것도 하지 않는다(기존처럼 오늘 카드). */
+  const routeDateKey =
+    route.view === 'diary' && route.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(route.dateKey) ? route.dateKey : null;
+  useEffect(() => {
+    if (!routeDateKey) return;
+    setActiveDate(routeDateKey);
+    navigate({ view: 'diary', postId: null, editId: null }, { replace: true });
+  }, [routeDateKey, setActiveDate, navigate]);
 
   const [faceSrc, setFaceSrc] = useState<string>(() => readItem(FACE_KEY) || DEFAULT_FACE);
   const [calendarOpen, setCalendarOpen] = useState(false);

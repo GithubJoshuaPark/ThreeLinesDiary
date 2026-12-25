@@ -147,7 +147,7 @@ export default function PastView() {
             id="pastBackBtn"
             data-testid="past-back"
             aria-label={t('pastPageBack') || '일기'}
-            onClick={goDiary}
+            onClick={() => goDiary()}
           >
             <span aria-hidden="true">←</span>
             <span>{t('pastPageBack') || '일기'}</span>

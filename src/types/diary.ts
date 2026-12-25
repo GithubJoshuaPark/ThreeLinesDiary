@@ -40,7 +40,7 @@ export interface AppRoute {
   postId: string | null;
   /** write 수정 글 id (`?edit=`) */
   editId: string | null;
-  /** PR #72: 타임시트 날짜 키 (`?date=YYYY-MM-DD`) — timesheet 뷰에서만 쓴다 */
+  /** PR #72 · PR #75: 날짜 키 (`?date=YYYY-MM-DD`) — timesheet 뷰의 날짜 · diary 뷰가 바로 열 날짜 */
   dateKey?: string | null;
   /** PR #72: 타임시트 스크롤·포커스 대상 시각 (`?h=HH`, 0..23) */
   hour?: number | null;

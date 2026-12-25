@@ -98,6 +98,10 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
         hour: parseHourParam(params.get('h')),
       };
     }
+    if (view === 'diary') {
+      /* PR #75: 타임시트 `← 세 줄` 이 넘기는 `?date=YYYY-MM-DD` — 유효하지 않으면 null(오늘로 연다) */
+      return { view, postId: null, editId: null, dateKey: parseDateKeyParam(params.get('date')) };
+    }
     return { view, postId: null, editId: null };
   }
 
@@ -125,7 +129,8 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
     return { view: 'blog', postId: null, editId: null };
   }
 
-  return { view: 'diary', postId: null, editId: null };
+  /* PR #75: `?date=YYYY-MM-DD` 만 붙은 일기 직링크도 그 날짜 카드로 연다(없거나 잘못되면 오늘) */
+  return { view: 'diary', postId: null, editId: null, dateKey: parseDateKeyParam(params.get('date')) };
 }
 
 /** `/index.html` · `/blog.html` · `/write.html` · `/timesheet.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
@@ -153,8 +158,11 @@ export function buildRouteUrl(
     if (typeof route.hour === 'number') params.set('h', String(route.hour));
   } else if (route.view === 'timesheet-manage') {
     params.set('view', 'timesheet-manage');
+  } else if (route.view === 'diary' && route.dateKey) {
+    /* PR #75: 타임시트에서 `← 세 줄` 로 날짜를 들고 오는 동안에만 `?date=` 를 남긴다 — DiaryView 가 소비한 뒤 지운다 */
+    params.set('date', route.dateKey);
   }
-  // diary — 쿼리 파라미터 없음
+  // diary — 날짜 힌트가 없으면 쿼리 파라미터 없음
 
   const qs = params.toString();
   let pathname = String(location.pathname || '/');

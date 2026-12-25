@@ -104,7 +104,8 @@ export interface AppContextValue {
   openPost: (id: string) => void;
   goBlogList: () => void;
   openWrite: (editId?: string | null) => void;
-  goDiary: () => void;
+  /** PR #75: 일기 뷰로 이동 — dateKey 를 넘기면 그 날짜 카드로 바로 연다 (`?date=YYYY-MM-DD`) */
+  goDiary: (dateKey?: string | null) => void;
   goPast: () => void;
   /** PR #72: 타임시트 뷰로 이동 (`?view=timesheet&date=YYYY-MM-DD&h=HH`) */
   goTimesheet: (dateKey?: string | null, hour?: number | null) => void;
@@ -377,6 +378,10 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       if (view === 'write') {
         next.editId = partial.editId !== undefined ? partial.editId : cur.view === 'write' ? cur.editId : null;
       }
+      if (view === 'diary') {
+        /* PR #75: 일기 뷰 날짜 힌트 — dateKey 를 넘길 때만 `?date=` 를 들고 간다 */
+        next.dateKey = partial.dateKey ?? null;
+      }
       if (view === 'timesheet') {
         /* PR #72: 타임시트 날짜·시각 — 날짜를 바꿀 때 시각 힌트(hour)는 기본 초기화 */
         if (partial.dateKey !== undefined) {
@@ -416,7 +421,11 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const openPost = useCallback((id: string) => navigate({ view: 'blog', postId: id, editId: null }), [navigate]);
   const goBlogList = useCallback(() => navigate({ view: 'blog', postId: null, editId: null }), [navigate]);
   const openWrite = useCallback((editId?: string | null) => navigate({ view: 'write', postId: null, editId: editId || null }), [navigate]);
-  const goDiary = useCallback(() => navigate({ view: 'diary', postId: null, editId: null }), [navigate]);
+  const goDiary = useCallback(
+    (dateKey?: string | null) =>
+      navigate({ view: 'diary', postId: null, editId: null, dateKey: dateKey ?? null }),
+    [navigate],
+  );
   const goPast = useCallback(() => navigate({ view: 'past', postId: null, editId: null }), [navigate]);
   const goTimesheet = useCallback(
     (dateKey?: string | null, hour?: number | null) =>

@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 40,
-  "updatedAt": "2026-12-25T12:00:45+09:00",
+  "version": 41,
+  "updatedAt": "2026-12-25T13:23:31+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -285,7 +285,9 @@
       "timesheetManageEmptyNoData": "아직 타임시트 기록이 없어요. 오늘 시트에 첫 기록을 남겨 보세요.",
       "timesheetManageEmptyNoMatch": "검색 조건에 맞는 기록이 없어요. 필터를 바꾸거나 초기화해 보세요.",
       "timesheetManageOpenToday": "오늘 타임시트 열기",
-      "timesheetManageLoginRequired": "타임시트 기록은 로그인한 사용자만 볼 수 있어요."
+      "timesheetManageLoginRequired": "타임시트 기록은 로그인한 사용자만 볼 수 있어요.",
+      "timesheetTitleNamed": "{{name}}님 타임시트",
+      "timesheetBackFirst": "처음으로"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -563,7 +565,9 @@
       "timesheetManageEmptyNoData": "No timesheet entries yet. Add your first entry to today's sheet.",
       "timesheetManageEmptyNoMatch": "No entries match these filters. Try changing or resetting them.",
       "timesheetManageOpenToday": "Open today's timesheet",
-      "timesheetManageLoginRequired": "Timesheet entries are visible after you log in."
+      "timesheetManageLoginRequired": "Timesheet entries are visible after you log in.",
+      "timesheetTitleNamed": "{{name}}'s Timesheet",
+      "timesheetBackFirst": "First"
     },
     "ja": {
       "appTitle": "三行",
@@ -841,7 +845,9 @@
       "timesheetManageEmptyNoData": "まだタイムシートの記録がありません。今日のシートに最初の記録を残してみましょう。",
       "timesheetManageEmptyNoMatch": "条件に合う記録がありません。フィルターを変えるかリセットしてみてください。",
       "timesheetManageOpenToday": "今日のタイムシートを開く",
-      "timesheetManageLoginRequired": "タイムシートの記録はログインしたユーザーだけが閲覧できます。"
+      "timesheetManageLoginRequired": "タイムシートの記録はログインしたユーザーだけが閲覧できます。",
+      "timesheetTitleNamed": "{{name}}さんのタイムシート",
+      "timesheetBackFirst": "最初へ"
     }
   }
 }

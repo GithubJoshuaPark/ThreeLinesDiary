@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
@@ -17,7 +18,8 @@ import {
   pad2,
   todayKey,
 } from '../lib/diaryStorage';
-import { getTimesheetDay, saveTimesheetSlot } from '../lib/timesheetStore';
+import { getTimesheetDay, listTimesheetDates, saveTimesheetSlot } from '../lib/timesheetStore';
+import { playPageFlipSound } from '../lib/typingPulse';
 import {
   TIMESHEET_STATUS_META,
   nextTimesheetPriority,
@@ -53,6 +55,33 @@ const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
 const DAY_HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06..23
 const SAVE_DEBOUNCE_MS = 500;
 const COMPACT_MAX_LENGTH = 500;
+
+/** PR #75: 수평 스와이프 판정 — |dx| > 60px 이고 |dx| > |dy| * 1.5 인 명확한 수평 제스처만 날짜를 넘긴다 */
+const SWIPE_MIN_PX = 60;
+const SWIPE_AXIS_RATIO = 1.5;
+/** PR #75: 스와이프 슬라이드/페이드 전환 시간(ms) — CSS `ts-slide-in-*` 와 같은 값 */
+const SLIDE_MS = 220;
+
+type SlideDir = 'prev' | 'next';
+type SwipeKind = 'touch' | 'mouse';
+
+interface TsSwipeStart {
+  x: number;
+  y: number;
+  kind: SwipeKind;
+  id: number;
+  /** 제스처 시작 시점의 텍스트 선택 길이 — 늘어났으면 글자 선택 드래그로 보고 스와이프를 무시한다 */
+  sel0: number;
+}
+
+function currentSelectionLength(): number {
+  try {
+    const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
+    return sel ? sel.toString().trim().length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function emptySlot(hour: number): TimesheetSlot {
   return {
@@ -118,6 +147,11 @@ export default function TimesheetView() {
   const dateKeyRef = useRef(dateKey);
   dateKeyRef.current = dateKey;
 
+  /* ── PR #75: 가장 이른 타임시트 날짜 · 스와이프 슬라이드 방향 · 스와이프 시작점 ── */
+  const [minDateKey, setMinDateKey] = useState<string | null>(null);
+  const [slideDir, setSlideDir] = useState<SlideDir | null>(null);
+  const swipeStartRef = useRef<TsSwipeStart | null>(null);
+
   /* 현재 시각(30초마다 갱신) — 오늘 판정 · 현재 시각 행 민트 글로우 · 자동 스크롤 */
   const [now, setNow] = useState<Date>(() => new Date());
   useEffect(() => {
@@ -129,6 +163,8 @@ export default function TimesheetView() {
   const isToday = dateKey === today;
 
   const [phase, setPhase] = useState<Phase>('checking');
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const [slots, setSlots] = useState<Record<number, TimesheetSlot>>({});
   const slotsRef = useRef<Record<number, TimesheetSlot>>({});
   const [dayTokens, setDayTokens] = useState<string[]>([]);
@@ -297,6 +333,33 @@ export default function TimesheetView() {
     [flushAllPending],
   );
 
+  /* ── PR #75: 가장 이른 타임시트 날짜(`minDateKey`) — `<< 처음으로` 노출 판단 ── */
+  useEffect(() => {
+    if (!auth.state.ready || !uid) {
+      setMinDateKey(null);
+      return undefined;
+    }
+    let cancelled = false;
+    listTimesheetDates()
+      .then((list) => {
+        if (cancelled) return;
+        setMinDateKey(list.length > 0 ? list[list.length - 1] : null);
+      })
+      .catch(() => {
+        if (!cancelled) setMinDateKey(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.ready, uid, dateKey, savedAt]);
+
+  /* ── PR #75: 스와이프 슬라이드 전환은 목록이 다시 그려진 뒤 한 번만 재생한다 ── */
+  useEffect(() => {
+    if (phase !== 'ready' || !slideDir) return undefined;
+    const id = window.setTimeout(() => setSlideDir(null), SLIDE_MS + 200);
+    return () => window.clearTimeout(id);
+  }, [phase, slideDir, dateKey]);
+
   /* ── 오늘 날짜로 열면 현재 시각(hh24) 행으로 부드럽게 자동 스크롤 ───────── */
   useEffect(() => {
     if (phase !== 'ready') return undefined;
@@ -330,6 +393,145 @@ export default function TimesheetView() {
     },
     [flushAllPending, navigate],
   );
+
+  /* ── PR #75: 책장 넘김 효과음 — DiaryView 와 같은 `playPageFlipSound` · `✨ 효과음 · 리액션` 이 켜져 있을 때만 ── */
+  const triggerFlip = useCallback(() => {
+    if (!typingFxEnabled) return;
+    try {
+      playPageFlipSound();
+    } catch {
+      /* 음소거·미지원 환경 — 조용히 넘어간다 */
+    }
+  }, [typingFxEnabled]);
+
+  /** PR #75: 스와이프 날짜 전환 — 왼쪽으로 밀면 다음 날(+1) · 오른쪽으로 밀면 전날(−1) */
+  const swipeToDate = useCallback(
+    (dir: SlideDir) => {
+      if (phaseRef.current !== 'ready') return;
+      const target = addDaysKey(dateKeyRef.current, dir === 'next' ? 1 : -1);
+      if (!isDateKey(target) || target === dateKeyRef.current) return;
+      swipeStartRef.current = null;
+      setSlideDir(dir);
+      triggerFlip();
+      goDate(target);
+    },
+    [goDate, triggerFlip],
+  );
+
+  /* ── PR #75: 터치·마우스 수평 스와이프 — 버튼/배지·텍스트 선택 드래그·세로 스크롤은 양보 ── */
+  const beginSwipe = (x: number, y: number, kind: SwipeKind, id: number, target: EventTarget | null) => {
+    if (phaseRef.current !== 'ready') {
+      swipeStartRef.current = null;
+      return;
+    }
+    const el = target as HTMLElement | null;
+    if (el && typeof el.closest === 'function') {
+      // 버튼·배지·입력·링크에서 시작한 제스처는 탭 보호를 위해 스와이프로 취급하지 않는다
+      if (el.closest('button, a, input, select, textarea, [role="button"]')) {
+        swipeStartRef.current = null;
+        return;
+      }
+      const editable = el.closest(
+        '[contenteditable="true"], [contenteditable=""], .tld-lexical-shell, .tld-lexical-body, .tld-lexical-root',
+      ) as HTMLElement | null;
+      // 편집기(contenteditable · .tld-lexical-*) 안에서 마우스로 드래그하면 글자 선택이다 — 양보
+      // (터치 스와이프는 편집기 위에서도 날짜를 넘길 수 있고, 글자 선택이 늘어났으면 finishSwipe 가 무시한다)
+      if (editable && kind === 'mouse') {
+        swipeStartRef.current = null;
+        return;
+      }
+    }
+    swipeStartRef.current = { x, y, kind, id, sel0: currentSelectionLength() };
+  };
+
+  const finishSwipe = (start: TsSwipeStart, x: number, y: number) => {
+    // 드래그 중 텍스트 선택이 늘어났다면 글자 드래그로 보고 날짜를 넘기지 않는다
+    if (currentSelectionLength() > start.sel0) return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    if (ax < SWIPE_MIN_PX || ax <= ay * SWIPE_AXIS_RATIO) return;
+    swipeToDate(dx < 0 ? 'next' : 'prev');
+  };
+
+  const onListTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    beginSwipe(touch.clientX, touch.clientY, 'touch', touch.identifier, e.target);
+  };
+
+  const onListTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start || start.kind !== 'touch') return;
+    let touch: { clientX: number; clientY: number } | null = null;
+    for (let i = 0; i < e.touches.length; i += 1) {
+      if (e.touches[i].identifier === start.id) {
+        touch = e.touches[i];
+        break;
+      }
+    }
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    // 세로 스크롤(|dy| >= |dx|) 이면 즉시 취소한다
+    if (Math.abs(dy) >= Math.abs(dx)) swipeStartRef.current = null;
+  };
+
+  const onListTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start || start.kind !== 'touch') return;
+    swipeStartRef.current = null;
+    let touch: { clientX: number; clientY: number } | null = null;
+    for (let i = 0; i < e.changedTouches.length; i += 1) {
+      if (e.changedTouches[i].identifier === start.id) {
+        touch = e.changedTouches[i];
+        break;
+      }
+    }
+    if (!touch) touch = e.changedTouches[0] ?? null;
+    if (!touch) return;
+    finishSwipe(start, touch.clientX, touch.clientY);
+  };
+
+  const onListTouchCancel = () => {
+    swipeStartRef.current = null;
+  };
+
+  const onListPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    beginSwipe(e.clientX, e.clientY, 'mouse', e.pointerId, e.target);
+  };
+
+  const onListPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const start = swipeStartRef.current;
+    if (!start || start.kind !== 'mouse' || start.id !== e.pointerId) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dy) >= Math.abs(dx) && Math.abs(dy) > 8) swipeStartRef.current = null;
+  };
+
+  const onListPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const start = swipeStartRef.current;
+    if (!start || start.kind !== 'mouse' || start.id !== e.pointerId) return;
+    swipeStartRef.current = null;
+    finishSwipe(start, e.clientX, e.clientY);
+  };
+
+  const onListPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse') swipeStartRef.current = null;
+  };
+
+  /* ── PR #75: `<< 처음으로` — 가장 이른 기록 날짜로 이동 (effect sound 포함) ── */
+  const goFirst = useCallback(() => {
+    if (!minDateKey || dateKeyRef.current <= minDateKey) return;
+    if (phaseRef.current !== 'ready') return;
+    setSlideDir('prev');
+    triggerFlip();
+    goDate(minDateKey);
+  }, [minDateKey, goDate, triggerFlip]);
 
   const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey)), [dateKey]);
 
@@ -541,23 +743,35 @@ export default function TimesheetView() {
 
   const showBody = phase === 'ready' && !!uid;
 
+  /* ── PR #75: 상단 타이틀 `{사용자명}님 타임시트` (빈 이름이면 `타임시트`) · `<< 처음으로` 노출 여부 ── */
+  const displayName = (user?.displayName || '').trim();
+  const titleText = displayName
+    ? t('timesheetTitleNamed', { name: displayName })
+    : t('timesheetOpenChip') || '타임시트';
+  const firstText = (t('timesheetBackFirst') || '처음으로').trim() || '처음으로';
+  const showFirstChip = !!(minDateKey && dateKey > minDateKey);
+  const listClass = `ts-list${slideDir ? ` is-slide-${slideDir}` : ''}`;
+
   return (
     <section className="ts-view" data-testid="timesheet-view" data-phase={phase} aria-label={t('timesheetTitle') || '프랭클린 타임시트'}>
       <header className="ts-head">
         <div className="ts-head-top">
           <a
             className="ts-btn ts-back"
-            href="./"
+            href={`./?date=${dateKey}`}
             data-testid="timesheet-back"
             onClick={(event) => {
               event.preventDefault();
               flushAllPending();
-              goDiary();
+              /* PR #75: 보고 있는 날짜를 그대로 들고 DiaryView 로 돌아간다 */
+              goDiary(dateKeyRef.current);
             }}
           >
             {t('timesheetBackDiary') || '← 세 줄'}
           </a>
-          <span className="ts-head-title">{t('timesheetTitle') || '프랭클린 타임시트'}</span>
+          <span className="ts-head-title" data-testid="timesheet-title" title={titleText}>
+            {titleText}
+          </span>
           <button
             type="button"
             className="more-menu-btn prj-btn"
@@ -581,6 +795,21 @@ export default function TimesheetView() {
             <span aria-hidden="true">‹</span>
           </button>
           <div className="ts-date-block">
+            {showFirstChip ? (
+              <button
+                type="button"
+                className="ts-btn ts-first-chip"
+                data-testid="ts-back-first"
+                aria-label={`<< ${firstText}`}
+                title={`<< ${firstText}`}
+                onClick={goFirst}
+              >
+                <span className="ts-chip-arrow" aria-hidden="true">
+                  {'<<'}
+                </span>
+                <span className="ts-chip-txt">{firstText}</span>
+              </button>
+            ) : null}
             <span className="ts-date-label" data-testid="timesheet-date">
               {dateLabel}
             </span>
@@ -650,7 +879,21 @@ export default function TimesheetView() {
 
       {/* 와이드 타임시트 목록 — 카드 중첩 없이 hairline 행만 */}
       {showBody ? (
-        <div className="ts-list" data-testid="timesheet-list" role="list" aria-label={t('timesheetTitle') || '프랭클린 타임시트'}>
+        <div
+          className={listClass}
+          data-testid="timesheet-list"
+          data-slide={slideDir || undefined}
+          role="list"
+          aria-label={titleText}
+          onTouchStart={onListTouchStart}
+          onTouchMove={onListTouchMove}
+          onTouchEnd={onListTouchEnd}
+          onTouchCancel={onListTouchCancel}
+          onPointerDown={onListPointerDown}
+          onPointerMove={onListPointerMove}
+          onPointerUp={onListPointerUp}
+          onPointerCancel={onListPointerCancel}
+        >
           {nightOpen ? <div className="ts-night-rows">{NIGHT_HOURS.map(renderRow)}</div> : null}
           <button
             type="button"

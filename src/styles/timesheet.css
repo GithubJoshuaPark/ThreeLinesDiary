@@ -160,7 +160,7 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-date-label {
@@ -172,23 +172,62 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   white-space: nowrap;
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-today-chip {
-  flex: none;
-  height: 30px;
-  padding: 0 11px;
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-today-chip,
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid rgba(11, 143, 122, .30);
   background: var(--press);
   color: var(--ts-accent-ink);
-  font-size: 12px;
+  font-size: calc(11.5px * var(--font-scale, 1));
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
   transition: transform .12s ease, background-color .16s ease;
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-today-chip:active {
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip .ts-chip-arrow {
+  display: inline-block;
+  font-size: calc(10px * var(--font-scale, 1));
+  letter-spacing: -.06em;
+  transform: translateY(-.5px);
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip .ts-chip-txt {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-today-chip:active,
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip:active {
   transform: scale(.95);
+}
+
+/* 360px 좁은 폭 — 날짜·칩이 한 줄에 겹치지 않고 들어가도록 살짝 조인다 (PR #75) */
+@media (max-width: 374px) {
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-date-nav {
+    gap: 2px;
+  }
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-date-block {
+    gap: 4px;
+  }
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-date-label {
+    font-size: calc(17px * var(--font-scale, 1));
+  }
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-today-chip,
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip {
+    padding: 0 7px;
+    font-size: calc(11px * var(--font-scale, 1));
+  }
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-meta-line {
@@ -214,6 +253,27 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--line);
+  /* PR #75: 가로 스와이프는 JS 가 받고 세로 스크롤은 브라우저에 맡긴다 */
+  touch-action: pan-y;
+}
+
+/* PR #75: 스와이프 날짜 전환 — 짧은 슬라이드 + 페이드 (prefers-reduced-motion 에서는 끔) */
+@keyframes ts-slide-in-next {
+  from { opacity: .25; transform: translateX(22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ts-slide-in-prev {
+  from { opacity: .25; transform: translateX(-22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-list.is-slide-next {
+  animation: ts-slide-in-next 220ms cubic-bezier(.22, .8, .3, 1) both;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-list.is-slide-prev {
+  animation: ts-slide-in-prev 220ms cubic-bezier(.22, .8, .3, 1) both;
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-night-rows {
@@ -546,6 +606,10 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-list.is-slide-next,
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-list.is-slide-prev {
+    animation: none;
+  }
   :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row,
   :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-badge,
   :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-btn,
