@@ -1,0 +1,681 @@
+/**
+ * 버킷리스트 저장소 — PR #76
+ *
+ * 버킷리스트 1단계(순수 기반 계층 · 아직 어떤 뷰도 import 하지 않는다).
+ * `src/lib/timesheetStore.ts` 패턴을 그대로 따른다.
+ *
+ *  · 전용 IndexedDB **`tld_bucket_v1`** (버전 1) — 기존 `tld_timesheet_v1`·`tld_image_cache_v1` 등과 완전 분리.
+ *  · Object stores
+ *      - `items` (keyPath: `id`)              — `BucketItem`
+ *      - `tokenIndex` (keyPath: `token`)      — `{ token, ids: string[] }` 역색인
+ *  · 저장 시 `tokenizeNouns(title + plainText + smart 4개 텍스트 필드)` 로 명사 토큰을 자동 계산하고,
+ *    이전 항목 토큰과 diff 해 `items` + `tokenIndex` 를 **한 IndexedDB 트랜잭션에서 원자적으로** 갱신한다.
+ *  · IndexedDB 미지원·차단(사파리 프라이빗·임베드 등) 환경은 인메모리 + `localStorage`
+ *    키 `tld_bucket_fallback_v1` 자동 미러로 안전 폴백한다.
+ *  · 지연 초기화 — 모듈을 import 하는 것만으로 DB 를 열지 않는다(첫 API 호출에서 연다).
+ */
+import {
+  BUCKET_HORIZON_DEFAULT,
+  BUCKET_HORIZONS,
+  BUCKET_SMART_FIELDS,
+  BUCKET_SMART_TEXT_FIELDS,
+  TIMESHEET_STATUS_DEFAULT,
+  createBucketId,
+  emptyBucketSmart,
+  isBucketHorizon,
+  isBucketTargetTime,
+  type BucketHorizon,
+  type BucketHorizonCounts,
+  type BucketItem,
+  type BucketItemInput,
+  type BucketListFilter,
+  type BucketSmart,
+  type BucketSortOrder,
+  type BucketTokenCount,
+  type BucketTokenIndexRecord,
+  type TimesheetPriority,
+  type TimesheetStatus,
+} from '../types/bucket';
+import { tokenizeNouns } from './nounTokenizer';
+
+export const BUCKET_DB_NAME = 'tld_bucket_v1';
+export const BUCKET_DB_VERSION = 1;
+export const BUCKET_ITEMS_STORE = 'items';
+export const BUCKET_TOKEN_STORE = 'tokenIndex';
+export const BUCKET_FALLBACK_KEY = 'tld_bucket_fallback_v1';
+
+const IDB_OPEN_TIMEOUT_MS = 2000;
+
+interface BucketBackend {
+  readonly kind: 'indexeddb' | 'fallback';
+  getItem(id: string): Promise<BucketItem | null>;
+  getAllItems(): Promise<BucketItem[]>;
+  /** item 저장 + 토큰 역색인 증분(removed/added) 반영 — IndexedDB 는 단일 트랜잭션 */
+  putItem(item: BucketItem, removedTokenIds: readonly string[], addedTokens: readonly string[]): Promise<void>;
+  /** item 삭제 + 그 항목이 가진 토큰 역색인 참조 제거 */
+  deleteItem(id: string, tokens: readonly string[]): Promise<void>;
+  getAllTokenRecords(): Promise<BucketTokenIndexRecord[]>;
+}
+
+/* ── 검증 ─────────────────────────────────────────────── */
+
+function assertHorizon(value: unknown): BucketHorizon {
+  if (isBucketHorizon(value)) return value;
+  throw new TypeError(`유효하지 않은 구간(horizon)입니다: ${String(value)}`);
+}
+
+function isTimesheetStatus(value: unknown): value is TimesheetStatus {
+  return (
+    value === 'planned' ||
+    value === 'forwarded' ||
+    value === 'in_progress' ||
+    value === 'done' ||
+    value === 'canceled'
+  );
+}
+
+function assertStatus(value: unknown): TimesheetStatus {
+  if (isTimesheetStatus(value)) return value;
+  throw new TypeError(`유효하지 않은 상태입니다: ${String(value)}`);
+}
+
+function assertPriority(value: unknown): TimesheetPriority {
+  if (value === null || value === 'A' || value === 'B' || value === 'C') return value;
+  throw new TypeError(`유효하지 않은 우선순위입니다: ${String(value)}`);
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return null;
+}
+
+/* ── S.M.A.R.T. · 토큰 · 복제 ──────────────────────────── */
+
+function normalizeSmart(raw: unknown): BucketSmart {
+  const base = emptyBucketSmart();
+  if (!raw || typeof raw !== 'object') return base;
+  const rec = raw as Partial<Record<keyof BucketSmart, unknown>>;
+  for (const field of BUCKET_SMART_FIELDS) {
+    const value = rec[field];
+    if (typeof value === 'string') base[field] = value;
+  }
+  return base;
+}
+
+/** 항목의 명사 토큰 — `title` + `plainText` + `smart` 4개 텍스트 필드(`targetTime` 제외) */
+function computeBucketTokens(title: string, plainText: string, smart: BucketSmart): string[] {
+  const parts: string[] = [];
+  if (title) parts.push(title);
+  if (plainText) parts.push(plainText);
+  for (const field of BUCKET_SMART_TEXT_FIELDS) {
+    const value = smart[field];
+    if (value) parts.push(value);
+  }
+  if (parts.length === 0) return [];
+  return tokenizeNouns(parts.join('\n'));
+}
+
+function cloneSmart(smart: BucketSmart): BucketSmart {
+  return {
+    specific: smart.specific,
+    measurable: smart.measurable,
+    actionable: smart.actionable,
+    reasonable: smart.reasonable,
+    targetTime: smart.targetTime,
+  };
+}
+
+function cloneBucketItem(item: BucketItem): BucketItem {
+  return {
+    id: item.id,
+    title: item.title,
+    plainText: item.plainText,
+    lexicalJson: item.lexicalJson,
+    horizon: item.horizon,
+    status: item.status,
+    priority: item.priority,
+    smart: cloneSmart(item.smart),
+    tokens: item.tokens.slice(),
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    completedAt: item.completedAt ?? null,
+  };
+}
+
+function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Partial<BucketItem> & Record<string, unknown>;
+  const id = typeof rec.id === 'string' && rec.id.trim() !== '' ? rec.id : null;
+  if (!id) return null;
+  if (!isBucketHorizon(rec.horizon)) return null;
+
+  const title = typeof rec.title === 'string' ? rec.title : '';
+  const plainText = typeof rec.plainText === 'string' ? rec.plainText : '';
+  const lexicalJson = typeof rec.lexicalJson === 'string' ? rec.lexicalJson : '';
+  const status = isTimesheetStatus(rec.status) ? rec.status : TIMESHEET_STATUS_DEFAULT;
+  const priority: TimesheetPriority =
+    rec.priority === 'A' || rec.priority === 'B' || rec.priority === 'C' ? rec.priority : null;
+  const smart = normalizeSmart(rec.smart);
+  const rawTokens = Array.isArray(rec.tokens)
+    ? rec.tokens.filter((t): t is string => typeof t === 'string' && t.length > 0)
+    : null;
+  const tokens = rawTokens
+    ? Array.from(new Set(rawTokens))
+    : computeBucketTokens(title, plainText, smart);
+  const createdAt = toFiniteNumber(rec.createdAt) ?? 0;
+  const updatedAt = toFiniteNumber(rec.updatedAt) ?? createdAt;
+  const completedAt = status === 'done' ? toFiniteNumber(rec.completedAt) : null;
+
+  return {
+    id,
+    title,
+    plainText,
+    lexicalJson,
+    horizon: rec.horizon,
+    status,
+    priority,
+    smart,
+    tokens,
+    createdAt,
+    updatedAt,
+    completedAt,
+  };
+}
+
+/** 항목 전체에서 토큰 역색인 레코드 목록을 다시 만든다(폴백 백엔드 · 검증용) */
+function buildTokenRecords(items: Iterable<BucketItem>): BucketTokenIndexRecord[] {
+  const map = new Map<string, BucketTokenIndexRecord>();
+  for (const item of items) {
+    for (const token of item.tokens) {
+      let rec = map.get(token);
+      if (!rec) {
+        rec = { token, ids: [] };
+        map.set(token, rec);
+      }
+      if (!rec.ids.includes(item.id)) rec.ids.push(item.id);
+    }
+  }
+  return Array.from(map.values());
+}
+
+/* ── IndexedDB 백엔드 ─────────────────────────────────── */
+
+function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB 요청 실패'));
+  });
+}
+
+function transactionDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB 트랜잭션 실패'));
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB 트랜잭션 중단'));
+  });
+}
+
+/** 지연 초기화 — 첫 API 호출 때만 연다. 차단·실패·타임아웃이면 reject → 폴백 */
+function openBucketDb(timeoutMs = IDB_OPEN_TIMEOUT_MS): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined' || !indexedDB) {
+      reject(new Error('IndexedDB 미지원 환경'));
+      return;
+    }
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (err: Error | null, db?: IDBDatabase) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(db as IDBDatabase);
+    };
+    timer = setTimeout(() => finish(new Error('IndexedDB 열기 타임아웃')), timeoutMs);
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(BUCKET_DB_NAME, BUCKET_DB_VERSION);
+    } catch (e) {
+      finish(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(BUCKET_ITEMS_STORE)) {
+        db.createObjectStore(BUCKET_ITEMS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(BUCKET_TOKEN_STORE)) {
+        db.createObjectStore(BUCKET_TOKEN_STORE, { keyPath: 'token' });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      finish(null, db);
+    };
+    req.onerror = () => finish(req.error ?? new Error('IndexedDB 열기 실패'));
+    // onblocked: 다른 탭의 연결이 닫히길 기다리되, 타임아웃되면 폴백으로 내려간다.
+  });
+}
+
+async function addTokenId(store: IDBObjectStore, token: string, id: string): Promise<void> {
+  const existing = (await requestToPromise(store.get(token))) as BucketTokenIndexRecord | undefined;
+  const ids =
+    existing && Array.isArray(existing.ids)
+      ? existing.ids.filter((x): x is string => typeof x === 'string')
+      : [];
+  if (ids.includes(id)) return;
+  ids.push(id);
+  store.put({ token, ids } satisfies BucketTokenIndexRecord);
+}
+
+async function removeTokenId(store: IDBObjectStore, token: string, id: string): Promise<void> {
+  const existing = (await requestToPromise(store.get(token))) as BucketTokenIndexRecord | undefined;
+  if (!existing || !Array.isArray(existing.ids)) return;
+  const nextIds = existing.ids.filter((x) => x !== id);
+  if (nextIds.length === existing.ids.length) return;
+  if (nextIds.length === 0) store.delete(token);
+  else store.put({ token, ids: nextIds } satisfies BucketTokenIndexRecord);
+}
+
+function createIdbBackend(db: IDBDatabase): BucketBackend {
+  const getItem = async (id: string): Promise<BucketItem | null> => {
+    const tx = db.transaction(BUCKET_ITEMS_STORE, 'readonly');
+    const rec = await requestToPromise(tx.objectStore(BUCKET_ITEMS_STORE).get(id));
+    return normalizeBucketItemRecord(rec);
+  };
+
+  const getAllItems = async (): Promise<BucketItem[]> => {
+    const tx = db.transaction(BUCKET_ITEMS_STORE, 'readonly');
+    const recs = await requestToPromise(tx.objectStore(BUCKET_ITEMS_STORE).getAll());
+    const out: BucketItem[] = [];
+    for (const rec of Array.isArray(recs) ? recs : []) {
+      const item = normalizeBucketItemRecord(rec);
+      if (item) out.push(item);
+    }
+    return out;
+  };
+
+  const getAllTokenRecords = async (): Promise<BucketTokenIndexRecord[]> => {
+    const tx = db.transaction(BUCKET_TOKEN_STORE, 'readonly');
+    const recs = await requestToPromise(tx.objectStore(BUCKET_TOKEN_STORE).getAll());
+    const out: BucketTokenIndexRecord[] = [];
+    for (const rec of Array.isArray(recs) ? recs : []) {
+      if (!rec || typeof rec !== 'object') continue;
+      const r = rec as Partial<BucketTokenIndexRecord>;
+      if (typeof r.token !== 'string' || !Array.isArray(r.ids)) continue;
+      const ids = r.ids.filter((x): x is string => typeof x === 'string');
+      if (ids.length === 0) continue;
+      out.push({ token: r.token, ids });
+    }
+    return out;
+  };
+
+  const putItem = async (
+    item: BucketItem,
+    removedTokenIds: readonly string[],
+    addedTokens: readonly string[],
+  ): Promise<void> => {
+    const tx = db.transaction([BUCKET_ITEMS_STORE, BUCKET_TOKEN_STORE], 'readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore(BUCKET_ITEMS_STORE).put(item);
+    const tokenStore = tx.objectStore(BUCKET_TOKEN_STORE);
+    for (const token of removedTokenIds) await removeTokenId(tokenStore, token, item.id);
+    for (const token of addedTokens) await addTokenId(tokenStore, token, item.id);
+    await done;
+  };
+
+  const deleteItem = async (id: string, tokens: readonly string[]): Promise<void> => {
+    const tx = db.transaction([BUCKET_ITEMS_STORE, BUCKET_TOKEN_STORE], 'readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore(BUCKET_ITEMS_STORE).delete(id);
+    const tokenStore = tx.objectStore(BUCKET_TOKEN_STORE);
+    for (const token of tokens) await removeTokenId(tokenStore, token, id);
+    await done;
+  };
+
+  return { kind: 'indexeddb', getItem, getAllItems, putItem, deleteItem, getAllTokenRecords };
+}
+
+/* ── 폴백 백엔드 (인메모리 + localStorage 자동 미러) ─────── */
+
+function readFallbackStorage(): BucketItem[] {
+  const out: BucketItem[] = [];
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return out;
+    const raw = localStorage.getItem(BUCKET_FALLBACK_KEY);
+    if (!raw) return out;
+    const parsed = JSON.parse(raw) as unknown;
+    let list: unknown[] = [];
+    if (Array.isArray(parsed)) list = parsed;
+    else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)) {
+      list = (parsed as { items: unknown[] }).items;
+    }
+    for (const entry of list) {
+      const item = normalizeBucketItemRecord(entry);
+      if (item) out.push(item);
+    }
+  } catch {
+    // 손상된 폴백 데이터는 무시한다.
+  }
+  return out;
+}
+
+function writeFallbackStorage(items: BucketItem[]): void {
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return;
+    localStorage.setItem(BUCKET_FALLBACK_KEY, JSON.stringify({ version: 1, items }));
+  } catch {
+    // 저장 공간 부족·프라이빗 차단 — 인메모리 상태는 그대로 유지한다.
+  }
+}
+
+function createFallbackBackend(): BucketBackend {
+  let loaded = false;
+  const items = new Map<string, BucketItem>();
+
+  const ensureLoaded = () => {
+    if (loaded) return;
+    loaded = true;
+    for (const item of readFallbackStorage()) items.set(item.id, cloneBucketItem(item));
+  };
+  const persist = () => {
+    writeFallbackStorage(Array.from(items.values()).map(cloneBucketItem));
+  };
+
+  return {
+    kind: 'fallback',
+    async getItem(id) {
+      ensureLoaded();
+      const item = items.get(id);
+      return item ? cloneBucketItem(item) : null;
+    },
+    async getAllItems() {
+      ensureLoaded();
+      return Array.from(items.values()).map(cloneBucketItem);
+    },
+    async putItem(item) {
+      ensureLoaded();
+      items.set(item.id, cloneBucketItem(item));
+      persist();
+    },
+    async deleteItem(id) {
+      ensureLoaded();
+      items.delete(id);
+      persist();
+    },
+    async getAllTokenRecords() {
+      ensureLoaded();
+      return buildTokenRecords(items.values());
+    },
+  };
+}
+
+/* ── 백엔드 지연 초기화 ────────────────────────────────── */
+
+let backendPromise: Promise<BucketBackend> | null = null;
+
+async function initBackend(): Promise<BucketBackend> {
+  try {
+    if (typeof indexedDB === 'undefined' || !indexedDB) return createFallbackBackend();
+    const db = await openBucketDb();
+    return createIdbBackend(db);
+  } catch {
+    return createFallbackBackend();
+  }
+}
+
+function getBackend(): Promise<BucketBackend> {
+  if (!backendPromise) backendPromise = initBackend();
+  return backendPromise;
+}
+
+/* ── 공개 API ─────────────────────────────────────────── */
+
+/** 버킷 항목 1건 읽기 — 없으면 null */
+export async function getBucketItem(id: string): Promise<BucketItem | null> {
+  if (typeof id !== 'string' || id.trim() === '') return null;
+  const backend = await getBackend();
+  const item = await backend.getItem(id);
+  return item ? cloneBucketItem(item) : null;
+}
+
+/**
+ * 버킷 항목 저장(생성 · 갱신).
+ *
+ *  · `id` 가 없으면 새 `bkt_...` id 를 만들고, 새 항목의 기본 구간은 `'h1'`(1차 5년)이다.
+ *  · `id` 가 있고 기존 레코드가 있으면 준 필드만 바꾼다(`smart` 는 필드 단위 병합).
+ *  · `tokens` 는 제목 · 평문 · S.M.A.R.T. 4개 텍스트 필드에서 자동 계산되고,
+ *    `items` + `tokenIndex` 가 한 IndexedDB 트랜잭션에서 원자적으로 갱신된다.
+ *  · `status` 가 `'done'` 으로 전환되면 `completedAt` 을 자동 설정하고, `'done'` 을 벗어나면 null 로 지운다.
+ */
+export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem> {
+  if (!input || typeof input !== 'object') {
+    throw new TypeError('버킷 항목 입력이 필요합니다');
+  }
+  const backend = await getBackend();
+  const rawId = typeof input.id === 'string' ? input.id.trim() : '';
+  const id = rawId || createBucketId();
+  const prev = rawId ? await backend.getItem(id) : null;
+
+  let horizon: BucketHorizon;
+  if (input.horizon !== undefined) horizon = assertHorizon(input.horizon);
+  else if (prev) horizon = prev.horizon;
+  else horizon = BUCKET_HORIZON_DEFAULT;
+
+  const status =
+    input.status !== undefined
+      ? assertStatus(input.status)
+      : prev
+        ? prev.status
+        : TIMESHEET_STATUS_DEFAULT;
+  const priority =
+    input.priority !== undefined
+      ? assertPriority(input.priority)
+      : prev
+        ? prev.priority
+        : null;
+
+  const title = input.title !== undefined ? String(input.title ?? '') : prev ? prev.title : '';
+  const plainText =
+    input.plainText !== undefined ? String(input.plainText ?? '') : prev ? prev.plainText : '';
+  const lexicalJson =
+    input.lexicalJson !== undefined ? String(input.lexicalJson ?? '') : prev ? prev.lexicalJson : '';
+
+  const smart: BucketSmart = prev ? cloneSmart(prev.smart) : emptyBucketSmart();
+  if (input.smart && typeof input.smart === 'object') {
+    const patch = input.smart as Partial<Record<keyof BucketSmart, unknown>>;
+    for (const field of BUCKET_SMART_FIELDS) {
+      const value = patch[field];
+      if (value === undefined) continue;
+      smart[field] = value === null ? '' : String(value);
+    }
+  }
+  if (!isBucketTargetTime(smart.targetTime)) {
+    throw new RangeError(
+      `목표 시점(targetTime)은 YYYY-MM · YYYY-MM-DD · 빈 문자열이어야 합니다: ${String(smart.targetTime)}`,
+    );
+  }
+
+  const now = Date.now();
+  const createdAt = prev ? prev.createdAt : (toFiniteNumber(input.createdAt) ?? now);
+  const updatedAt = now;
+
+  let completedAt: number | null;
+  if (status === 'done') {
+    const explicit = toFiniteNumber(input.completedAt);
+    if (prev && prev.status === 'done' && toFiniteNumber(prev.completedAt) !== null) {
+      completedAt = explicit ?? toFiniteNumber(prev.completedAt);
+    } else {
+      completedAt = explicit ?? now;
+    }
+  } else {
+    completedAt = null;
+  }
+
+  const tokens = computeBucketTokens(title, plainText, smart);
+  const prevTokens = prev ? prev.tokens : [];
+  const removedTokens = prevTokens.filter((t) => !tokens.includes(t));
+  const addedTokens = tokens.filter((t) => !prevTokens.includes(t));
+
+  const next: BucketItem = {
+    id,
+    title,
+    plainText,
+    lexicalJson,
+    horizon,
+    status,
+    priority,
+    smart,
+    tokens,
+    createdAt,
+    updatedAt,
+    completedAt,
+  };
+  await backend.putItem(next, removedTokens, addedTokens);
+  return cloneBucketItem(next);
+}
+
+/** 버킷 항목 삭제 — 지웠으면 true, 없던 id 면 false (`items` + `tokenIndex` 원자 제거) */
+export async function deleteBucketItem(id: string): Promise<boolean> {
+  if (typeof id !== 'string' || id.trim() === '') return false;
+  const backend = await getBackend();
+  const prev = await backend.getItem(id);
+  if (!prev) return false;
+  await backend.deleteItem(id, prev.tokens);
+  return true;
+}
+
+function priorityOrder(priority: TimesheetPriority): number {
+  if (priority === 'A') return 0;
+  if (priority === 'B') return 1;
+  if (priority === 'C') return 2;
+  return 3;
+}
+
+/** 검색어 부분 매칭용 평문(제목 · 본문 · S.M.A.R.T. 4개 텍스트 필드) */
+function bucketHaystack(item: BucketItem): string {
+  const parts = [item.title, item.plainText];
+  for (const field of BUCKET_SMART_TEXT_FIELDS) parts.push(item.smart[field] ?? '');
+  return parts.join('\n').toLowerCase();
+}
+
+/**
+ * 버킷 항목 목록 — `horizon` · `status` · `priority` · `query`(명사 토큰 AND) 필터.
+ *
+ *  · `query` 는 `tokenizeNouns` 로 명사 토큰을 뽑아 `tokenIndex` 역색인으로 후보를 좁힌 뒤
+ *    모든 토큰이 항목 `tokens` 에 있는 항목만 남긴다(제목 · 본문 · S.M.A.R.T. 동기 단어 검색).
+ *    질의에서 토큰이 하나도 안 나오면 제목 · 본문 · S.M.A.R.T. 평문 부분 매칭으로 대신한다.
+ *  · 정렬: 우선순위 A → B → C → null, 그다음 `sort: 'target'` 이면 `targetTime` 오름차순
+ *    (미지정 `''` 은 맨 뒤), 기본 `'updated'` 이면 최신 수정순(`updatedAt` 내림).
+ */
+export async function listBucketItems(filter: BucketListFilter = {}): Promise<BucketItem[]> {
+  const f = filter ?? {};
+  const horizonFilter = f.horizon ?? null;
+  if (horizonFilter !== null) assertHorizon(horizonFilter);
+  const statusFilter = f.status ?? null;
+  if (statusFilter !== null) assertStatus(statusFilter);
+
+  let priorityMode: 'any' | 'none' | 'A' | 'B' | 'C' = 'any';
+  const rawPriority = f.priority;
+  if (rawPriority === null || rawPriority === undefined || rawPriority === 'any') priorityMode = 'any';
+  else if (rawPriority === 'none') priorityMode = 'none';
+  else priorityMode = assertPriority(rawPriority) as 'A' | 'B' | 'C';
+
+  const sort: BucketSortOrder = f.sort === 'target' ? 'target' : 'updated';
+  const query = typeof f.query === 'string' ? f.query.trim() : '';
+  const queryTokens = query ? tokenizeNouns(query) : [];
+
+  const backend = await getBackend();
+  let items: BucketItem[];
+
+  if (queryTokens.length > 0) {
+    const records = await backend.getAllTokenRecords();
+    const byLower = new Map<string, string[]>();
+    for (const rec of records) {
+      const key = rec.token.toLowerCase();
+      const prevIds = byLower.get(key);
+      if (prevIds) prevIds.push(...rec.ids);
+      else byLower.set(key, rec.ids.slice());
+    }
+    let allowed: Set<string> | null = null;
+    for (const token of queryTokens) {
+      const ids = byLower.get(token.toLowerCase());
+      if (!ids || ids.length === 0) return [];
+      const set = new Set(ids);
+      if (allowed === null) allowed = set;
+      else {
+        const prevAllowed: Set<string> = allowed;
+        allowed = new Set(Array.from(prevAllowed).filter((id: string) => set.has(id)));
+      }
+      if (allowed.size === 0) return [];
+    }
+    const allowedFinal = allowed ?? new Set<string>();
+    const wantedLower = queryTokens.map((t) => t.toLowerCase());
+    const all = await backend.getAllItems();
+    items = all.filter((item) => {
+      if (!allowedFinal.has(item.id)) return false;
+      // 역색인이 오래됐더라도 항목 tokens 로 한 번 더 확인한다.
+      const own = item.tokens.map((t) => t.toLowerCase());
+      return wantedLower.every((t) => own.includes(t));
+    });
+  } else if (query) {
+    const needle = query.toLowerCase();
+    const all = await backend.getAllItems();
+    items = all.filter((item) => bucketHaystack(item).includes(needle));
+  } else {
+    items = await backend.getAllItems();
+  }
+
+  items = items.filter((item) => {
+    if (horizonFilter !== null && item.horizon !== horizonFilter) return false;
+    if (statusFilter !== null && item.status !== statusFilter) return false;
+    if (priorityMode === 'none') {
+      if (item.priority !== null) return false;
+    } else if (priorityMode !== 'any' && item.priority !== priorityMode) {
+      return false;
+    }
+    return true;
+  });
+
+  items.sort((a, b) => {
+    const p = priorityOrder(a.priority) - priorityOrder(b.priority);
+    if (p !== 0) return p;
+    if (sort === 'target') {
+      const ta = a.smart.targetTime || '\uffff';
+      const tb = b.smart.targetTime || '\uffff';
+      if (ta !== tb) return ta < tb ? -1 : 1;
+    }
+    if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
+    if (a.createdAt !== b.createdAt) return b.createdAt - a.createdAt;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+
+  return items.map(cloneBucketItem);
+}
+
+/** 역색인 기반 자주 쓰인 명사 토큰 Top N — count 내림차순, 같으면 토큰 알파벳순 */
+export async function getTopBucketTokens(limit = 20): Promise<BucketTokenCount[]> {
+  const backend = await getBackend();
+  const records = await backend.getAllTokenRecords();
+  const max = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 20;
+  if (max === 0) return [];
+  return records
+    .filter((r) => Array.isArray(r.ids) && r.ids.length > 0)
+    .map((r) => ({ token: r.token, count: r.ids.length }))
+    .sort((a, b) => b.count - a.count || a.token.localeCompare(b.token))
+    .slice(0, max);
+}
+
+/** 구간별 항목 수 — `{ h1, h2, h3, all }` (항목 전체 기준 · 상태 무관) */
+export async function countBucketByHorizon(): Promise<BucketHorizonCounts> {
+  const backend = await getBackend();
+  const items = await backend.getAllItems();
+  const counts: BucketHorizonCounts = { h1: 0, h2: 0, h3: 0, all: 0 };
+  for (const horizon of BUCKET_HORIZONS) counts[horizon] = 0;
+  for (const item of items) {
+    counts[item.horizon] += 1;
+    counts.all += 1;
+  }
+  return counts;
+}
