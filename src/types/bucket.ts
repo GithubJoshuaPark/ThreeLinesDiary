@@ -140,6 +140,46 @@ export function isBucketTargetTime(value: unknown): value is string {
   return false;
 }
 
+/* ── PR #80: T · Time 숫자 패드 자동 하이픈 ─────────────────── */
+
+/** 숫자(`0-9`)만 최대 8자리 추출 — `YYYYMMDD` */
+export function extractTargetTimeDigits(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[^0-9]/g, '').slice(0, 8);
+}
+
+/**
+ * PR #80 — `smart.targetTime` 실시간 입력 포매터(숫자 패드 유지 · 자동 하이픈).
+ *  · 숫자만 최대 8자리 추출해 `YYYY` → `YYYY-MM` → `YYYY-MM-DD` 로 하이픈을 넣는다.
+ *  · `20301` → `2030-1` · `203012` → `2030-12` · `20301225` → `2030-12-25`
+ *  · 이미 하이픈·점·슬래시가 섞인 입력(`2030-12`, 붙여넣기)도 숫자만 재추출해 같은 규칙으로 정규화한다.
+ *  · 백스페이스로 지울 때도 숫자만 다시 포맷하므로 `2030-1` 에서 `1` 을 지우면 `2030` 으로 깔끔히 줄어든다.
+ *  · 형식 검증은 하지 않는다(유효성은 `isBucketTargetTime` · 저장 시 `normalizeTargetTime` 뒤 검사).
+ */
+export function formatTargetTimeInput(raw: unknown): string {
+  const digits = extractTargetTimeDigits(raw);
+  if (digits.length <= 4) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+}
+
+/**
+ * PR #80 — 저장·검증 전 `smart.targetTime` 정규화.
+ *  · 빈 문자열 · 공백만 → `''` (미지정)
+ *  · 숫자 1~8자리(하이픈·점·슬래시 등 구분자 허용) → `formatTargetTimeInput` 과 같은 `YYYY[-MM[-DD]]`
+ *  · 그 밖(9자리 이상 · 숫자 0개) → 다듬은 원문 그대로 반환 → `isBucketTargetTime` 이 거부한다.
+ *  · 잘못된 월(`203013` → `2030-13`) · 5자리(`20301` → `2030-1`) · 7자리(`2030122` → `2030-12-2`) ·
+ *    없는 날짜(`20300230` → `2030-02-30`)는 `isBucketTargetTime(normalizeTargetTime(raw)) === false` 로 기존처럼 warning.
+ */
+export function normalizeTargetTime(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (trimmed === '') return '';
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  if (digits.length === 0 || digits.length > 8) return trimmed;
+  return formatTargetTimeInput(digits);
+}
+
 /**
  * `smart.targetTime` 의 앞 4자리에서 목표 연도를 뽑는다.
  * 형식이 잘못됐거나 빈 문자열이면 `null`.

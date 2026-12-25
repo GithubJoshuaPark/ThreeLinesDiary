@@ -26,6 +26,10 @@
  *        — 명사 토큰 · 검색 · `countSmartFilled` 100% 호환. 평문-only 구버전 레코드는 `smart[field]` 로 안전하게 초기 표시.
  *      - `T · Time` 은 기존 구조화 `<input>`(`YYYY` / `YYYY-MM` / `YYYY-MM-DD`) 그대로.
  *      - iOS 키보드 방지(포커스 시 `scrollIntoView({ block: 'center' })` · `--kb-inset` · `max(16px, …)`)는 4칸에도 동일 적용.
+ *  · PR #80 — `T · Time` 숫자 패드 유지 + 자동 하이픈: iOS `inputMode="numeric"` 키패드에는 하이픈(`-`) 키가 없어
+ *      `203012` 를 입력하면 형식 오류가 났다 → `formatTargetTimeInput()` 이 실시간으로 `2030-12` · `2030-12-25` 로
+ *      하이픈을 넣고(숫자만 재추출 · 백스페이스도 자연스럽게), 저장 전 `normalizeTargetTime()` 으로 정규화해 검증한다.
+ *      잘못된 월(`203013`) · 5자리(`20301`) · 7자리(`2030122`) · 없는 날짜(`20300230`)는 기존처럼 warning 토스트.
  *  · 저장/삭제가 끝나면 목록(`?view=bucket`)으로 돌아간다 — 목록 미니 대시보드가 즉시 갱신된다.
  */
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -43,10 +47,12 @@ import {
   TIMESHEET_STATUS_META,
   countSmartFilled,
   emptyBucketSmart,
+  formatTargetTimeInput,
   isBucketTargetTime,
   isBucketTargetYear,
   nextTimesheetPriority,
   nextTimesheetStatus,
+  normalizeTargetTime,
   type BucketSmart,
   type BucketSmartField,
   type BucketSmartLexical,
@@ -392,11 +398,14 @@ export default function BucketEditView() {
       return;
     }
 
+    /* PR #80 — 숫자 패드 자동 하이픈 입력(`203012` → `2030-12`)을 저장 전 한 번 더 정규화해 검증 */
+    const targetTimeNormalized = normalizeTargetTime(smart.targetTime);
+
     const tyRaw = targetYearInput.trim();
     let targetYearParam: number | null | undefined;
     if (tyRaw === '') {
       /* 비우면 S.M.A.R.T. Time 의 연도를 따라간다(Time 도 비면 미지정 null) */
-      targetYearParam = smart.targetTime.trim() ? undefined : null;
+      targetYearParam = targetTimeNormalized ? undefined : null;
     } else {
       const n = Number(tyRaw);
       if (!isBucketTargetYear(n)) {
@@ -408,7 +417,7 @@ export default function BucketEditView() {
       targetYearParam = n;
     }
 
-    if (!isBucketTargetTime(smart.targetTime)) {
+    if (!isBucketTargetTime(targetTimeNormalized)) {
       showToast(
         t('bucketTargetTimeInvalid') || '목표 시점은 YYYY · YYYY-MM · YYYY-MM-DD 형식이어야 해요.',
         { type: 'warning' },
@@ -426,7 +435,7 @@ export default function BucketEditView() {
         ...(targetYearParam !== undefined ? { targetYear: targetYearParam } : {}),
         status: draftStatus,
         priority: draftPriority,
-        smart: { ...smart },
+        smart: { ...smart, targetTime: targetTimeNormalized },
         smartLexical: { ...smartLexical },
       });
       setDeleteArmed(false);
@@ -594,7 +603,7 @@ export default function BucketEditView() {
               className="bk-input bk-input-year"
               data-testid="bucket-target-year-input"
               value={targetYearInput}
-              onChange={(event) => setTargetYearInput(event.target.value)}
+              onChange={(event) => setTargetYearInput(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
               onFocus={(event) => keepFieldVisible(event.currentTarget)}
               placeholder={t('bucketTargetYearPlaceholder') || '예: 2030 (비우면 미지정)'}
               maxLength={4}
@@ -757,7 +766,7 @@ export default function BucketEditView() {
                     className="bk-input"
                     data-testid="bucket-smart-targetTime"
                     value={smart.targetTime}
-                    onChange={(event) => updateSmart('targetTime', event.target.value)}
+                    onChange={(event) => updateSmart('targetTime', formatTargetTimeInput(event.target.value))}
                     onFocus={(event) => keepFieldVisible(event.currentTarget)}
                     placeholder={t('bucketSmartTimePlaceholder') || '예: 2030 · 2030-12 · 2030-12-31'}
                     maxLength={10}
