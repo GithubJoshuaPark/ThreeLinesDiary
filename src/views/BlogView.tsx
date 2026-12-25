@@ -10,7 +10,7 @@ import { useFontContext } from '../context/FontContext';
 import BlogShareCard from '../lib/blogShareCard';
 import { fitPostTitle } from '../lib/postTitleFit';
 import { useBlogSearch } from '../hooks/useBlogSearch';
-import { imagePublicUrl, shortDate, storageOf } from '../lib/essayStore';
+import { essayErrorText, imagePublicUrl, shortDate, storageOf } from '../lib/essayStore';
 import { PickleImageCache } from '../lib/imageCache';
 import {
   INLINE_IMAGE_DEFAULT_BLUR,
@@ -268,8 +268,9 @@ export default function BlogView() {
   }, [uid, auth.state.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 공유 카드 모듈 초기화 (React 가 그린 모달 root 안에서만 조회) ─────── */
+  /* PR #84 — 공유 카드 문구·토스트·파일명을 현재 UI 언어로 (BlogShareCard.init(root, { lang, t })) */
   useEffect(() => {
-    if (shareRootRef.current) BlogShareCard.init(shareRootRef.current);
+    if (shareRootRef.current) BlogShareCard.init(shareRootRef.current, { lang, t });
     return () => {
       try {
         BlogShareCard.close();
@@ -277,7 +278,7 @@ export default function BlogView() {
         /* ignore */
       }
     };
-  }, []);
+  }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 현재 글 · 로딩 판단 ────────────────────────────────────────────── */
   const directForPost = postId && directState && directState.id === postId ? directState : null;
@@ -788,7 +789,7 @@ export default function BlogView() {
         );
       })
       .catch((err: unknown) => {
-        showToast((err as Error)?.message || t('blogVisChangeFailToast') || '공개 범위를 바꾸지 못했어요.', { type: 'error' });
+        showToast(essayErrorText(err, t, t('blogVisChangeFailToast') || '공개 범위를 바꾸지 못했어요.'), { type: 'error' });
       })
       .finally(() => setToggling(false));
   };
@@ -830,7 +831,7 @@ export default function BlogView() {
       })
       .catch((err: unknown) => {
         setConfirmDeleteOpen(false);
-        showToast((err as Error)?.message || t('blogDeleteFailToast') || '삭제하지 못했어요.', { type: 'error' });
+        showToast(essayErrorText(err, t, t('blogDeleteFailToast') || '삭제하지 못했어요.'), { type: 'error' });
       })
       .finally(() => setDeleting(false));
   };

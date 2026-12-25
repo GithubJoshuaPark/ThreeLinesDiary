@@ -13,8 +13,14 @@ export interface BlogShareCardOpenPost extends Partial<EssayPost> {
   noLink?: boolean;
 }
 
+/** PR #84 — UI 언어·번역 주입 (없으면 빌드 내장 사전 폴백) */
+export interface BlogShareCardInitOptions {
+  lang?: string;
+  t?: (key: string, vars?: Record<string, unknown>) => string;
+}
+
 export interface BlogShareCardApi {
-  init: (root?: BlogShareCardInitRoot | null) => void;
+  init: (root?: BlogShareCardInitRoot | null, options?: BlogShareCardInitOptions) => void;
   open: (post: BlogShareCardOpenPost | null) => void;
   close: () => void;
   render: () => Promise<unknown> | void;

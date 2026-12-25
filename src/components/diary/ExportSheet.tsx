@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { addDaysKey, collectAllEntries, dateFromKey, labelOfDate, pad2 } from '../../lib/diaryStorage';
-import type { DiaryEntry } from '../../types/diary';
+import type { DiaryEntry, UiLang } from '../../types/diary';
 
 /**
  * 📤 일기 내보내기 시트 (Step 3 · index.html #exportBackdrop · #calPickBackdrop 이관)
@@ -9,6 +9,7 @@ import type { DiaryEntry } from '../../types/diary';
  *  · 📝 전체 텍스트 복사 · 📄 .txt 저장 · 💾 JSON 백업
  *  · 📆 내일 캘린더에 넣기 — 3번째 줄(내일의 우선순위)을 내일 08:30–09:00 KST 일정으로
  *      🍎 Apple/기본 캘린더(.ics) · 🗓 Google 캘린더 (서버 전송 0 · 전부 기기 안에서 만든다)
+ *  PR #84 — 모든 문구(제목·버튼·설명·토스트·ICS 제목/메모)를 t() 로 연결 (ko/en/ja).
  */
 export interface ExportSheetProps {
   open: boolean;
@@ -18,6 +19,8 @@ export interface ExportSheetProps {
   lines: [string, string, string];
   flush: () => void;
 }
+
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
 function icsEscape(s: string): string {
   return String(s == null ? '' : s)
@@ -96,39 +99,41 @@ function triggerDownload(filename: string, content: string, mime: string): void 
  *  · 첫 비어 있지 않은 줄 → 일정 제목(SUMMARY / text)
  *  · 2행 이후에 빈 줄 외의 내용이 있으면 전체 3번째 줄을 `우선순위:` 블록으로
  *    DESCRIPTION / details 에 그대로 넣어 어떤 줄도 유실되지 않게 한다.
+ *  PR #84 — 기본 제목·메모 라벨도 t() 로 다국어화.
  */
-function priorityParts(lines: [string, string, string]) {
+function priorityParts(lines: [string, string, string], t: Translate) {
   const l1 = (lines[0] || '').trim();
   const l2 = (lines[1] || '').trim();
   const l3 = (lines[2] || '').trim();
   const rawLines = l3 ? l3.split(/\r?\n/) : [];
   const firstIdx = rawLines.findIndex((ln) => ln.trim().length > 0);
   const firstLine = firstIdx >= 0 ? rawLines[firstIdx].trim() : '';
-  const title = firstLine || '내일의 우선순위';
+  const title = firstLine || t('exportIcsDefaultTitle');
   const extraCount = firstIdx >= 0 ? rawLines.slice(firstIdx + 1).filter((ln) => ln.trim().length > 0).length : 0;
   const hasMore = extraCount > 0;
   const memo: string[] = [];
-  if (l1) memo.push('마음에 남은 것: ' + l1);
-  if (l2) memo.push('감사한 것: ' + l2);
-  if (hasMore) memo.push('우선순위:\n' + l3);
+  if (l1) memo.push(t('exportIcsMemoMind', { text: l1 }));
+  if (l2) memo.push(t('exportIcsMemoThanks', { text: l2 }));
+  if (hasMore) memo.push(t('exportIcsMemoPriority', { text: l3 }));
   return { title, memo, l3, firstLine, extraCount, hasMore };
 }
 
-function priorityPreview(firstLine: string, extraCount: number): string {
+function priorityPreview(firstLine: string, extraCount: number, t: Translate): string {
   // 1줄이면 기존과 동일 — 2행 이상(빈 줄 제외)일 때만 `외 N줄` 을 붙인다.
-  return extraCount > 0 ? `「${firstLine}」 외 ${extraCount}줄` : `「${firstLine}」`;
+  return extraCount > 0 ? t('exportIcsPreviewMore', { first: firstLine, n: extraCount }) : t('exportIcsPreview', { first: firstLine });
 }
 
-function buildPriorityIcs(lines: [string, string, string], sourceDateKey: string): string {
-  const { title, memo } = priorityParts(lines);
+function buildPriorityIcs(lines: [string, string, string], sourceDateKey: string, lang: UiLang, t: Translate): string {
+  const { title, memo } = priorityParts(lines, t);
   const nextKey = addDaysKey(sourceDateKey, 1);
   const ymd = nextKey.replace(/-/g, '');
   const now = new Date();
   const uid = 'tld-' + nextKey + '-' + now.getTime().toString(36) + '@three-lines-diary';
+  const prodLang = lang === 'ja' ? 'JA' : lang === 'en' ? 'EN' : 'KO';
   const rows = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//ThreeLinesDiary//Priority//KO',
+    'PRODID:-//ThreeLinesDiary//Priority//' + prodLang,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'X-WR-TIMEZONE:Asia/Seoul',
@@ -150,8 +155,8 @@ function buildPriorityIcs(lines: [string, string, string], sourceDateKey: string
   return rows.map(foldIcsLine).join('\r\n') + '\r\n';
 }
 
-function googleCalendarUrl(lines: [string, string, string], sourceDateKey: string): string {
-  const { title, memo } = priorityParts(lines);
+function googleCalendarUrl(lines: [string, string, string], sourceDateKey: string, t: Translate): string {
+  const { title, memo } = priorityParts(lines, t);
   const nextKey = addDaysKey(sourceDateKey, 1);
   const ymd = nextKey.replace(/-/g, '');
   const params = [
@@ -189,10 +194,10 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
   const l3 = (lines[2] || '').trim();
   const nextKey = addDaysKey(activeDateKey || today, 1);
   const nextLabel = labelOfDate(dateFromKey(nextKey), lang);
-  const priority = priorityParts(lines);
+  const priority = priorityParts(lines, t);
   const firstLine = priority.firstLine;
-  const icsLine = l3 ? `${nextLabel} 08:30–09:00 · ${priorityPreview(firstLine, priority.extraCount)}` : '';
-  const icsDesc = l3 ? icsLine : '3번째 줄에 내일의 우선순위를 적으면 내일 08:30 일정으로 담아요';
+  const icsLine = l3 ? `${nextLabel} 08:30–09:00 · ${priorityPreview(firstLine, priority.extraCount, t)}` : '';
+  const icsDesc = l3 ? icsLine : t('exportIcsDescEmpty');
 
   const collect = () => {
     flush();
@@ -206,7 +211,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
         id="exportBackdrop"
         role="dialog"
         aria-modal="true"
-        aria-label="일기 내보내기"
+        aria-label={t('exportTitle')}
         aria-hidden={!open}
         data-testid="export-sheet"
         onClick={(event) => {
@@ -218,9 +223,9 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
       >
         <div className="fs-sheet">
           <div className="fs-head">
-            <h2 className="fs-title">일기 내보내기</h2>
-            <button type="button" className="fs-close prj-btn" id="exportCloseBtn" aria-label={t('close') || '닫기'} onClick={onClose}>
-              {t('close') || '닫기'}
+            <h2 className="fs-title">{t('exportTitle')}</h2>
+            <button type="button" className="fs-close prj-btn" id="exportCloseBtn" aria-label={t('close')} onClick={onClose}>
+              {t('close')}
             </button>
           </div>
           <div className="fs-list">
@@ -232,25 +237,25 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
               onClick={() => {
                 const entries = collect();
                 if (!entries.length) {
-                  setStatus('아직 저장된 일기가 없어요.');
+                  setStatus(t('exportEmpty'));
                   return;
                 }
                 const text = buildTextExport(entries);
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                   navigator.clipboard
                     .writeText(text)
-                    .then(() => setStatus(entries.length + '일치 일기를 복사했어요 ✓'))
-                    .catch(() => setStatus('복사에 실패했어요. 파일 저장을 이용해 주세요.'));
+                    .then(() => setStatus(t('exportCopyDone', { n: entries.length })))
+                    .catch(() => setStatus(t('exportCopyFail')));
                 } else {
-                  setStatus('복사에 실패했어요. 파일 저장을 이용해 주세요.');
+                  setStatus(t('exportCopyFail'));
                 }
               }}
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  📝 전체 텍스트 복사
+                  {t('exportCopyAll')}
                 </span>
-                <span className="fs-desc">저장된 모든 날짜의 세 줄을 클립보드에 복사해요</span>
+                <span className="fs-desc">{t('exportCopyAllDesc')}</span>
               </span>
             </button>
             <button
@@ -261,18 +266,18 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
               onClick={() => {
                 const entries = collect();
                 if (!entries.length) {
-                  setStatus('아직 저장된 일기가 없어요.');
+                  setStatus(t('exportEmpty'));
                   return;
                 }
                 triggerDownload('three-lines-diary-' + today + '.txt', buildTextExport(entries), 'text/plain;charset=utf-8');
-                setStatus(entries.length + '일치 텍스트 파일을 저장했어요 ✓');
+                setStatus(t('exportTxtDone', { n: entries.length }));
               }}
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  📄 텍스트 파일 저장 (.txt)
+                  {t('exportTxt')}
                 </span>
-                <span className="fs-desc">날짜별로 정리된 읽기 좋은 문서로 내려받아요</span>
+                <span className="fs-desc">{t('exportTxtDesc')}</span>
               </span>
             </button>
             <button
@@ -283,19 +288,19 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
               onClick={() => {
                 const entries = collect();
                 if (!entries.length) {
-                  setStatus('아직 저장된 일기가 없어요.');
+                  setStatus(t('exportEmpty'));
                   return;
                 }
                 const payload = JSON.stringify({ exportedAt: new Date().toISOString(), count: entries.length, entries }, null, 2);
                 triggerDownload('three-lines-diary-backup-' + today + '.json', payload, 'application/json;charset=utf-8');
-                setStatus(entries.length + '일치 JSON 백업을 저장했어요 ✓');
+                setStatus(t('exportJsonDone', { n: entries.length }));
               }}
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  💾 JSON 백업 저장 (.json)
+                  {t('exportJson')}
                 </span>
-                <span className="fs-desc">전체 일기 데이터를 구조화된 백업 파일로 보관해요</span>
+                <span className="fs-desc">{t('exportJsonDesc')}</span>
               </span>
             </button>
             <button
@@ -306,7 +311,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
               disabled={!l3}
               onClick={() => {
                 if (!l3) {
-                  setStatus('3번째 줄에 내일의 우선순위를 먼저 적어 주세요.');
+                  setStatus(t('exportNeedPriority'));
                   return;
                 }
                 flush();
@@ -316,7 +321,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  📆 내일 캘린더에 넣기
+                  {t('exportIcs')}
                 </span>
                 <span className="fs-desc" id="exportIcsDesc">
                   {icsDesc}
@@ -336,7 +341,7 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
         id="calPickBackdrop"
         role="dialog"
         aria-modal="true"
-        aria-label="내일 캘린더에 넣기"
+        aria-label={t('exportIcs')}
         aria-hidden={!pickerOpen}
         data-testid="cal-pick-sheet"
         onClick={(event) => {
@@ -345,9 +350,9 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
       >
         <div className="fs-sheet cal-pick-sheet">
           <div className="fs-head">
-            <h2 className="fs-title">📆 내일 캘린더에 넣기</h2>
-            <button type="button" className="fs-close prj-btn" id="calPickCloseBtn" aria-label={t('close') || '닫기'} onClick={() => setPickerOpen(false)}>
-              {t('close') || '닫기'}
+            <h2 className="fs-title">{t('exportIcs')}</h2>
+            <button type="button" className="fs-close prj-btn" id="calPickCloseBtn" aria-label={t('close')} onClick={() => setPickerOpen(false)}>
+              {t('close')}
             </button>
           </div>
           <p className="cal-pick-desc" id="calPickDesc">
@@ -361,22 +366,22 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
               data-testid="pick-ics"
               onClick={() => {
                 if (!l3) {
-                  setPickStatus('3번째 줄에 내일의 우선순위를 먼저 적어 주세요.');
+                  setPickStatus(t('exportNeedPriority'));
                   return;
                 }
                 flush();
                 const srcKey = activeDateKey || today;
                 const nk = addDaysKey(srcKey, 1);
-                triggerDownload('three-lines-diary-priority-' + nk + '.ics', buildPriorityIcs(lines, srcKey), 'text/calendar;charset=utf-8');
-                setStatus(labelOfDate(dateFromKey(nk), lang) + ' 08:30 캘린더 일정 파일을 만들었어요 ✓');
+                triggerDownload('three-lines-diary-priority-' + nk + '.ics', buildPriorityIcs(lines, srcKey, lang, t), 'text/calendar;charset=utf-8');
+                setStatus(t('exportIcsDone', { date: labelOfDate(dateFromKey(nk), lang) }));
                 setPickerOpen(false);
               }}
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  🍎 Apple / 기본 캘린더 (.ics)
+                  {t('exportPickIcs')}
                 </span>
-                <span className="fs-desc">iOS · macOS · 삼성 · 아웃룩 등 표준 .ics 일정 파일을 바로 만들어요</span>
+                <span className="fs-desc">{t('exportPickIcsDesc')}</span>
               </span>
             </button>
             <button
@@ -386,11 +391,11 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
               data-testid="pick-google"
               onClick={() => {
                 if (!l3) {
-                  setPickStatus('3번째 줄에 내일의 우선순위를 먼저 적어 주세요.');
+                  setPickStatus(t('exportNeedPriority'));
                   return;
                 }
                 const srcKey = activeDateKey || today;
-                const url = googleCalendarUrl(lines, srcKey);
+                const url = googleCalendarUrl(lines, srcKey, t);
                 let win: Window | null = null;
                 try {
                   win = window.open(url, '_blank');
@@ -404,15 +409,15 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
                     /* ignore */
                   }
                 }
-                setStatus('Google 캘린더 새 탭을 열었어요 ✓');
+                setStatus(t('exportGoogleOpened'));
                 setPickerOpen(false);
               }}
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  🗓 Google 캘린더
+                  {t('exportPickGoogle')}
                 </span>
-                <span className="fs-desc">새 탭에서 Google 캘린더 일정 등록 화면을 바로 열어요</span>
+                <span className="fs-desc">{t('exportPickGoogleDesc')}</span>
               </span>
             </button>
           </div>

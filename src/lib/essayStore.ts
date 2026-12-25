@@ -74,10 +74,58 @@ PickleImageCache.configure({ dbName: IMAGE_CACHE_DB, storeName: IMAGE_CACHE_STOR
 /* ------------------------------------------------------------------ *
  * 공통 유틸
  * ------------------------------------------------------------------ */
-function codeErr(code: string, message: string): Error & { code?: string; cause?: unknown } {
-  const e = new Error(message) as Error & { code?: string; cause?: unknown };
+export interface EssayError extends Error {
+  code?: string;
+  /** PR #84 — 현재 UI 언어로 표시할 i18n 키(없으면 message 원문 폴백) */
+  i18nKey?: string;
+  i18nVars?: Record<string, unknown>;
+  cause?: unknown;
+}
+
+function codeErr(
+  code: string,
+  message: string,
+  i18nKey?: string,
+  i18nVars?: Record<string, unknown>,
+): EssayError {
+  const e = new Error(message) as EssayError;
   e.code = code;
+  if (i18nKey) e.i18nKey = i18nKey;
+  if (i18nVars) e.i18nVars = i18nVars;
   return e;
+}
+
+/**
+ * PR #84 — 오류를 현재 UI 언어 문구로. `i18nKey` 가 있으면 `t(key, vars)` 로 번역하고,
+ * 없으면(서버 메시지 · 알 수 없는 오류) 원래 message → fallback 순으로 돌려준다.
+ */
+export function essayErrorText(
+  err: unknown,
+  t: (key: string, vars?: Record<string, unknown>) => string,
+  fallback?: string,
+): string {
+  const e = (err || {}) as { code?: string; i18nKey?: string; i18nVars?: Record<string, unknown>; message?: string };
+  if (e && e.i18nKey) {
+    const s = t(e.i18nKey, e.i18nVars);
+    if (s && s !== e.i18nKey) return s;
+  }
+  /* 원시 Firestore/Storage 오류(code 만 있는 경우)도 공통 문구로 번역 */
+  const codeMap: Record<string, string> = {
+    'auth-required': 'essayErrAuthRequired',
+    'permission-denied': 'essayErrPermissionDenied',
+    unauthenticated: 'essayErrPermissionDenied',
+    timeout: 'essayErrTimeout',
+    'deadline-exceeded': 'essayErrTimeout',
+    offline: 'essayErrNetwork',
+    unavailable: 'essayErrNetwork',
+  };
+  const mapped = codeMap[String((e && e.code) || '')];
+  if (mapped) {
+    const s = t(mapped, e && e.i18nVars);
+    if (s && s !== mapped) return s;
+  }
+  const msg = e && typeof e.message === 'string' ? e.message : '';
+  return msg || (fallback || '');
 }
 
 function pad2(n: number): string {
@@ -157,7 +205,7 @@ function authUser(): { uid: string; email?: string; displayName?: string; emailV
 
 function requireAuth(): { uid: string; email?: string; displayName?: string } {
   const u = authUser();
-  if (!u) throw codeErr('auth-required', '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
+  if (!u) throw codeErr('auth-required', '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.', 'essayErrAuthRequired');
   return u;
 }
 
@@ -530,15 +578,23 @@ function fsUserMessage(status: string): string {
   return '저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.';
 }
 
+/** PR #84 — fsUserMessage 와 짝을 이루는 i18n 키 */
+function fsUserKey(status: string): string {
+  if (status === 'permission-denied') return 'essayErrPermissionDenied';
+  if (status === 'timeout') return 'essayErrTimeout';
+  if (status === 'offline' || status === 'unavailable') return 'essayErrNetwork';
+  return 'essayErrSaveFail';
+}
+
 function mapFsError(err: unknown): Error & { code?: string; cause?: unknown } {
   const e0 = err as { code?: string };
   if (e0 && e0.code === 'timeout') {
-    const te = codeErr('timeout', fsUserMessage('timeout'));
+    const te = codeErr('timeout', fsUserMessage('timeout'), fsUserKey('timeout'));
     te.cause = err;
     return te;
   }
   const status = classifyFsError(err);
-  const e = codeErr(status, fsUserMessage(status));
+  const e = codeErr(status, fsUserMessage(status), fsUserKey(status));
   e.cause = err;
   return e;
 }
@@ -577,12 +633,12 @@ function mapStorageError(err: unknown): Error & { code?: string; cause?: unknown
   const code = String(((err as { code?: string }) && (err as { code?: string }).code) || '');
   if (code.indexOf('storage/') === 0) {
     if (code.indexOf('unauthorized') >= 0 || code.indexOf('unauthenticated') >= 0) {
-      return codeErr('permission-denied', fsUserMessage('permission-denied'));
+      return codeErr('permission-denied', fsUserMessage('permission-denied'), 'essayErrPermissionDenied');
     }
     if (code.indexOf('retry-limit') >= 0 || code.indexOf('canceled') >= 0) {
-      return codeErr('timeout', fsUserMessage('timeout'));
+      return codeErr('timeout', fsUserMessage('timeout'), 'essayErrTimeout');
     }
-    return codeErr('error', '사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    return codeErr('error', '사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', 'essayErrImageSave');
   }
   if (code && code.indexOf('storage/') < 0 && code !== 'internal') return err as Error & { code?: string };
   return mapFsError(err);
@@ -607,7 +663,7 @@ function blobToBase64(blob: Blob): Promise<string> {
         const i = s.indexOf(',');
         resolve(i >= 0 ? s.slice(i + 1) : s);
       };
-      reader.onerror = () => reject(codeErr('invalid-image', '사진을 읽지 못했어요.'));
+      reader.onerror = () => reject(codeErr('invalid-image', '사진을 읽지 못했어요.', 'essayErrImageRead'));
       reader.readAsDataURL(blob);
     } catch (err) {
       reject(err);
@@ -619,35 +675,36 @@ function blobToBase64(blob: Blob): Promise<string> {
 function mapCallableError(err: unknown): Error & { code?: string; cause?: unknown } {
   const e = err as { code?: string; message?: string; name?: string };
   if (e && (e.name === 'TimeoutError' || e.code === 'timeout')) {
-    const te = codeErr('timeout', fsUserMessage('timeout'));
+    const te = codeErr('timeout', fsUserMessage('timeout'), 'essayErrTimeout');
     te.cause = err;
     return te;
   }
   const raw = String((e && e.code) || '');
   const code = raw.replace(/^functions\//, '');
   if (code === 'permission-denied' || code === 'unauthenticated') {
-    const pe = codeErr('permission-denied', fsUserMessage('permission-denied'));
+    const pe = codeErr('permission-denied', fsUserMessage('permission-denied'), 'essayErrPermissionDenied');
     pe.cause = err;
     return pe;
   }
   if (code === 'deadline-exceeded') {
-    const te = codeErr('timeout', fsUserMessage('timeout'));
+    const te = codeErr('timeout', fsUserMessage('timeout'), 'essayErrTimeout');
     te.cause = err;
     return te;
   }
   if (code === 'unavailable') {
-    const ue = codeErr('unavailable', fsUserMessage('unavailable'));
+    const ue = codeErr('unavailable', fsUserMessage('unavailable'), 'essayErrNetwork');
     ue.cause = err;
     return ue;
   }
   if (code === 'invalid-argument' || code === 'failed-precondition' || code === 'out-of-range') {
     const m = String((e && e.message) || '').trim();
-    const ie = codeErr(code, m || '사진 요청이 올바르지 않아요.');
+    const ie = codeErr(code, m || '사진 요청이 올바르지 않아요.', m ? undefined : 'essayErrImageRequest');
     ie.cause = err;
     return ie;
   }
   if (code && code !== 'internal' && code !== 'unknown') {
-    const ce = codeErr(code, String((e && e.message) || '사진을 처리하지 못했어요.'));
+    const rawMsg = String((e && e.message) || '').trim();
+    const ce = codeErr(code, rawMsg || '사진을 처리하지 못했어요.', rawMsg ? undefined : 'essayErrImageProcess');
     ce.cause = err;
     return ce;
   }
@@ -701,7 +758,7 @@ function callUploadEssayImage(
     ).then((res: { data?: { path?: string; sizeBytes?: number; contentType?: string } }) => {
       const data = (res && res.data) || {};
       const path = String(data.path || '');
-      if (!path) throw codeErr('error', '사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      if (!path) throw codeErr('error', '사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', 'essayErrImageSave');
       return {
         path,
         sizeBytes: Number(data.sizeBytes) || Number(blob.size) || 0,
@@ -721,7 +778,7 @@ export function uploadEssayImages(
 ): Promise<EssayImage[]> {
   const list = Array.isArray(compressedItems) ? compressedItems : [];
   if (!list.length) return Promise.resolve([]);
-  if (!uid || !postId) return Promise.reject(codeErr('invalid-image', '사진을 올릴 글 정보가 없어요.'));
+  if (!uid || !postId) return Promise.reject(codeErr('invalid-image', '사진을 올릴 글 정보가 없어요.', 'essayErrImageNoPost'));
   const targetVis: EssayVisibility = visibility === 'public' ? 'public' : 'private';
   return loadFirebase().then((fb) => {
     const uploaded: EssayImage[] = [];
@@ -729,7 +786,7 @@ export function uploadEssayImages(
     list.forEach((item, index) => {
       chain = chain.then(() => {
         const blob = item && item.blob;
-        if (!blob) throw codeErr('invalid-image', '압축된 사진이 없어요.');
+        if (!blob) throw codeErr('invalid-image', '압축된 사진이 없어요.', 'essayErrImageNoBlob');
         const mime = String(item.mimeType || blob.type || 'image/webp').toLowerCase();
         const fileName = imageFileName(index, mime);
         return callUploadEssayImage(fb, String(postId), fileName, mime, blob, targetVis)
@@ -853,7 +910,8 @@ export function updateEssayImageVisibility(
 function fetchPublicImageBlob(image: Partial<EssayImage> | null | undefined): Promise<Blob> {
   const url = (image && image.url) || imagePublicUrl(image && image.path);
   return fetch(url).then((res) => {
-    if (!res.ok) throw codeErr('not-found', '사진을 불러오지 못했어요. (HTTP ' + res.status + ')');
+    if (!res.ok)
+      throw codeErr('not-found', '사진을 불러오지 못했어요. (HTTP ' + res.status + ')', 'essayErrImageLoad', { status: res.status });
     return res.blob();
   });
 }
@@ -1332,7 +1390,11 @@ export function createEssay(input: EssayCreateInput): Promise<EssayMutationResul
   }
   const pending = Array.isArray(input.images) ? input.images : [];
   if (pending.length > LIMITS.images) {
-    return Promise.reject(codeErr('too-many-images', '사진은 최대 ' + LIMITS.images + '장까지 넣을 수 있어요.'));
+    return Promise.reject(
+      codeErr('too-many-images', '사진은 최대 ' + LIMITS.images + '장까지 넣을 수 있어요.', 'essayErrTooManyImages', {
+        max: LIMITS.images,
+      }),
+    );
   }
   const visibility: EssayVisibility = input.visibility === 'public' ? 'public' : 'private';
   const author = String(input.author || '').trim() || String(u.displayName || '').trim() || '익명';
@@ -1406,21 +1468,26 @@ export function createEssay(input: EssayCreateInput): Promise<EssayMutationResul
                 → ⑤ 빼기로 한 기존 이미지 deleteEssayImages(비동기 · 실패해도 저장은 성공) */
 export function updateEssay(input: EssayUpdateInput): Promise<EssayMutationResult> {
   const post = input.post;
-  if (!post || !post.id) return Promise.reject(codeErr('not-found', '고칠 글을 찾지 못했어요.'));
+  if (!post || !post.id) return Promise.reject(codeErr('not-found', '고칠 글을 찾지 못했어요.', 'essayErrEditNotFound'));
   let u: { uid: string };
   try {
     u = requireAuth();
   } catch (e) {
     return Promise.reject(e);
   }
-  if (!ownedByUser(post, u)) return Promise.reject(codeErr('not-owner', '이 글의 작성자만 수정할 수 있어요.'));
+  if (!ownedByUser(post, u))
+    return Promise.reject(codeErr('not-owner', '이 글의 작성자만 수정할 수 있어요.', 'essayErrEditNotOwner'));
   const target: EssayVisibility = input.visibility === 'public' ? 'public' : 'private';
   const oldVisibility: EssayVisibility = post.visibility === 'public' ? 'public' : 'private';
   const previous = normalizeImages(post.images);
   const kept = Array.isArray(input.images) ? normalizeImages(input.images) : previous;
   const newImages = Array.isArray(input.newImages) ? input.newImages : [];
   if (kept.length + newImages.length > LIMITS.images) {
-    return Promise.reject(codeErr('too-many-images', '사진은 최대 ' + LIMITS.images + '장까지 넣을 수 있어요.'));
+    return Promise.reject(
+      codeErr('too-many-images', '사진은 최대 ' + LIMITS.images + '장까지 넣을 수 있어요.', 'essayErrTooManyImages', {
+        max: LIMITS.images,
+      }),
+    );
   }
   const keptPaths: Record<string, boolean> = {};
   kept.forEach((img) => {
@@ -1556,13 +1623,14 @@ function resolveForToggle(
 export function toggleVisibility(
   id: string,
 ): Promise<EssayMutationResult & { from: EssaySource; to: EssayVisibility}> {
-  if (!id) return Promise.reject(codeErr('not-found', '전환할 글을 찾지 못했어요.'));
+  if (!id) return Promise.reject(codeErr('not-found', '전환할 글을 찾지 못했어요.', 'essayErrToggleNotFound'));
   return resolveForToggle(id).then((found) => {
-    if (!found) throw codeErr('not-found', '전환할 글을 찾지 못했어요.');
-    if (found.source === 'static') throw codeErr('static-readonly', '기본 글은 공개 범위를 바꿀 수 없어요.');
+    if (!found) throw codeErr('not-found', '전환할 글을 찾지 못했어요.', 'essayErrToggleNotFound');
+    if (found.source === 'static') throw codeErr('static-readonly', '기본 글은 공개 범위를 바꿀 수 없어요.', 'essayErrVisStatic');
     const u = requireAuth();
     const post = found.post;
-    if (!ownedByUser(post, u)) throw codeErr('not-owner', '이 글의 작성자만 공개 범위를 바꿀 수 있어요.');
+    if (!ownedByUser(post, u))
+      throw codeErr('not-owner', '이 글의 작성자만 공개 범위를 바꿀 수 있어요.', 'essayErrVisNotOwner');
     const target: EssayVisibility = found.source === 'private' ? 'public' : 'private';
     const now = nowIso();
     const rec = buildFields({
@@ -1627,8 +1695,9 @@ export function removeEssay(
   storage?: EssayStorage | string,
   images?: EssayImage[],
 ): Promise<EssayDeleteResult> {
-  if (!id) return Promise.reject(codeErr('not-found', '지울 글을 찾지 못했어요.'));
-  if (source === 'static') return Promise.reject(codeErr('static-readonly', '기본 글은 수정하거나 삭제할 수 없어요.'));
+  if (!id) return Promise.reject(codeErr('not-found', '지울 글을 찾지 못했어요.', 'essayErrDeleteNotFound'));
+  if (source === 'static')
+    return Promise.reject(codeErr('static-readonly', '기본 글은 수정하거나 삭제할 수 없어요.', 'essayErrDeleteStatic'));
   let u: { uid: string };
   try {
     u = requireAuth();
@@ -1640,7 +1709,7 @@ export function removeEssay(
     const rec = readPrivateRaw().filter((r) => r.id === id)[0];
     if (!rec) return Promise.resolve({ ok: true });
     if (!rec.authorUid || rec.authorUid !== u.uid) {
-      return Promise.reject(codeErr('not-owner', '이 글의 작성자만 삭제할 수 있어요.'));
+      return Promise.reject(codeErr('not-owner', '이 글의 작성자만 삭제할 수 있어요.', 'essayErrDeleteNotOwner'));
     }
     removePrivateRecord(id);
     emit();

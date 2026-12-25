@@ -478,7 +478,7 @@ export function calcBestStreak(marks: Record<string, DayMark>): number {
   return best;
 }
 
-export function collectMonthStats(year: number, month: number): CalendarStats {
+export function collectMonthStats(year: number, month: number, lang: UiLang = 'ko'): CalendarStats {
   const marks = collectDayMarks();
   const monthPrefix = year + '-' + pad2(month + 1) + '-';
   const daysIn = new Date(year, month + 1, 0).getDate();
@@ -506,7 +506,7 @@ export function collectMonthStats(year: number, month: number): CalendarStats {
       }
       const entry: DiaryHighlight = {
         date: dk,
-        label: labelOfDate(dateFromKey(dk)),
+        label: labelOfDate(dateFromKey(dk), lang),
         rank: getRank(dk),
         lines: entryLines,
       };

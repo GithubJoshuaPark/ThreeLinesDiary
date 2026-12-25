@@ -11,7 +11,8 @@
  *  캔버스에 그리는 그림이라 React 컴포넌트와 분리해 순수 함수 모듈로 둔다.
  */
 import { FACE_KEY, MILESTONES, labelOfDate as sharedLabelOfDate, readItem } from './diaryStorage';
-import type { AnnualReport, CalendarStats, DiaryHighlight, Milestone } from '../types/diary';
+import { makeTranslate, monthName, normalizeLang, type CardI18nOptions, type TranslateFn } from './cardI18n';
+import type { AnnualReport, CalendarStats, DiaryHighlight, Milestone, UiLang } from '../types/diary';
 
 const DEFAULT_FACE = './icon-192.png';
 const FALLBACK_FONT_STACK = "'Gaegu', 'Pretendard', -apple-system, sans-serif";
@@ -22,9 +23,9 @@ function pad2(n: number): string {
   return (n < 10 ? '0' : '') + n;
 }
 
-/** PR #81 — 요일 배열 중복 제거: 공용 `diaryStorage.labelOfDate`(ko 기본) 재사용 */
-function labelOfDate(d: Date): string {
-  return sharedLabelOfDate(d, 'ko');
+/** PR #81 — 요일 배열 중복 제거: 공용 `diaryStorage.labelOfDate` 재사용 · PR #84 현재 lang 전달 */
+function labelOfDate(d: Date, lang: UiLang = 'ko'): string {
+  return sharedLabelOfDate(d, lang);
 }
 
 function dateFromKey(dk: string): Date {
@@ -491,7 +492,7 @@ function drawGlassFrame(
 
 /* ── 월간 회고 카드 ───────────────────────────────────────────────── */
 
-export interface DrawMonthlyCardOptions {
+export interface DrawMonthlyCardOptions extends CardI18nOptions {
   dark: boolean;
   fontStack: string;
   bgImg: HTMLImageElement | null;
@@ -511,6 +512,8 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
   const dark = !!opts.dark;
   const stack = opts.fontStack;
   const stats = opts.stats;
+  const lang = normalizeLang(opts.lang);
+  const t = makeTranslate(lang, opts.t);
 
   drawGlassFrame(ctx, canvas, W, H, dark, opts.bgImg);
   const cardX = 72;
@@ -533,10 +536,14 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = cSoft;
   ctx.font = '700 27px ' + stack;
-  ctx.fillText('세 줄 일기 · 월간 회고', innerX + 118, cardY + 70);
+  ctx.fillText(t('reviewCardMonthlyLabel'), innerX + 118, cardY + 70);
   ctx.fillStyle = cInk;
   ctx.font = '700 46px ' + stack;
-  ctx.fillText(stats.year + '년 ' + (stats.month + 1) + '월', innerX + 116, cardY + 128);
+  ctx.fillText(
+    t('reviewCardMonthYear', { year: stats.year, month: monthName(stats.month + 1, lang, 'long') }),
+    innerX + 116,
+    cardY + 128,
+  );
   ctx.restore();
   ctx.save();
   ctx.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(22,26,34,0.10)';
@@ -551,7 +558,7 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = cInk;
   ctx.font = '700 82px ' + stack;
-  ctx.fillText(stats.month + 1 + '월 회고', innerX - 2, cardY + 262);
+  ctx.fillText(t('reviewCardMonthReview', { month: monthName(stats.month + 1, lang, 'long') }), innerX - 2, cardY + 262);
   ctx.restore();
 
   let cursorY = cardY + 312;
@@ -572,10 +579,10 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
   const tileW = (innerW - gap) / 2;
   const tileH = 116;
   const tiles = [
-    { label: '작성한 날', value: stats.writtenDays + ' / ' + stats.daysIn + '일', fs: 42 },
-    { label: '최고 연속 기록', value: stats.bestStreak + '일', fs: 42 },
-    { label: '프랭클린 실행', value: '✓ ' + stats.done + '  ● ' + stats.doing + '  → ' + stats.carry, fs: 38 },
-    { label: 'A 등급 우선순위', value: stats.aRank + '개', fs: 42 },
+    { label: t('cardWrittenDays'), value: t('cardWrittenDaysValue', { n: stats.writtenDays, total: stats.daysIn }), fs: 42 },
+    { label: t('cardBestStreak'), value: t('cardStreakValue', { n: stats.bestStreak }), fs: 42 },
+    { label: t('cardFranklinRun'), value: '✓ ' + stats.done + '  ● ' + stats.doing + '  → ' + stats.carry, fs: 38 },
+    { label: t('cardARankPriority'), value: t('cardCountUnit', { n: stats.aRank }), fs: 42 },
   ];
   tiles.forEach((t, ti) => {
     const tx = innerX + (ti % 2) * (tileW + gap);
@@ -608,7 +615,7 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = cMuted;
   ctx.font = '700 23px ' + stack;
-  ctx.fillText('연속 기록 배지', innerX + 4, cursorY + 16);
+  ctx.fillText(t('cardStreakBadges'), innerX + 4, cursorY + 16);
   ctx.restore();
   cursorY += 34;
   const bgap = 12;
@@ -648,7 +655,7 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '700 27px ' + stack;
-    ctx.fillText(ms.emoji + ' ' + ms.days + '일', bx + bw / 2, cursorY + bh / 2 + 1);
+    ctx.fillText(ms.emoji + ' ' + t('cardStreakValue', { n: ms.days }), bx + bw / 2, cursorY + bh / 2 + 1);
     ctx.restore();
   });
   cursorY += bh + 26;
@@ -673,7 +680,7 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = cAccent;
     ctx.font = '700 24px ' + stack;
-    ctx.fillText('대표 기록 · ' + highlight.label + ' · ' + highlight.rank + '등급', hx, cursorY + 48);
+    ctx.fillText(t('cardHighlightLine', { date: highlight.label, rank: highlight.rank }), hx, cursorY + 48);
     ctx.restore();
     const hlLines = highlight.lines.slice(0, 3);
     const bodyFs = 33;
@@ -720,9 +727,9 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = cMuted;
     ctx.font = '700 32px ' + stack;
-    ctx.fillText('이 달에는 적은 일기가 없어요', innerX + innerW / 2, cursorY + blockH / 2 - 8);
+    ctx.fillText(t('cardEmptyMonth'), innerX + innerW / 2, cursorY + blockH / 2 - 8);
     ctx.font = '700 25px ' + stack;
-    ctx.fillText('세 줄을 적으면 이곳에 대표 기록이 담겨요', innerX + innerW / 2, cursorY + blockH / 2 + 38);
+    ctx.fillText(t('cardEmptyMonthHint'), innerX + innerW / 2, cursorY + blockH / 2 + 38);
     ctx.restore();
   }
 
@@ -732,7 +739,7 @@ export function drawMonthlyCard(opts: DrawMonthlyCardOptions): HTMLCanvasElement
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = dark ? 'rgba(215,224,240,0.66)' : 'rgba(45,55,70,0.74)';
   ctx.font = WATERMARK_FONT;
-  ctx.fillText('세 줄 · githubjoshuapark.github.io/ThreeLinesDiary', W / 2, 1314);
+  ctx.fillText(t('cardWatermark'), W / 2, 1314);
   ctx.restore();
   return canvas;
 }
@@ -756,7 +763,7 @@ function fitFontSize(
   return fs;
 }
 
-export interface DrawAnnualCardOptions {
+export interface DrawAnnualCardOptions extends CardI18nOptions {
   dark: boolean;
   fontStack: string;
   bgImg: HTMLImageElement | null;
@@ -776,7 +783,10 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   const dark = !!opts.dark;
   const stack = opts.fontStack;
   const st = opts.stats;
-  const t = st.totals;
+  const tot = st.totals;
+  const lang = normalizeLang(opts.lang);
+  const t = makeTranslate(lang, opts.t);
+  const yearLabel = t('annualYearLabel', { year: st.year });
 
   drawGlassFrame(ctx, canvas, W, H, dark, opts.bgImg);
 
@@ -802,10 +812,10 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = cSoft;
   ctx.font = '700 27px ' + stack;
-  ctx.fillText('세 줄 일기 · 연간 회고', innerX + 118, cardY + 70);
+  ctx.fillText(t('reviewCardAnnualLabel'), innerX + 118, cardY + 70);
   ctx.fillStyle = cInk;
   ctx.font = '700 46px ' + stack;
-  ctx.fillText(st.year + '년', innerX + 116, cardY + 128);
+  ctx.fillText(yearLabel, innerX + 116, cardY + 128);
   ctx.restore();
   ctx.save();
   ctx.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(22,26,34,0.10)';
@@ -817,7 +827,7 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   ctx.restore();
 
   /* 연도 타이틀 */
-  const titleText = st.year + ' 세 줄 일기 연간 회고';
+  const titleText = t('reviewCardAnnualTitle', { year: yearLabel });
   const titleFs = fitFontSize(ctx, titleText, innerW + 4, 66, stack, 700);
   ctx.save();
   ctx.textAlign = 'left';
@@ -845,13 +855,13 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   const tileW = (innerW - gap) / 2;
   const tileH = 112;
   const tiles = [
-    { label: '작성 일수', value: t.daysWritten + ' / ' + t.daysInYear + '일', sub: '' },
-    { label: '총 작성 줄 수', value: t.totalLines + '줄', sub: '' },
-    { label: '최장 연속 기록', value: '🔥 ' + t.longestStreak + '일', sub: '' },
+    { label: t('cardDaysWritten'), value: t('cardWrittenDaysValue', { n: tot.daysWritten, total: tot.daysInYear }), sub: '' },
+    { label: t('cardTotalLines'), value: t('cardLinesValue', { n: tot.totalLines }), sub: '' },
+    { label: t('cardLongestStreak'), value: '🔥 ' + t('cardStreakValue', { n: tot.longestStreak }), sub: '' },
     {
-      label: '프랭클린 완료율',
-      value: t.completionRate + '%',
-      sub: t.statusDays ? '✓ ' + t.doneCount + ' / ' + t.statusDays + '일' : '기록 없음',
+      label: t('cardFranklinRate'),
+      value: tot.completionRate + '%',
+      sub: tot.statusDays ? t('cardFranklinSub', { done: tot.doneCount, days: tot.statusDays }) : t('cardNoRecord'),
     },
   ];
   tiles.forEach((tile, ti) => {
@@ -912,7 +922,7 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = cMuted;
   ctx.font = '700 22px ' + stack;
-  ctx.fillText('월별 작성 일수', innerX + 28, chartY + 42);
+  ctx.fillText(t('annualChartTitle'), innerX + 28, chartY + 42);
   ctx.restore();
   const chartPad = 28;
   const chartW = innerW - chartPad * 2;
@@ -956,10 +966,15 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
 
   /* 요약 타일 2개 — 가장 많이 쓴 달 · 전체 최고 연속 */
   const sumW = (innerW - gap) / 2;
-  const bestMonthText = t.bestMonth ? t.bestMonth.month + 1 + '월 · ' + t.bestMonth.daysWritten + '일' : '아직 없음';
+  const bestMonthText = tot.bestMonth
+    ? t('cardBestMonthValue', {
+        month: monthName(tot.bestMonth.month + 1, lang, 'short'),
+        days: tot.bestMonth.daysWritten,
+      })
+    : t('cardNoneYet');
   const sumTiles = [
-    { label: '가장 많이 쓴 달', value: bestMonthText },
-    { label: '전체 최고 연속', value: '🔥 ' + t.overallBestStreak + '일' },
+    { label: t('cardBestMonth'), value: bestMonthText },
+    { label: t('cardOverallStreak'), value: '🔥 ' + t('cardStreakValue', { n: tot.overallBestStreak }) },
   ];
   sumTiles.forEach((tile, ti) => {
     const tx = innerX + ti * (sumW + gap);
@@ -988,10 +1003,10 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   const pGap = 10;
   const pw = (innerW - pGap * 3) / 4;
   const pills = [
-    { txt: '✓ ' + t.doneCount, color: dark ? '#ffd25a' : '#b7791f' },
-    { txt: '● ' + t.doingCount, color: dark ? '#34d399' : '#0f9d76' },
-    { txt: '→ ' + t.carryCount, color: dark ? '#a5a7ff' : '#5b5fd6' },
-    { txt: '× ' + t.cancelCount, color: dark ? '#9aa3b2' : '#7a8494' },
+    { txt: '✓ ' + tot.doneCount, color: dark ? '#ffd25a' : '#b7791f' },
+    { txt: '● ' + tot.doingCount, color: dark ? '#34d399' : '#0f9d76' },
+    { txt: '→ ' + tot.carryCount, color: dark ? '#a5a7ff' : '#5b5fd6' },
+    { txt: '× ' + tot.cancelCount, color: dark ? '#9aa3b2' : '#7a8494' },
   ];
   pills.forEach((p, i) => {
     const px = innerX + i * (pw + pGap);
@@ -1019,7 +1034,7 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = dark ? 'rgba(200,210,228,0.56)' : 'rgba(63,72,88,0.56)';
   ctx.font = '700 21px ' + stack;
-  ctx.fillText('세 줄 일기 · ' + st.year + '년 한 해를 돌아보며', W / 2, cardY + cardH - 30);
+  ctx.fillText(t('cardAnnualFooter', { year: yearLabel }), W / 2, cardY + cardH - 30);
   ctx.restore();
 
   /* 워터마크 */
@@ -1028,7 +1043,7 @@ export function drawAnnualCard(opts: DrawAnnualCardOptions): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = dark ? 'rgba(215,224,240,0.66)' : 'rgba(45,55,70,0.74)';
   ctx.font = WATERMARK_FONT;
-  ctx.fillText('세 줄 · githubjoshuapark.github.io/ThreeLinesDiary', W / 2, 1314);
+  ctx.fillText(t('cardWatermark'), W / 2, 1314);
   ctx.restore();
   return canvas;
 }
@@ -1066,16 +1081,29 @@ function isDarkTheme(): boolean {
 }
 
 /** 월간 회고 카드 PNG Blob (1080×1350) — 라이브 `renderMonthlyCard` 이관 */
-export function renderMonthlyCard(stats: CalendarStats): Promise<Blob> {
+export function renderMonthlyCard(stats: CalendarStats, i18n: CardI18nOptions = {}): Promise<Blob> {
   const dark = isDarkTheme();
   const stack = fontStack();
   const faceSrc = readItem(FACE_KEY) || DEFAULT_FACE;
+  const lang = normalizeLang(i18n.lang);
+  const t = makeTranslate(lang, i18n.t);
   const sample = [
-    '세 줄 일기 월간 회고',
-    stats.month + 1 + '월 회고',
+    t('reviewCardMonthlyLabel'),
+    t('reviewCardMonthYear', { year: stats.year, month: monthName(stats.month + 1, lang, 'long') }),
+    t('reviewCardMonthReview', { month: monthName(stats.month + 1, lang, 'long') }),
     stats.mission || '',
     stats.highlight ? stats.highlight.lines.join(' ') : '',
-    '작성한 날 최고 연속 기록 프랭클린 실행 등급 우선순위 연속 기록 배지 대표 기록 이 달에는 적은 일기가 없어요',
+    [
+      t('cardWrittenDays'),
+      t('cardBestStreak'),
+      t('cardFranklinRun'),
+      t('cardARankPriority'),
+      t('cardStreakBadges'),
+      t('cardHighlightLine', { date: stats.highlight ? stats.highlight.label : '', rank: 'A' }),
+      t('cardEmptyMonth'),
+      t('cardEmptyMonthHint'),
+      t('cardWatermark'),
+    ].join(' '),
   ].join(' ');
   return Promise.all([
     readLatestBg().then((src) => (src ? loadImage(src) : null)),
@@ -1088,22 +1116,38 @@ export function renderMonthlyCard(stats: CalendarStats): Promise<Blob> {
       bgImg: res[0],
       faceImg: res[1],
       stats,
+      lang,
+      t,
     });
     return canvasToPngBlob(canvas);
   });
 }
 
 /** 연간 회고 카드 PNG Blob (1080×1350) — 라이브 `renderAnnualCard` 이관 */
-export function renderAnnualCard(report: AnnualReport): Promise<Blob> {
+export function renderAnnualCard(report: AnnualReport, i18n: CardI18nOptions = {}): Promise<Blob> {
   const dark = isDarkTheme();
   const stack = fontStack();
   const faceSrc = readItem(FACE_KEY) || DEFAULT_FACE;
+  const lang = normalizeLang(i18n.lang);
+  const t = makeTranslate(lang, i18n.t);
+  const yearLabel = t('annualYearLabel', { year: report.year });
   const sample = [
-    '세 줄 일기 연간 회고',
-    report.year + ' 세 줄 일기 연간 회고',
+    t('reviewCardAnnualLabel'),
+    t('reviewCardAnnualTitle', { year: yearLabel }),
     report.mission || '',
-    '작성 일수 총 작성 줄 수 최장 연속 기록 프랭클린 완료율 월별 작성 일수 가장 많이 쓴 달 전체 최고 연속',
-    '세 줄 일기 한 해를 돌아보며 기록 없음 아직 없음',
+    [
+      t('cardDaysWritten'),
+      t('cardWrittenDaysValue', { n: report.totals.daysWritten, total: report.totals.daysInYear }),
+      t('cardTotalLines'),
+      t('cardLinesValue', { n: report.totals.totalLines }),
+      t('cardLongestStreak'),
+      t('cardFranklinRate'),
+      t('annualChartTitle'),
+      t('cardBestMonth'),
+      t('cardOverallStreak'),
+      t('cardStreakValue', { n: report.totals.longestStreak }),
+    ].join(' '),
+    [t('cardAnnualFooter', { year: yearLabel }), t('cardNoRecord'), t('cardNoneYet'), t('cardWatermark')].join(' '),
   ].join(' ');
   return Promise.all([
     readLatestBg().then((src) => (src ? loadImage(src) : null)),
@@ -1116,6 +1160,8 @@ export function renderAnnualCard(report: AnnualReport): Promise<Blob> {
       bgImg: res[0],
       faceImg: res[1],
       stats: report,
+      lang,
+      t,
     });
     return canvasToPngBlob(canvas);
   });
@@ -1141,8 +1187,11 @@ export async function shareReviewCard(opts: {
   title: string;
   text: string;
   onStatus: (msg: string) => void;
+  lang?: UiLang | string;
+  t?: TranslateFn | null;
 }): Promise<void> {
   const { blob, url, filename, title, text, onStatus } = opts;
+  const tr = makeTranslate(normalizeLang(opts.lang), opts.t);
   let file: File | null = null;
   try {
     file = new File([blob], filename, { type: 'image/png' });
@@ -1167,38 +1216,34 @@ export async function shareReviewCard(opts: {
     if (canFiles) {
       try {
         await nav.share({ files: [file], title, text });
-        onStatus('공유했어요 ✓');
+        onStatus(tr('reviewSharedOk'));
         return;
       } catch (err) {
         if (err && (err as Error).name === 'AbortError') return;
-        fallbackSave('공유를 지원하지 않아 PNG로 저장했어요 ✓');
+        fallbackSave(tr('reviewShareFallbackSaved'));
         return;
       }
     }
   }
-  fallbackSave(
-    nav.share
-      ? '이 브라우저에서는 이미지 공유가 안 되어 PNG로 저장했어요 ✓'
-      : '공유를 지원하지 않아 PNG로 저장했어요 ✓',
-  );
+  fallbackSave(nav.share ? tr('reviewShareFallbackImage') : tr('reviewShareFallbackSaved'));
 }
 
-/** 달력 하단 버튼 제목 형식 — 라이브 `'✨ ' + calY + '.' + pad2(calM + 1) + ' 회고 카드'` */
-export function monthlyReviewTitle(year: number, month: number): string {
-  return '✨ ' + year + '.' + pad2(month + 1) + ' 회고 카드';
+/** 달력 하단 버튼 제목 형식 — 라이브 `'✨ ' + calY + '.' + pad2(calM + 1) + ' 회고 카드'` · PR #84 t() */
+export function monthlyReviewTitle(year: number, month: number, t?: TranslateFn | null): string {
+  return makeTranslate('ko', t)('monthlyReviewSheetTitle', { ym: year + '.' + pad2(month + 1) });
 }
 
-/** 월간 회고 파일명 — 라이브 `세줄일기_월간회고_YYYY-MM.png` */
-export function monthlyReviewFilename(year: number, month: number): string {
-  return '세줄일기_월간회고_' + year + '-' + pad2(month + 1) + '.png';
+/** 월간 회고 파일명 — 라이브 `세줄일기_월간회고_YYYY-MM.png` · PR #84 다국어 */
+export function monthlyReviewFilename(year: number, month: number, t?: TranslateFn | null): string {
+  return makeTranslate('ko', t)('cardMonthlyFilename', { ym: year + '-' + pad2(month + 1) });
 }
 
-/** 연간 회고 파일명 — 라이브 `세줄일기_연간회고_YYYY.png` */
-export function annualReviewFilename(year: number): string {
-  return '세줄일기_연간회고_' + year + '.png';
+/** 연간 회고 파일명 — 라이브 `세줄일기_연간회고_YYYY.png` · PR #84 다국어 */
+export function annualReviewFilename(year: number, t?: TranslateFn | null): string {
+  return makeTranslate('ko', t)('cardAnnualFilename', { year });
 }
 
-/** 날짜 라벨 (`26.12.20 (일)`) — 라이브 labelOfDate 이관(카드 밖에서도 사용) */
-export function reviewDateLabel(dk: string): string {
-  return labelOfDate(dateFromKey(dk));
+/** 날짜 라벨 (`26.12.20 (일)`) — 라이브 labelOfDate 이관(카드 밖에서도 사용) · PR #84 lang */
+export function reviewDateLabel(dk: string, lang: UiLang = 'ko'): string {
+  return labelOfDate(dateFromKey(dk), lang);
 }

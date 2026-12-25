@@ -659,12 +659,14 @@ export default function DiaryView() {
   }, [autoGrow, font.fontRevision]);
 
   /* ── 공유하기(더보기 시트 📤) — 1080×1350 일기 공유 카드 ──────────────── */
+  /* PR #84 — 공유 카드 시트·토스트·파일명을 현재 UI 언어로 (ShareCard.init({ lang, t })) */
   useEffect(() => {
+    ShareCard?.init({ lang, t });
     setMoreShare(() => {
       void ShareCard?.open();
     });
     return () => setMoreShare(null);
-  }, [setMoreShare]);
+  }, [setMoreShare, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 오늘의 우선순위 배너 (오늘 날짜일 때만 — 전날 3번째 줄에서 이어짐) ──
    *  PR #55: `× 취소` 뒤 새 오늘의 목표를 적으면 어제 원본(`j|어제|3`)은 그대로 두고

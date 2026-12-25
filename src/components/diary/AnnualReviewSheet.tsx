@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useDiaryContext } from '../../context/DiaryContext';
+import { monthName } from '../../lib/cardI18n';
 import { dateFromKey } from '../../lib/diaryStorage';
 import { buildAnnualReport, deltaInfo } from '../../lib/reviewStats';
 import {
@@ -37,9 +38,10 @@ interface SheetState {
  *  · 연간 회고 카드 1080×1350 PNG 미리보기 · 공유(navigator.share → PNG 저장 폴백) · PNG 저장
  *  집계는 `src/lib/reviewStats.ts`, 카드 그림은 `src/lib/reviewCard.ts` (`renderAnnualCard`).
  *  AppLayout 의 MoreSheet `📊 월간 비교 · 연간 회고` 항목(diary 뷰)으로 열린다.
+ *  PR #84 — 모든 문구·PNG 카드 내부 문구·파일명을 t()/lang 으로 다국어화 (ko/en/ja).
  */
 export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetProps) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const { flush, today } = useDiaryContext();
   const now = dateFromKey(today);
   const curY = now.getFullYear();
@@ -48,11 +50,13 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
   const [sheet, setSheet] = useState<SheetState>(() => ({ active: false, y: curY, m: curM }));
   const [card, setCard] = useState<AnnualCardState | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loadingText, setLoadingText] = useState('카드를 만드는 중…');
+  const [loadingText, setLoadingText] = useState(() => t('reviewMaking'));
   const [status, setStatus] = useState('');
   const seqRef = useRef(0);
   const cardRef = useRef<AnnualCardState | null>(null);
   cardRef.current = card;
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const revokeCard = useCallback((c: AnnualCardState | null) => {
     if (c && c.url) {
@@ -84,7 +88,7 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
     [sheet.active, sheet.y, sheet.m],
   );
 
-  // 카드 생성 — 연도·달·열림 상태가 바뀔 때마다 다시 그린다 (라이브 refreshAnnualCard)
+  // 카드 생성 — 연도·달·열림 상태·언어가 바뀔 때마다 다시 그린다 (라이브 refreshAnnualCard)
   useEffect(() => {
     if (!sheet.active) return undefined;
     setStatus('');
@@ -92,15 +96,15 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
     if (prevCard) revokeCard(prevCard);
     setCard(null);
     setLoading(true);
-    setLoadingText('카드를 만드는 중…');
+    setLoadingText(tRef.current('reviewMaking'));
     const seq = ++seqRef.current;
     const rep = buildAnnualReport(sheet.y, sheet.m);
-    renderAnnualCard(rep)
+    renderAnnualCard(rep, { lang, t: tRef.current })
       .then((blob) => {
         if (seq !== seqRef.current) return;
         if (!blob) throw new Error('empty-blob');
         const url = URL.createObjectURL(blob);
-        setCard({ blob, url, filename: annualReviewFilename(sheet.y) });
+        setCard({ blob, url, filename: annualReviewFilename(sheet.y, tRef.current) });
         setLoading(false);
       })
       .catch((err) => {
@@ -111,12 +115,12 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
           /* ignore */
         }
         setLoading(true);
-        setLoadingText('연간 회고 카드를 만들지 못했어요. 다시 시도해 주세요.');
+        setLoadingText(tRef.current('annualRenderFail'));
       });
     return () => {
       seqRef.current += 1;
     };
-  }, [sheet.active, sheet.y, sheet.m, revokeCard]);
+  }, [sheet.active, sheet.y, sheet.m, revokeCard, lang]);
 
   useEffect(
     () => () => {
@@ -164,9 +168,12 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
     const cur = cardRef.current;
     if (!cur || !cur.blob) return;
     downloadPngBlob(cur.blob, cur.url, cur.filename);
-    setStatus('PNG로 저장했어요 ✓');
+    setStatus(t('reviewSavedPng'));
   };
 
+  const arY = sheet.y;
+  const arM = sheet.m;
+  const yearLabel = t('annualYearLabel', { year: arY });
   const onShare = () => {
     const cur = cardRef.current;
     if (!cur || !cur.blob) return;
@@ -174,29 +181,57 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
       blob: cur.blob,
       url: cur.url,
       filename: cur.filename,
-      title: '세 줄 일기 · 연간 회고',
-      text: '세 줄 일기 ' + sheet.y + ' 연간 회고 카드',
+      title: t('annualShareTitle'),
+      text: t('annualShareText', { year: yearLabel }),
       onStatus: setStatus,
+      lang,
+      t,
     });
   };
 
-  const arY = sheet.y;
-  const arM = sheet.m;
   const ready = !!card && !loading;
   const isCurrentMonth = arY === curY && arM === curM;
-  const tLabel = arM + 1 + '월';
-  const pLabel = report ? report.prevMonth.month + 1 + '월' : '';
-  const compareTitle = isCurrentMonth ? '이번 달 vs 지난 달' : tLabel + ' vs ' + pLabel;
-  const compareSub = report
-    ? arY + '년 ' + tLabel + ' vs ' + (report.prevMonth.year !== arY ? report.prevMonth.year + '년 ' : '') + pLabel
-    : '';
+  const tLabel = monthName(arM + 1, lang, 'short');
+  const pLabel = report ? monthName(report.prevMonth.month + 1, lang, 'short') : '';
+  const compareTitle = isCurrentMonth
+    ? t('annualCompareTitleNow')
+    : t('annualCompareTitleMonths', { cur: tLabel, prev: pLabel });
+  const prevYearLabel =
+    report && report.prevMonth.year !== arY
+      ? t('annualCompareSubPrev', { year: t('annualYearLabel', { year: report.prevMonth.year }), month: pLabel })
+      : pLabel;
+  const compareSub = report ? t('annualCompareSub', { year: yearLabel, cur: tLabel, prev: prevYearLabel }) : '';
 
   const compareRows = report
     ? [
-        { key: 'days', label: '작성 일수', cur: report.targetMonth.daysWritten, prev: report.prevMonth.daysWritten, unit: '일' },
-        { key: 'lines', label: '작성 줄 수', cur: report.targetMonth.totalLines, prev: report.prevMonth.totalLines, unit: '줄' },
-        { key: 'done', label: '프랭클린 완료 ✓', cur: report.targetMonth.doneCount, prev: report.prevMonth.doneCount, unit: '건' },
-        { key: 'streak', label: '최장 연속일', cur: report.targetMonth.longestStreak, prev: report.prevMonth.longestStreak, unit: '일' },
+        {
+          key: 'days',
+          label: t('annualMetricDays'),
+          cur: report.targetMonth.daysWritten,
+          prev: report.prevMonth.daysWritten,
+          unit: t('annualUnitDay'),
+        },
+        {
+          key: 'lines',
+          label: t('annualMetricLines'),
+          cur: report.targetMonth.totalLines,
+          prev: report.prevMonth.totalLines,
+          unit: t('annualUnitLine'),
+        },
+        {
+          key: 'done',
+          label: t('annualMetricDone'),
+          cur: report.targetMonth.doneCount,
+          prev: report.prevMonth.doneCount,
+          unit: t('annualUnitDone'),
+        },
+        {
+          key: 'streak',
+          label: t('annualMetricStreak'),
+          cur: report.targetMonth.longestStreak,
+          prev: report.prevMonth.longestStreak,
+          unit: t('annualUnitDay'),
+        },
       ]
     : [];
 
@@ -209,7 +244,7 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
       className={`fs-backdrop${open ? ' open' : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label="월간 비교 · 연간 회고"
+      aria-label={t('moreAnnual')}
       aria-hidden={!open}
       data-testid="annual-review-sheet"
       data-year={String(arY)}
@@ -221,15 +256,15 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
     >
       <div className="fs-sheet ar-sheet">
         <div className="fs-head">
-          <h2 className="fs-title">{t('moreAnnual') || '📊 월간 비교 · 연간 회고'}</h2>
+          <h2 className="fs-title">{t('moreAnnual')}</h2>
           <button
             type="button"
             className="fs-close prj-btn"
             id="annualCloseBtn"
-            aria-label={t('close') || '닫기'}
+            aria-label={t('close')}
             onClick={onClose}
           >
-            {t('close') || '닫기'}
+            {t('close')}
           </button>
         </div>
 
@@ -238,20 +273,20 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
             type="button"
             className="ar-nav-btn prj-btn"
             id="annualPrevYearBtn"
-            aria-label="이전 해"
+            aria-label={t('annualPrevYear')}
             disabled={arY <= 2000}
             onClick={onPrevYear}
           >
             ‹
           </button>
           <span className="ar-year-label" id="annualYearLabel" data-testid="annual-year-label">
-            {arY}년
+            {yearLabel}
           </span>
           <button
             type="button"
             className="ar-nav-btn prj-btn"
             id="annualNextYearBtn"
-            aria-label="다음 해"
+            aria-label={t('annualNextYear')}
             disabled={arY >= curY}
             onClick={onNextYear}
           >
@@ -259,7 +294,7 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
           </button>
         </div>
 
-        <section className="ar-card" id="annualCompareCard" aria-label="이번 달 vs 지난 달 비교">
+        <section className="ar-card" id="annualCompareCard" aria-label={t('annualCompareAria')}>
           <div className="ar-card-head">
             <h3 className="ar-card-title" id="annualCompareTitle" data-testid="annual-compare-title">
               {compareTitle}
@@ -294,16 +329,17 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
           </div>
         </section>
 
-        <section className="ar-card" aria-label="월별 작성 일수">
+        <section className="ar-card" aria-label={t('annualChartTitle')}>
           <div className="ar-card-head">
-            <h3 className="ar-card-title">월별 작성 일수</h3>
+            <h3 className="ar-card-title">{t('annualChartTitle')}</h3>
             <span className="ar-card-sub" id="annualChartSub">
-              {arY}년 · 막대를 눌러 달 선택
+              {t('annualChartSub', { year: yearLabel })}
             </span>
           </div>
-          <div className="ar-chart" id="annualChart" role="group" aria-label="월별 작성 일수 막대 그래프">
+          <div className="ar-chart" id="annualChart" role="group" aria-label={t('annualChartAria')}>
             {(report ? report.monthStats : []).map((mo) => {
               const active = mo.month === arM;
+              const moLabel = monthName(mo.month + 1, lang, 'short');
               return (
                 <button
                   key={mo.month}
@@ -311,15 +347,12 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
                   className={`ar-bar prj-btn${active ? ' is-active' : ''}`}
                   data-month={String(mo.month)}
                   aria-pressed={active}
-                  aria-label={
-                    arY +
-                    '년 ' +
-                    (mo.month + 1) +
-                    '월 · ' +
-                    mo.daysWritten +
-                    '일 작성' +
-                    (active ? ' · 선택됨' : '')
-                  }
+                  aria-label={t('annualBarAria', {
+                    year: yearLabel,
+                    month: moLabel,
+                    days: mo.daysWritten,
+                    selected: active ? t('annualBarSelected') : '',
+                  })}
                   onClick={() => onPickMonth(mo.month)}
                 >
                   <span className="ar-bar-val" data-fs-lock="1">
@@ -336,7 +369,7 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
                     />
                   </span>
                   <span className="ar-bar-m" data-fs-lock="1">
-                    {mo.month + 1}월
+                    {moLabel}
                   </span>
                 </button>
               );
@@ -344,16 +377,16 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
           </div>
         </section>
 
-        <section className="ar-card" aria-label="연간 회고 카드">
+        <section className="ar-card" aria-label={t('annualCardAria')}>
           <div className="ar-card-head">
             <h3 className="ar-card-title" id="annualCardTitle">
-              {arY}년 연간 회고 카드
+              {t('annualCardTitle', { year: yearLabel })}
             </h3>
             <span className="ar-card-sub">1080×1350</span>
           </div>
           <div className="mr-preview-wrap ar-preview-wrap">
             {card ? (
-              <img id="annualPreviewImg" className="mr-preview-img" src={card.url} alt="연간 회고 카드 미리보기" />
+              <img id="annualPreviewImg" className="mr-preview-img" src={card.url} alt={t('annualCardPreviewAlt')} />
             ) : null}
             {loading ? (
               <div id="annualLoading" className="mr-loading">
@@ -369,7 +402,7 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
               disabled={!ready}
               onClick={onShare}
             >
-              공유하기
+              {t('shareBtnShare')}
             </button>
             <button
               type="button"
@@ -378,7 +411,7 @@ export default function AnnualReviewSheet({ open, onClose }: AnnualReviewSheetPr
               disabled={!ready}
               onClick={onSave}
             >
-              PNG 저장
+              {t('reviewSavePng')}
             </button>
           </div>
           <p className="mr-status" id="annualStatus" role="status" aria-live="polite">
