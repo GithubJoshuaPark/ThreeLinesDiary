@@ -368,6 +368,52 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-stac
   -webkit-user-select: none;}
 :is([data-view="diary"],[data-view="past"]) .line-title-row .line-title {margin: 0;
   min-width: 0;}
+/* PR #72 — 라벨 행 왼쪽 리드 그룹(라벨 + 타임시트 진입 칩) · 오른쪽 Reset(×) 버튼과 flex 로 분리되어 겹침 0 */
+:is([data-view="diary"],[data-view="past"]) .line-title-lead {display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;}
+:is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip {position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 9px 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(11, 143, 122, .28);
+  background: rgba(11, 143, 122, .08);
+  color: #086354;
+  font-size: calc(11px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .14s ease, border-color .14s ease, transform .12s ease;}
+:is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip::after {content: "";
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: -9px;
+  bottom: -9px;}
+:is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip .timesheet-entry-ico {font-size: 11px;
+  line-height: 1;}
+:is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip:active {transform: scale(.95);
+  background: rgba(11, 143, 122, .16);}
+:is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip:focus-visible {outline: 2px solid var(--accent);
+  outline-offset: 2px;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip {color: #6ee7d2;
+  border-color: rgba(62, 201, 174, .40);
+  background: rgba(62, 201, 174, .12);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip:active {background: rgba(62, 201, 174, .22);}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .timesheet-entry-chip {transition: none;}
+}
 /* PR #30: 각 줄 Reset(×) 버튼 — 22×22px 시각 원형 · ::after 36×36px 터치 히트 영역 · 폰트 독립 inline SVG × */
 :is([data-view="diary"],[data-view="past"]) .line-clear-btn {position: relative;
   flex: 0 0 auto;

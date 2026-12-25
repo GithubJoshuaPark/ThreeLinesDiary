@@ -18,7 +18,7 @@
 
 /* ── 앱 셸 ─────────────────────────────────────────────── */
 
-export type AppView = 'diary' | 'past' | 'blog' | 'write';
+export type AppView = 'diary' | 'past' | 'blog' | 'write' | 'timesheet';
 export type Theme = 'light' | 'dark';
 /** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
 export type UiLang = 'ko' | 'en' | 'ja';
@@ -33,13 +33,17 @@ export interface ToastMessage {
   duration?: number;
 }
 
-/** SPA 라우트 — URL 호환 라우팅(Step 3) */
+/** SPA 라우트 — URL 호환 라우팅(Step 3 · PR #72 timesheet date/hour 추가) */
 export interface AppRoute {
   view: AppView;
   /** blog 상세 글 id (`?post=` · `#/post/{id}`) */
   postId: string | null;
   /** write 수정 글 id (`?edit=`) */
   editId: string | null;
+  /** PR #72: 타임시트 날짜 키 (`?date=YYYY-MM-DD`) — timesheet 뷰에서만 쓴다 */
+  dateKey?: string | null;
+  /** PR #72: 타임시트 스크롤·포커스 대상 시각 (`?h=HH`, 0..23) */
+  hour?: number | null;
 }
 
 /** 로그인 모달 상태 (`forced: true` — 글쓰기 필수 로그인 가드) */

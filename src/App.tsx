@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { AuthProvider } from './context/AuthContext';
@@ -12,15 +13,36 @@ import PastView from './views/PastView';
 import WriteView from './views/WriteView';
 
 /**
- * 현재 라우트(일기 · 지난 일기 · 여백의 기록 · 글쓰기)에 맞는 뷰를 고른다.
- * react-router-dom `<Routes>` 가 경로(`/` · `/past` · `/blog.html` · `/write.html` · `*`)를 분기하고,
- * ?view=past|blog|write · ?post= · ?edit= · #/post/ 같은 쿼리/해시 힌트는 AppContext 의 parseRoute 가 해석한다.
+ * PR #72 — 타임시트 뷰는 React.lazy() 별도 청크로만 내려받는다.
+ *  · `TimesheetView`(→ `LexicalForThreeLines mode="compact"`)가 메인 엔트리에 정적 import 되지 않으므로
+ *    `DiaryView`·`BlogView`·`WriteView` 기본 번들에 Lexical 이 절대 유입되지 않는다.
+ *  · 타임시트로 이동할 때만 TimesheetView 청크 + Lexical 청크가 순차로 요청된다.
+ */
+const TimesheetView = lazy(() => import('./views/TimesheetView'));
+
+/**
+ * 현재 라우트(일기 · 지난 일기 · 여백의 기록 · 글쓰기 · 타임시트)에 맞는 뷰를 고른다.
+ * react-router-dom `<Routes>` 가 경로(`/` · `/past` · `/blog.html` · `/write.html` · `/timesheet.html` · `*`)를 분기하고,
+ * ?view=past|blog|write|timesheet · ?post= · ?edit= · ?date= · ?h= · #/post/ 같은 쿼리/해시 힌트는 AppContext 의 parseRoute 가 해석한다.
  */
 function AppViewSwitch() {
   const { view } = useApp();
   if (view === 'past') return <PastView />;
   if (view === 'blog') return <BlogView />;
   if (view === 'write') return <WriteView />;
+  if (view === 'timesheet') {
+    return (
+      <Suspense
+        fallback={
+          <p className="load-status" role="status" data-testid="timesheet-suspense">
+            불러오는 중…
+          </p>
+        }
+      >
+        <TimesheetView />
+      </Suspense>
+    );
+  }
   return <DiaryView />;
 }
 
@@ -53,6 +75,7 @@ export default function App() {
                       <Route path="/past" element={<AppViewSwitch />} />
                       <Route path="/blog.html" element={<AppViewSwitch />} />
                       <Route path="/write.html" element={<AppViewSwitch />} />
+                      <Route path="/timesheet.html" element={<AppViewSwitch />} />
                       <Route path="*" element={<AppViewSwitch />} />
                     </Routes>
                   </AppLayout>
