@@ -18,7 +18,15 @@
 
 /* ── 앱 셸 ─────────────────────────────────────────────── */
 
-export type AppView = 'diary' | 'past' | 'blog' | 'write' | 'timesheet' | 'timesheet-manage' | 'bucket';
+export type AppView =
+  | 'diary'
+  | 'past'
+  | 'blog'
+  | 'write'
+  | 'timesheet'
+  | 'timesheet-manage'
+  | 'bucket'
+  | 'bucket-edit';
 export type Theme = 'light' | 'dark';
 /** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
 export type UiLang = 'ko' | 'en' | 'ja';
@@ -44,6 +52,8 @@ export interface AppRoute {
   dateKey?: string | null;
   /** PR #72: 타임시트 스크롤·포커스 대상 시각 (`?h=HH`, 0..23) */
   hour?: number | null;
+  /** PR #78: 버킷리스트 편집 페이지가 수정할 항목 id (`?view=bucket-edit&id={id}`) — 없으면 새 항목 */
+  bucketId?: string | null;
 }
 
 /** 로그인 모달 상태 (`forced: true` — 글쓰기 필수 로그인 가드) */

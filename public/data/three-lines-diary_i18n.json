@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 42,
-  "updatedAt": "2026-12-25T16:38:45+09:00",
+  "version": 43,
+  "updatedAt": "2026-12-25T17:06:29+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -359,7 +359,9 @@
       "bucketDashboardStatusTitle": "상태",
       "bucketDashboardYearTitle": "연도별 타임라인",
       "bucketDashboardYearAria": "{{year}} · {{count}}개",
-      "bucketDashboardStatusAria": "{{status}} · {{count}}개"
+      "bucketDashboardStatusAria": "{{status}} · {{count}}개",
+      "bucketBackToList": "← 목록",
+      "bucketNotFound": "버킷리스트 항목을 찾을 수 없어요. 이미 삭제되었을 수 있어요."
     },
     "en": {
       "appTitle": "Three Lines",
@@ -711,7 +713,9 @@
       "bucketDashboardStatusTitle": "Status",
       "bucketDashboardYearTitle": "Yearly timeline",
       "bucketDashboardYearAria": "{{year}} · {{count}}",
-      "bucketDashboardStatusAria": "{{status}} · {{count}}"
+      "bucketDashboardStatusAria": "{{status}} · {{count}}",
+      "bucketBackToList": "← List",
+      "bucketNotFound": "This bucket list item could not be found. It may have been deleted."
     },
     "ja": {
       "appTitle": "三行",
@@ -1063,7 +1067,9 @@
       "bucketDashboardStatusTitle": "状態",
       "bucketDashboardYearTitle": "年別タイムライン",
       "bucketDashboardYearAria": "{{year}} · {{count}}件",
-      "bucketDashboardStatusAria": "{{status}} · {{count}}件"
+      "bucketDashboardStatusAria": "{{status}} · {{count}}件",
+      "bucketBackToList": "← 一覧",
+      "bucketNotFound": "バケットリストの項目が見つかりません。すでに削除された可能性があります。"
     }
   }
 }

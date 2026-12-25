@@ -111,8 +111,10 @@ export interface AppContextValue {
   goTimesheet: (dateKey?: string | null, hour?: number | null) => void;
   /** PR #73: 타임시트 관리 뷰로 이동 (`?view=timesheet-manage`) */
   goTimesheetManage: () => void;
-  /** PR #77: 버킷리스트 뷰로 이동 (`?view=bucket`) */
+  /** PR #77: 버킷리스트 목록 뷰로 이동 (`?view=bucket`) */
   goBucket: () => void;
+  /** PR #78: 버킷리스트 독립 편집 페이지로 이동 — id 를 넘기면 수정(`?view=bucket-edit&id={id}`), 없으면 새 항목(`?view=bucket-edit`) */
+  goBucketEdit: (bucketId?: string | null) => void;
 
   // 테마
   theme: Theme;
@@ -195,7 +197,7 @@ function routeFromLocation(
   const hasHint =
     location.search !== '' ||
     location.hash !== '' ||
-    /(blog|write|timesheet|timesheet-manage|bucket)\.html$/i.test(location.pathname) ||
+    /(blog|write|timesheet|timesheet-manage|bucket-edit|bucket)\.html$/i.test(location.pathname) ||
     /(^|\/)past\/?$/i.test(location.pathname);
   if (!hasHint && parsed.view === 'diary') return { view: initialView, postId: null, editId: null };
   return parsed;
@@ -384,6 +386,15 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
         /* PR #75: 일기 뷰 날짜 힌트 — dateKey 를 넘길 때만 `?date=` 를 들고 간다 */
         next.dateKey = partial.dateKey ?? null;
       }
+      if (view === 'bucket-edit') {
+        /* PR #78: 버킷리스트 편집 대상 id — 새 항목이면 null, 같은 뷰 안에서는 유지 */
+        next.bucketId =
+          partial.bucketId !== undefined
+            ? partial.bucketId ?? null
+            : cur.view === 'bucket-edit'
+              ? cur.bucketId ?? null
+              : null;
+      }
       if (view === 'timesheet') {
         /* PR #72: 타임시트 날짜·시각 — 날짜를 바꿀 때 시각 힌트(hour)는 기본 초기화 */
         if (partial.dateKey !== undefined) {
@@ -440,6 +451,11 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   );
   const goBucket = useCallback(
     () => navigate({ view: 'bucket', postId: null, editId: null }),
+    [navigate],
+  );
+  const goBucketEdit = useCallback(
+    (bucketId?: string | null) =>
+      navigate({ view: 'bucket-edit', postId: null, editId: null, bucketId: bucketId || null }),
     [navigate],
   );
 
@@ -527,6 +543,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goTimesheet,
       goTimesheetManage,
       goBucket,
+      goBucketEdit,
       theme,
       isDark,
       setTheme,
@@ -573,6 +590,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goTimesheet,
       goTimesheetManage,
       goBucket,
+      goBucketEdit,
       theme,
       isDark,
       setTheme,
