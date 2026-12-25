@@ -7,20 +7,32 @@
  *      3. H  — 소제목 h2 ↔ 문단(`$setBlocksType` · `$createHeadingNode('h2')` ↔ `$createParagraphNode()`)
  *      4. ”  — 인용 ↔ 문단(`$createQuoteNode()` ↔ `$createParagraphNode()`)
  *      5. •  — 글머리표 목록 토글(`INSERT_UNORDERED_LIST_COMMAND` ↔ `REMOVE_LIST_COMMAND`)
- *      6. 😊 — 기존 공용 `EmojiPalette` 를 열어 고른 이모지를 현재 Lexical 선택 위치에 삽입
- *      7. ✨ — (PR #67 · `onDecorate` 가 있을 때만) 선택 범위/현재 블록을 `EmojiPopup`(기존 ✨ 이모지 꾸미기 시트)으로
- *      8. ↶ / ↷ — 실행 취소 / 다시 실행(`UNDO_COMMAND` / `REDO_COMMAND`, `!canUndo` / `!canRedo` 면 disabled)
+ *      6. 📷 — (PR #85 · full 모드에서 `onInsertPhoto` 가 있을 때만) 지금 커서를 저장(`cursorRef`)한 뒤 사진 선택기를 연다
+ *      7. 😊 — 기존 공용 `EmojiPalette` 를 열어 고른 이모지를 현재 Lexical 선택 위치에 삽입
+ *      8. ✨ — (PR #67 · `onDecorate` 가 있을 때만) 선택 범위/현재 블록을 `EmojiPopup`(기존 ✨ 이모지 꾸미기 시트)으로
+ *      9. ↶ / ↷ — 실행 취소 / 다시 실행(`UNDO_COMMAND` / `REDO_COMMAND`, `!canUndo` / `!canRedo` 면 disabled)
  *  · 이 파일은 `LexicalForThreeLines`(lazy 청크) 안에서만 import 된다 — 초기/메인 번들 영향 0.
  *  · 서식 버튼은 `onMouseDown preventDefault` 로 편집기 포커스·선택을 뺏지 않으며, 한글 IME 조합 중
  *    (`composingRef` 또는 `editor.isComposing()`)에는 어떤 명령도 실행하지 않는다.
  *  · 스타일은 `src/styles/lexical-editor.css` 의 `.tld-lexical-toolbar*` 블록이 맡는다
  *    (라이트/다크 AA 대비 · 활성 상태만 은은한 민트 틴트 · `[data-fs-lock]` 로 글자 크기 스케일 제외).
  *  · PR #71 — `mode?: 'full' | 'compact'` (기본 `'full'`):
- *      - `full`  : 기존 9버튼(`B · I · H · ” · • · 😊 · ✨ | ↶ · ↷`) 100% 그대로.
- *      - `compact` : `B · I · 😊 · ✨ | ↶ · ↷` 6버튼만 한 줄(높이 34px · `.tld-lexical-toolbar-compact` · `H/”/•` 제외).
+ *      - `full`  : `B · I · H · ” · • · 📷 · 😊 · ✨ | ↶ · ↷` 10버튼(📷 는 `onInsertPhoto` 가 있을 때만 · PR #85).
+ *      - `compact` : `B · I · 😊 · ✨ | ↶ · ↷` 6버튼만 한 줄(높이 34px · `.tld-lexical-toolbar-compact` · `H/”/•/📷` 제외).
  *        `visible={false}` 면 래퍼에 `data-toolbar-visible="0"` 이 붙어 CSS 로 숨김(포커스 연동 · 자리·탭 순서 제외).
+ *  · PR #85 — `📷` 사진 버튼(full) · `forwardRef` 핸들 `openEmojiPalette(anchor?)`
+ *      — FireflyCursor 빠른 메뉴(`😊 이모지`)가 같은 `EmojiPalette` 를 열 수 있게 노출한다.
+ *      — 이모지 삽입은 저장 커서(`cursorRef`)로 복원 폴백 · 삽입 뒤 저장 커서를 갱신한다.
  */
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { $isListNode, INSERT_UNORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND } from '@lexical/list';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
@@ -47,15 +59,30 @@ import EmojiPalette, {
   writeRecentEmojis,
   type EmojiAnchor,
 } from '../common/EmojiPalette';
+import {
+  $captureSavedCursor,
+  $selectionFromSavedCursor,
+  type LexicalCursorRef,
+} from './lexicalCursor';
 
 export type LexicalToolbarMode = 'full' | 'compact';
+
+/** PR #85 — `LexicalForThreeLinesHandle.openEmojiPalette()` 가 부르는 명령형 핸들. */
+export interface LexicalToolbarHandle {
+  /** 공용 `EmojiPalette` 를 연다. `anchor` 를 주면 그 뷰포트 좌표 기준(반딧불이 위치 등), 없으면 😊 버튼 아래. */
+  openEmojiPalette: (anchor?: EmojiAnchor | null) => void;
+}
 
 export interface LexicalToolbarProps {
   /** 편집기(`LexicalForThreeLines`)의 한글 IME 조합 상태 ref — 조합 중에는 명령을 실행하지 않는다. */
   composingRef?: { current: boolean };
   /** PR #67 — ✨ 이모지 꾸미기 시트 열기(선택 범위/현재 블록 스냅샷은 WriteView 핸들이 잡는다). */
   onDecorate?: () => void;
-  /** PR #71 — 'full'(9버튼 · 기본) | 'compact'(B · I · 😊 · ✨ | ↶ · ↷ 6버튼 한 줄 미니 툴바). */
+  /** PR #85 — 📷 사진 삽입 버튼(full 모드 · 있을 때만 노출). 클릭 전에 현재 커서를 `cursorRef` 에 저장한다. */
+  onInsertPhoto?: () => void;
+  /** PR #85 — 마지막 커서 스냅샷 저장소(선택이 사라져도 그 자리에 사진 토큰·이모지를 넣는다). */
+  cursorRef?: LexicalCursorRef;
+  /** PR #71 — 'full'(기본) | 'compact'(B · I · 😊 · ✨ | ↶ · ↷ 6버튼 한 줄 미니 툴바). */
   mode?: LexicalToolbarMode;
   /** PR #71 — compact 포커스 연동 노출. false 면 툴바를 숨긴다(기본 true). */
   visible?: boolean;
@@ -124,12 +151,10 @@ function sameToolbarState(a: ToolbarState, b: ToolbarState): boolean {
   );
 }
 
-export default function LexicalToolbar({
-  composingRef,
-  onDecorate,
-  mode = 'full',
-  visible = true,
-}: LexicalToolbarProps) {
+const LexicalToolbar = forwardRef<LexicalToolbarHandle, LexicalToolbarProps>(function LexicalToolbar(
+  { composingRef, onDecorate, onInsertPhoto, cursorRef, mode = 'full', visible = true }: LexicalToolbarProps,
+  ref,
+) {
   const compact = mode === 'compact';
   const [editor] = useLexicalComposerContext();
   const { t } = useApp();
@@ -258,18 +283,42 @@ export default function LexicalToolbar({
     editor.dispatchCommand(REDO_COMMAND, undefined);
   }, [editor, isComposing]);
 
-  const openEmojiPalette = useCallback(() => {
+  const openEmojiPalette = useCallback(
+    (anchorOverride?: EmojiAnchor | null) => {
+      if (isComposing()) return;
+      if (anchorOverride) {
+        setEmojiAnchor(anchorOverride);
+      } else {
+        const el = emojiBtnRef.current;
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          setEmojiAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
+        } else {
+          setEmojiAnchor(null);
+        }
+      }
+      setRecents(readRecentEmojis());
+      setEmojiOpen(true);
+    },
+    [isComposing],
+  );
+
+  /* PR #85 — 툴바 핸들: FireflyCursor 빠른 메뉴(`😊 이모지`)가 같은 팔레트를 열 수 있게 한다. */
+  useImperativeHandle(ref, () => ({ openEmojiPalette }), [openEmojiPalette]);
+
+  /* PR #85 — 📷 사진: 클릭 직전 현재 커서를 저장하고(포커스는 onMouseDown preventDefault 로 유지) 사진 선택기를 연다. */
+  const handleInsertPhoto = useCallback(() => {
     if (isComposing()) return;
-    const el = emojiBtnRef.current;
-    if (el) {
-      const rect = el.getBoundingClientRect();
-      setEmojiAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
-    } else {
-      setEmojiAnchor(null);
+    if (cursorRef) {
+      try {
+        const snap = editor.getEditorState().read(() => $captureSavedCursor());
+        if (snap) cursorRef.current = snap;
+      } catch {
+        /* ignore */
+      }
     }
-    setRecents(readRecentEmojis());
-    setEmojiOpen(true);
-  }, [isComposing]);
+    onInsertPhoto?.();
+  }, [cursorRef, editor, isComposing, onInsertPhoto]);
 
   const closeEmojiPalette = useCallback(() => {
     setEmojiOpen(false);
@@ -286,17 +335,25 @@ export default function LexicalToolbar({
       });
       editor.focus();
       editor.update(() => {
-        const selection = $getSelection();
+        let selection = $getSelection();
+        /* PR #85 — 팔레트를 여는 사이 선택이 사라졌으면(모바일 포커스 이탈 등) 저장 커서 자리에 넣는다. */
+        if (!$isRangeSelection(selection) && cursorRef?.current) {
+          selection = $selectionFromSavedCursor(cursorRef.current) || selection;
+        }
         if ($isRangeSelection(selection)) {
           selection.insertText(emoji);
-          return;
+        } else {
+          $getRoot().selectEnd();
+          const endSelection = $getSelection();
+          if ($isRangeSelection(endSelection)) endSelection.insertText(emoji);
         }
-        $getRoot().selectEnd();
-        const endSelection = $getSelection();
-        if ($isRangeSelection(endSelection)) endSelection.insertText(emoji);
+        if (cursorRef) {
+          const next = $captureSavedCursor();
+          if (next) cursorRef.current = next;
+        }
       });
     },
-    [editor],
+    [cursorRef, editor],
   );
 
   const labelToolbar = t('editorToolbarAria');
@@ -306,6 +363,7 @@ export default function LexicalToolbar({
   const labelQuote = t('editorQuote');
   const labelList = t('editorList');
   const labelEmoji = t('editorEmoji');
+  const labelPhoto = t('photoAddAria') || '사진 추가';
   const labelDecorate = t('emojiDecoAria') || '이모지 꾸미기';
   const labelUndo = t('editorUndo');
   const labelRedo = t('editorRedo');
@@ -405,6 +463,23 @@ export default function LexicalToolbar({
             </button>
           </>
         ) : null}
+        {!compact && onInsertPhoto ? (
+          <button
+            type="button"
+            className="tld-lexical-tool-btn tld-lexical-tool-photo"
+            data-testid="toolbar-photo"
+            aria-label={labelPhoto}
+            title={labelPhoto}
+            aria-haspopup="dialog"
+            data-fs-lock="1"
+            onMouseDown={preventBlur}
+            onClick={handleInsertPhoto}
+          >
+            <span className="tld-lexical-tool-glyph" aria-hidden="true">
+              📷
+            </span>
+          </button>
+        ) : null}
         <button
           type="button"
           ref={emojiBtnRef}
@@ -416,7 +491,7 @@ export default function LexicalToolbar({
           aria-expanded={emojiOpen}
           data-fs-lock="1"
           onMouseDown={preventBlur}
-          onClick={openEmojiPalette}
+          onClick={() => openEmojiPalette()}
         >
           <span className="tld-lexical-tool-glyph" aria-hidden="true">
             😊
@@ -489,4 +564,6 @@ export default function LexicalToolbar({
       )}
     </>
   );
-}
+});
+
+export default LexicalToolbar;

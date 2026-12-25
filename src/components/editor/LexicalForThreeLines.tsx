@@ -43,9 +43,13 @@
  *        슬림 민트 글래스 편집 상자(`min-height: 34px` · `padding: 6px 10px`) · 기본 최대 글자 수 500자.
  *      - 포커스 연동 미니 툴바(`showToolbarOnFocus` 기본 true): 평소에는 툴바를 숨겨 극단적 미니멀을 유지하고,
  *        편집기 포커스 시에만 `B · I · 😊 · ✨ | ↶ · ↷` 6버튼 한 줄 미니 툴바가 슬며시 나타난다.
- *      - `initialPlainText`/`initialLexicalJson` · `onChange` 이중 산출 · 한글 IME 안전 `maxLength` ·
- *        폰트 연동(`--app-font` · `--font-scale` · `data-handwriting="1"` Bold 700 + B 900) ·
- *        `typingPulse` 사운드/펄스 · `captureDecorateTarget`/`replaceDecorateTarget` · `placeholder` 는 그대로 유지한다.
+ *  · PR #85: iOS 커서 위치 저장·복원 + 툴바 `📷` + FireflyCursor 빠른 메뉴 연동 (full 모드)
+ *      - `selectionchange` · blur 마다 마지막 커서(Lexical `RangeSelection` 의 anchor/focus 키·오프셋 + 순수 텍스트 절대 오프셋)를
+ *        `cursorRef` 에 저장한다 — `<input type="file">` 파일 선택기나 ✨ 이모지 시트가 편집기 포커스를 빼앗아도
+ *        `insertAtSavedCursor(text)` 가 **문서 맨 끝이 아닌 저장된 커서 자리**에 사진 토큰을 넣는다.
+ *      - `LexicalForThreeLinesHandle`: `insertAtSavedCursor` · `getSavedCursor` · `captureCursor` · `openEmojiPalette(anchor?)`.
+ *      - `LexicalToolbar` 에 `📷` 사진 버튼(full · `onInsertPhoto` 가 있을 때만) — 클릭 전 커서 저장(`cursorRef`) 후 `onInsertPhoto()`.
+ *      - `compact` 모드(타임시트/버킷리스트)는 변경 없음(사진 버튼 · 커서 저장 기능 미노출).
  */
 import {
   forwardRef,
@@ -70,10 +74,8 @@ import { ListPlugin } from '@lexical/react/LexicalListPlugin';
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
 import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import { HeadingNode, QuoteNode } from '@lexical/rich-text';
-import { $insertNodeToNearestRoot } from '@lexical/utils';
 import {
   $createLineBreakNode,
-  $createParagraphNode,
   $createRangeSelection,
   $createTextNode,
   $getNodeByKey,
@@ -92,7 +94,14 @@ import {
   type LexicalNode,
 } from 'lexical';
 import { lexicalTheme } from './lexicalTheme';
-import LexicalToolbar from './LexicalToolbar';
+import LexicalToolbar, { type LexicalToolbarHandle } from './LexicalToolbar';
+import {
+  $captureSavedCursor,
+  $insertRawAtSelection,
+  $selectionFromSavedCursor,
+  type LexicalCursorRef,
+  type LexicalSavedCursor,
+} from './lexicalCursor';
 import {
   LEXICAL_TOKEN_PROGRAMMATIC_TAG,
   extractPlainText,
@@ -100,7 +109,6 @@ import {
   serializePlainToLexicalJson,
 } from '../../lib/lexicalPlain';
 import {
-  INLINE_IMAGE_RE,
   parseInlineImageTokens,
   replaceInlineImageTokenRaw,
   type InlineImageKind,
@@ -118,8 +126,8 @@ export {
   serializePlainToLexicalJson,
 };
 
-/** `insertTextAtCursor` 가 받은 텍스트가 온전한 인라인 사진 토큰 하나인지 검사하는 정규식 */
-const INLINE_TOKEN_ONLY_RE = new RegExp('^' + INLINE_IMAGE_RE.source + '$');
+/** PR #85 — 툴바 · FireflyCursor 메뉴가 공유하는 저장 커서 타입(구현은 `lexicalCursor.ts`) */
+export type { LexicalSavedCursor } from './lexicalCursor';
 
 /* ── 한글 IME 안전 최대 길이 플러그인 ──────────────────────────────── */
 
@@ -237,6 +245,14 @@ export interface LexicalForThreeLinesHandle {
   replaceDecorateTarget(target: LexicalDecorateTarget, decoratedText: string): boolean;
   /** PR #67 — 편집기 포커스를 내려 iOS 소프트 키보드를 닫는다. */
   blur(): void;
+  /** PR #85 — selectionchange · blur 마다 저장해 둔 마지막 커서 스냅샷을 돌려준다. */
+  getSavedCursor(): LexicalSavedCursor | null;
+  /** PR #85 — 지금 편집기 선택을 저장 커서(`cursorRef`)에 다시 적는다. */
+  captureCursor(): LexicalSavedCursor | null;
+  /** PR #85 — 저장한 커서 자리에 텍스트/사진 토큰을 삽입한다(없으면 현재 선택/끝). */
+  insertAtSavedCursor(text: string): boolean;
+  /** PR #85 — 도구 막대의 공용 `EmojiPalette`(😊)를 연다(선택적 뷰포트 앵커). */
+  openEmojiPalette(anchor?: { x: number; y: number } | null): void;
 }
 
 /** selection 이 제거된 노드를 가리키고 있으면 root 끝으로 옮긴다(‘selection has been lost’ 방지). */
@@ -389,7 +405,15 @@ function $applyDecorateTarget(target: LexicalDecorateTarget, decoratedRaw: strin
   return false;
 }
 
-function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalForThreeLinesHandle> }) {
+function ImperativeBridge({
+  handleRef,
+  cursorRef,
+  toolbarRef,
+}: {
+  handleRef: ForwardedRef<LexicalForThreeLinesHandle>;
+  cursorRef: LexicalCursorRef;
+  toolbarRef: { current: LexicalToolbarHandle | null };
+}) {
   const [editor] = useLexicalComposerContext();
   useImperativeHandle(
     handleRef,
@@ -399,37 +423,54 @@ function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalForThr
         try {
           editor.update(
             () => {
-              const selection = $getSelection();
-              if (INLINE_TOKEN_ONLY_RE.test(text)) {
-                /* 사진 토큰은 문단 하나로 — 기존 사진 토큰이 들어가던 `\n![사진](…)\n` 자리와 같은 모양 */
-                const paragraph = $createParagraphNode();
-                paragraph.append($createTextNode(text));
-                if ($isRangeSelection(selection)) {
-                  $insertNodeToNearestRoot(paragraph);
-                  return;
-                }
-                const root = $getRoot();
-                root.append(paragraph);
-                const after = $createParagraphNode();
-                root.append(after);
-                after.selectStart();
-                return;
-              }
-              if ($isRangeSelection(selection)) {
-                selection.insertRawText(text);
-                return;
-              }
-              const root = $getRoot();
-              const paragraph = $createParagraphNode();
-              root.append(paragraph);
-              paragraph.selectStart();
-              const endSelection = $getSelection();
-              if ($isRangeSelection(endSelection)) endSelection.insertRawText(text);
+              $insertRawAtSelection(text);
             },
             { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
           );
         } catch (error) {
           console.error('[LexicalForThreeLines] insertTextAtCursor', error);
+        }
+      },
+      /* PR #85 — 저장 커서 자리에 삽입(사진 토큰 · 텍스트). 파일 선택기 · 이모지 시트가 포커스를 빼앗아도
+       * 정확히 마지막 커서 위치에 들어간다. 삽입 뒤에는 저장 커서를 삽입 바로 뒤로 옮겨 연속 삽입도 순서대로 쌓인다. */
+      insertAtSavedCursor(text: string): boolean {
+        if (!text) return false;
+        let done = false;
+        try {
+          editor.update(
+            () => {
+              const snap = cursorRef.current;
+              if (snap) $selectionFromSavedCursor(snap);
+              $insertRawAtSelection(text);
+              const next = $captureSavedCursor();
+              if (next) cursorRef.current = next;
+              done = true;
+            },
+            { tag: LEXICAL_TOKEN_PROGRAMMATIC_TAG, discrete: true },
+          );
+        } catch (error) {
+          console.error('[LexicalForThreeLines] insertAtSavedCursor', error);
+          return false;
+        }
+        return done;
+      },
+      getSavedCursor(): LexicalSavedCursor | null {
+        return cursorRef.current;
+      },
+      captureCursor(): LexicalSavedCursor | null {
+        try {
+          const snap = editor.getEditorState().read(() => $captureSavedCursor());
+          if (snap) cursorRef.current = snap;
+        } catch {
+          /* ignore */
+        }
+        return cursorRef.current;
+      },
+      openEmojiPalette(anchor?: { x: number; y: number } | null) {
+        try {
+          toolbarRef.current?.openEmojiPalette(anchor || undefined);
+        } catch {
+          /* ignore */
         }
       },
       removeTokenFromLexical(kind: InlineImageKind, ref: string): boolean {
@@ -542,6 +583,50 @@ function ImperativeBridge({ handleRef }: { handleRef: ForwardedRef<LexicalForThr
   return null;
 }
 
+/* ── PR #85: 마지막 커서 스냅샷 추적 — selectionchange · blur 마다 cursorRef 갱신 ────────────
+ *  · iOS Safari 는 `<input type="file">` 파일 선택기 · 시트 팝업 때 편집기 포커스와 DOM 선택을 잃는다.
+ *    Lexical 선택 상태(`editorState._selection`)와 별개로 마지막 RangeSelection 을 스냅샷으로 남겨
+ *    사진 토큰을 문서 맨 끝이 아닌 그 커서 자리에 넣는다.
+ *  · 선택이 사라진 업데이트(null 선택)는 무시하고 직전 스냅샷을 유지한다. */
+function CursorTrackerPlugin({ cursorRef }: { cursorRef: LexicalCursorRef }) {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => {
+    const captureState = (state: EditorState) => {
+      try {
+        const snap = state.read(() => $captureSavedCursor());
+        if (snap) cursorRef.current = snap;
+      } catch {
+        /* 편집기 정리 중 — 무시 */
+      }
+    };
+    const offUpdate = editor.registerUpdateListener(({ editorState }) => {
+      captureState(editorState);
+    });
+    const onSelectionChange = () => {
+      try {
+        const rootEl = editor.getRootElement();
+        const domSel = window.getSelection();
+        if (!rootEl || !domSel || domSel.rangeCount === 0) return;
+        const range = domSel.getRangeAt(0);
+        if (!rootEl.contains(range.startContainer) || !rootEl.contains(range.endContainer)) return;
+        captureState(editor.getEditorState());
+      } catch {
+        /* ignore */
+      }
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    const rootEl = editor.getRootElement();
+    const onBlurCapture = () => captureState(editor.getEditorState());
+    rootEl?.addEventListener('blur', onBlurCapture);
+    return () => {
+      offUpdate();
+      document.removeEventListener('selectionchange', onSelectionChange);
+      rootEl?.removeEventListener('blur', onBlurCapture);
+    };
+  }, [editor, cursorRef]);
+  return null;
+}
+
 /* ── 컴포넌트 ────────────────────────────────────────────────────────── */
 
 export interface LexicalForThreeLinesChangePayload {
@@ -558,8 +643,10 @@ export interface LexicalForThreeLinesChangePayload {
 export type LexicalForThreeLinesMode = 'full' | 'compact';
 
 export interface LexicalForThreeLinesProps {
-  /** PR #71 — 'full'(기본 · 9버튼 툴바 + 인라인 사진 미리보기) | 'compact'(타임시트 한 줄 · 미니 툴바 + 사진 미리보기 없음 · 기본 최대 500자) */
+  /** PR #71 — 'full'(기본 · 툴바 + 인라인 사진 미리보기) | 'compact'(타임시트 한 줄 · 미니 툴바 + 사진 미리보기 없음 · 기본 최대 500자) */
   mode?: LexicalForThreeLinesMode;
+  /** PR #85 — full 모드 툴바 `📷` 사진 버튼 클릭 — WriteView 가 사진 선택기를 연다(저장 커서에 토큰 삽입). */
+  onInsertPhoto?: () => void;
   /** PR #71 — compact 모드에서 편집기 포커스 시에만 미니 툴바를 노출한다(기본 true). false면 compact에서도 항상 표시. */
   showToolbarOnFocus?: boolean;
   /**
@@ -667,11 +754,15 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       onInlineImageRemove,
       typingFxEnabled,
       onDecorateRequest,
+      onInsertPhoto,
     }: LexicalForThreeLinesProps,
     ref,
   ) {
     /* PR #71 — compact 모드 여부 · 포커스 연동 미니 툴바용 포커스 상태 */
     const compact = mode === 'compact';
+    /* PR #85 — 마지막 커서 스냅샷(selectionchange · blur 마다 갱신) · 툴바 핸들(😊 팔레트 열기) */
+    const cursorRef = useRef<LexicalSavedCursor | null>(null);
+    const toolbarRef = useRef<LexicalToolbarHandle | null>(null);
     const [focused, setFocused] = useState(false);
     /* PR #72 — blur 후 compact 툴바 접기 지연 타이머(행 높이 급변 방지) */
     const blurHideTimerRef = useRef<number | null>(null);
@@ -831,19 +922,23 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
 
     return (
       <LexicalComposer initialConfig={initialConfigRef.current}>
-        <ImperativeBridge handleRef={ref} />
+        <ImperativeBridge handleRef={ref} cursorRef={cursorRef} toolbarRef={toolbarRef} />
+        <CursorTrackerPlugin cursorRef={cursorRef} />
         <div
           className={shellClassName}
           data-testid="lexical-shell"
           data-lexical-editor="1"
           data-editor-mode={mode}
         >
-          {/* PR #63 · Phase 3: 여백의 기록 미니멀 캡슐 툴바 (B · I · H · ” · • · 😊 · ✨ · ↶/↷)
+          {/* PR #63 · Phase 3: 여백의 기록 미니멀 캡슐 툴바 (B · I · H · ” · • · 📷 · 😊 · ✨ · ↶/↷)
               PR #71 — compact: B · I · 😊 · ✨ | ↶ · ↷ 6버튼 한 줄 미니 툴바 · 포커스 연동 노출 */}
           {!readOnly ? (
             <LexicalToolbar
+              ref={toolbarRef}
               composingRef={composingRef}
               onDecorate={onDecorateRequest}
+              onInsertPhoto={onInsertPhoto}
+              cursorRef={cursorRef}
               mode={mode}
               visible={toolbarVisible}
             />
