@@ -22,6 +22,7 @@ import {
   emptyBucketSmart,
   isBucketTargetTime,
   isBucketTargetYear,
+  normalizeTargetTime,
   parseBucketTargetYear,
   type BucketItem,
   type BucketItemInput,
@@ -533,6 +534,8 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
   }
   /* 정규화된 새 객체로 — patch 가 비운 필드는 prev 값으로 되살아나지 않는다. */
   smartLexical = normalizeSmartLexical(smartLexical);
+  /* PR #80 — `203012` → `2030-12`, `20301225` → `2030-12-25` 자동 정규화 후 검증 · 아래 targetYear 자동 연동 */
+  smart.targetTime = normalizeTargetTime(smart.targetTime);
   if (!isBucketTargetTime(smart.targetTime)) {
     throw new RangeError(
       `목표 시점(targetTime)은 YYYY · YYYY-MM · YYYY-MM-DD · 빈 문자열이어야 합니다: ${String(smart.targetTime)}`,
