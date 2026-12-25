@@ -22,6 +22,7 @@ import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
 import { deleteDraft, loadDraft, saveDraft, type DraftRecord } from '../lib/draftStore';
+import { essayErrorText } from '../lib/essayStore';
 import {
   INLINE_IMAGE_BLUR_PRESETS,
   INLINE_IMAGE_DEFAULT_BLUR,
@@ -1281,7 +1282,7 @@ export default function WriteView() {
         })
         .catch((err: unknown) => {
           setSaving(false);
-          setFormError((err as Error)?.message || t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+          setFormError(essayErrorText(err, t, t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
         });
       return;
     }
@@ -1331,7 +1332,7 @@ export default function WriteView() {
       })
       .catch((err: unknown) => {
         setSaving(false);
-        setFormError((err as Error)?.message || t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        setFormError(essayErrorText(err, t, t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
       });
   };
 

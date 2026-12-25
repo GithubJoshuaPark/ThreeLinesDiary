@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { collectMonthStats } from '../../lib/diaryStorage';
+import { pad2, collectMonthStats } from '../../lib/diaryStorage';
 import {
   downloadPngBlob,
   monthlyReviewFilename,
@@ -28,16 +28,19 @@ interface ReviewCardState {
  * 달력(`CalendarSheet`) 하단 `✨ 이 달 회고 카드` 버튼으로 열리고, 그 달 통계(`collectMonthStats`)로
  * 1080×1350 유리 카드 PNG 를 만들어 미리보기 · 공유(navigator.share → PNG 저장 폴백) · PNG 저장을 제공한다.
  * 카드 그림은 `src/lib/reviewCard.ts` (`renderMonthlyCard`).
+ * PR #84 — 모든 문구·PNG 카드 내부 문구·파일명을 t()/lang 으로 다국어화 (ko/en/ja).
  */
 export default function MonthlyReviewSheet({ open, year, month, onClose }: MonthlyReviewSheetProps) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [card, setCard] = useState<ReviewCardState | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loadingText, setLoadingText] = useState('카드를 만드는 중…');
+  const [loadingText, setLoadingText] = useState(() => t('reviewMaking'));
   const [status, setStatus] = useState('');
   const seqRef = useRef(0);
   const cardRef = useRef<ReviewCardState | null>(null);
   cardRef.current = card;
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const revokeCard = useCallback((c: ReviewCardState | null) => {
     if (c && c.url) {
@@ -56,15 +59,15 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
     if (prevCard) revokeCard(prevCard);
     setCard(null);
     setLoading(true);
-    setLoadingText('카드를 만드는 중…');
+    setLoadingText(tRef.current('reviewMaking'));
     const seq = ++seqRef.current;
-    const stats = collectMonthStats(year, month);
-    renderMonthlyCard(stats)
+    const stats = collectMonthStats(year, month, lang);
+    renderMonthlyCard(stats, { lang, t: tRef.current })
       .then((blob) => {
         if (seq !== seqRef.current) return;
         if (!blob) throw new Error('empty-blob');
         const url = URL.createObjectURL(blob);
-        setCard({ blob, url, filename: monthlyReviewFilename(year, month) });
+        setCard({ blob, url, filename: monthlyReviewFilename(year, month, tRef.current) });
         setLoading(false);
       })
       .catch((err) => {
@@ -75,12 +78,12 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
           /* ignore */
         }
         setLoading(true);
-        setLoadingText('회고 카드를 만들지 못했어요. 다시 시도해 주세요.');
+        setLoadingText(tRef.current('monthlyRenderFail'));
       });
     return () => {
       seqRef.current += 1;
     };
-  }, [open, year, month, revokeCard]);
+  }, [open, year, month, revokeCard, lang]);
 
   // 닫히거나 언마운트될 때 blob URL 정리
   useEffect(() => {
@@ -114,7 +117,7 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
     const cur = cardRef.current;
     if (!cur || !cur.blob) return;
     downloadPngBlob(cur.blob, cur.url, cur.filename);
-    setStatus('PNG로 저장했어요 ✓');
+    setStatus(t('reviewSavedPng'));
   };
 
   const onShare = () => {
@@ -124,14 +127,16 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
       blob: cur.blob,
       url: cur.url,
       filename: cur.filename,
-      title: '세 줄 일기 · 월간 회고',
-      text: '세 줄 일기 ' + year + '.' + String(month + 1).padStart(2, '0') + ' 월간 회고 카드',
+      title: t('monthlyShareTitle'),
+      text: t('monthlyShareText', { ym: year + '.' + pad2(month + 1) }),
       onStatus: setStatus,
+      lang,
+      t,
     });
   };
 
   const ready = !!card && !loading;
-  const titleId = monthlyReviewTitle(year, month);
+  const titleId = monthlyReviewTitle(year, month, t);
 
   return (
     <div
@@ -139,7 +144,7 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
       className={`fs-backdrop${open ? ' open' : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label="이 달 회고 카드"
+      aria-label={t('monthlyReviewAria')}
       aria-hidden={!open}
       data-testid="monthly-review-sheet"
       data-year={year}
@@ -158,15 +163,15 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
             type="button"
             className="fs-close prj-btn"
             id="monthlyReviewCloseBtn"
-            aria-label={t('close') || '닫기'}
+            aria-label={t('close')}
             onClick={onClose}
           >
-            {t('close') || '닫기'}
+            {t('close')}
           </button>
         </div>
         <div className="mr-preview-wrap" id="monthlyReviewPreviewWrap">
           {card ? (
-            <img id="monthlyReviewImg" className="mr-preview-img" src={card.url} alt="이 달 회고 카드 미리보기" />
+            <img id="monthlyReviewImg" className="mr-preview-img" src={card.url} alt={t('monthlyCardPreviewAlt')} />
           ) : null}
           {loading ? (
             <div id="monthlyReviewLoading" className="mr-loading">
@@ -182,7 +187,7 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
             disabled={!ready}
             onClick={onShare}
           >
-            공유하기
+            {t('shareBtnShare')}
           </button>
           <button
             type="button"
@@ -191,7 +196,7 @@ export default function MonthlyReviewSheet({ open, year, month, onClose }: Month
             disabled={!ready}
             onClick={onSave}
           >
-            PNG 저장
+            {t('reviewSavePng')}
           </button>
         </div>
         <p className="mr-status" id="monthlyReviewStatus" role="status" aria-live="polite">

@@ -15,15 +15,26 @@
  *  - 공유 시트 UI: 미리보기 · 배경 선택 바 · 공유하기 / 카드 저장(PNG) / 텍스트·URL만 복사
  *    모든 버튼은 PrjBtnStyle(`.prj-btn`) 공통 유리 버튼으로 향상된다.
  */
+import { makeTranslate, normalizeLang } from './cardI18n';
+
 (function () {
   'use strict';
 
   var CARD_W = 1080;
   var CARD_H = 1350;
   var SHARE_URL = 'https://githubjoshuapark.github.io/ThreeLinesDiary/';
-  var SHARE_TITLE = '세 줄 일기';
-  var WATERMARK = '세 줄 · githubjoshuapark.github.io/ThreeLinesDiary';
-  var EMPTY_PHRASE = '내 마음에 떠오르는 세 줄을 적어 보세요';
+
+  /* PR #84 — UI 언어/번역 주입 (`ShareCard.init({ lang, t })` · 없으면 빌드 내장 사전 폴백) */
+  var i18n = { lang: 'ko', t: null };
+  var translator = makeTranslate('ko', null);
+  function T(key, vars) { return translator(key, vars); }
+  function setI18n(opts) {
+    if (!opts || typeof opts !== 'object') return;
+    if (opts.lang) i18n.lang = normalizeLang(opts.lang);
+    if ('t' in opts) i18n.t = typeof opts.t === 'function' ? opts.t : null;
+    translator = makeTranslate(i18n.lang, i18n.t);
+  }
+  function escAttr(v) { return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 
   var BG_DB_NAME = 'tld_share_bg_db';
   var BG_STORE = 'backgrounds';
@@ -58,7 +69,8 @@
     bootstrap: null,
     cardBlob: null,
     cardPreviewUrl: null,
-    toastTimer: null
+    toastTimer: null,
+    appBtnBound: false
   };
 
   var els = {};
@@ -82,7 +94,11 @@
     var t = el && el.textContent ? el.textContent.trim() : '';
     if (t) return t;
     var d = new Date();
-    var wd = ['일', '월', '화', '수', '목', '금', '토'];
+    var wd = i18n.lang === 'en'
+      ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+      : i18n.lang === 'ja'
+        ? ['日', '月', '火', '水', '木', '金', '土']
+        : ['일', '월', '화', '수', '목', '금', '토'];
     return String(d.getFullYear()).slice(-2) + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + wd[d.getDay()] + ')';
   }
 
@@ -761,7 +777,7 @@
     ctx.fillStyle = 'rgba(38,47,62,0.82)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    var rows = ['내 마음에 떠오르는', '세 줄을 적어 보세요'];
+    var rows = [T('shareCardEmpty1'), T('shareCardEmpty2')];
     var lh = 68;
     var startY = mid + 92 + (rows.length > 1 ? lh * 0.5 : 0);
     rows.forEach(function (row, i) {
@@ -813,8 +829,15 @@
     ctx.font = '700 33px ' + stack;
     ctx.fillText(opts.dateLabel, textX, cardY + 96);
     ctx.fillStyle = '#161a22';
-    ctx.font = '700 80px ' + stack;
-    ctx.fillText('세 줄', textX - 2, cardY + 178);
+    var brand = T('shareCardBrand');
+    var brandSize = 80;
+    var brandMaxW = cardX + cardW - 62 - (textX - 2);
+    ctx.font = '700 ' + brandSize + 'px ' + stack;
+    while (brandSize > 40 && ctx.measureText(brand).width > brandMaxW) {
+      brandSize -= 4;
+      ctx.font = '700 ' + brandSize + 'px ' + stack;
+    }
+    ctx.fillText(brand, textX - 2, cardY + 178);
     ctx.restore();
 
     drawSparkle(ctx, cardX + cardW - 96, cardY + 92, 20, 6.5, 'rgba(11,143,122,0.42)');
@@ -846,7 +869,7 @@
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(45,55,70,0.74)';
     ctx.font = "700 25px 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-    ctx.fillText(WATERMARK, CARD_W / 2, cardY + cardH - 44);
+    ctx.fillText(T('cardWatermark'), CARD_W / 2, cardY + cardH - 44);
     ctx.restore();
 
     return canvas;
@@ -900,7 +923,7 @@
     var dateLabel = readDateLabel();
     var faceSrc = readFaceSrc();
     var fontStack = currentFontStack();
-    var sampleText = ['세 줄', dateLabel, lines.join(' '), EMPTY_PHRASE].join(' ');
+    var sampleText = [T('shareCardBrand'), dateLabel, lines.join(' '), T('shareCardEmpty1'), T('shareCardEmpty2')].join(' ');
 
     setBusy(true);
 
@@ -1034,35 +1057,34 @@
     backdrop.id = 'shareCardBackdrop';
     backdrop.setAttribute('role', 'dialog');
     backdrop.setAttribute('aria-modal', 'true');
-    backdrop.setAttribute('aria-label', '카드 공유');
     backdrop.innerHTML =
       '<div class="sc-sheet" id="scSheet">' +
         '<div class="sc-head">' +
-          '<h2 class="sc-title">공유 카드</h2>' +
-          '<button type="button" class="sc-close prj-btn" id="scCloseBtn" aria-label="닫기">✕</button>' +
+          '<h2 class="sc-title" id="scTitle"></h2>' +
+          '<button type="button" class="sc-close prj-btn" id="scCloseBtn">✕</button>' +
         '</div>' +
         '<div class="sc-preview-wrap">' +
           '<div class="sc-preview-frame">' +
-            '<img class="sc-preview" id="scPreviewImg" alt="세 줄 일기 공유 카드 미리보기" hidden />' +
-            '<div class="sc-loading" id="scLoading">카드 만드는 중…</div>' +
+            '<img class="sc-preview" id="scPreviewImg" hidden />' +
+            '<div class="sc-loading" id="scLoading"></div>' +
           '</div>' +
         '</div>' +
-        '<div class="sc-bg-bar" id="scBgBar" role="group" aria-label="배경 선택">' +
-          '<button type="button" class="sc-bg-item prj-btn" data-bg-id="default" aria-label="기본 유리 배경">' +
+        '<div class="sc-bg-bar" id="scBgBar" role="group">' +
+          '<button type="button" class="sc-bg-item prj-btn" data-bg-id="default" id="scBgDefaultBtn">' +
             '<span class="sc-bg-thumb"><span class="sc-bg-default-swatch"></span></span>' +
-            '<span class="sc-bg-label">기본 유리</span>' +
+            '<span class="sc-bg-label" id="scBgDefaultLabel"></span>' +
           '</button>' +
-          '<button type="button" class="sc-bg-item prj-btn" id="scBgAddBtn" aria-label="내 사진 추가">' +
+          '<button type="button" class="sc-bg-item prj-btn" id="scBgAddBtn">' +
             '<span class="sc-bg-add-box">+</span>' +
-            '<span class="sc-bg-label">내 사진</span>' +
+            '<span class="sc-bg-label" id="scBgAddLabel"></span>' +
           '</button>' +
         '</div>' +
         '<input type="file" id="scBgFileInput" accept="image/*" hidden />' +
         '<div class="sc-actions">' +
-          '<button type="button" class="sc-btn sc-btn-primary prj-btn" id="scShareBtn">공유하기</button>' +
+          '<button type="button" class="sc-btn sc-btn-primary prj-btn" id="scShareBtn"></button>' +
           '<div class="sc-actions-row">' +
-            '<button type="button" class="sc-btn prj-btn" id="scSaveBtn">카드 저장 (PNG)</button>' +
-            '<button type="button" class="sc-btn prj-btn" id="scCopyBtn">텍스트 · URL만 복사</button>' +
+            '<button type="button" class="sc-btn prj-btn" id="scSaveBtn"></button>' +
+            '<button type="button" class="sc-btn prj-btn" id="scCopyBtn"></button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -1077,11 +1099,15 @@
 
     els.backdrop = backdrop;
     els.sheet = backdrop.querySelector('#scSheet');
+    els.title = backdrop.querySelector('#scTitle');
     els.closeBtn = backdrop.querySelector('#scCloseBtn');
     els.previewImg = backdrop.querySelector('#scPreviewImg');
     els.loading = backdrop.querySelector('#scLoading');
     els.bgBar = backdrop.querySelector('#scBgBar');
+    els.bgDefault = backdrop.querySelector('#scBgDefaultBtn');
+    els.bgDefaultLabel = backdrop.querySelector('#scBgDefaultLabel');
     els.bgAddBtn = backdrop.querySelector('#scBgAddBtn');
+    els.bgAddLabel = backdrop.querySelector('#scBgAddLabel');
     els.fileInput = backdrop.querySelector('#scBgFileInput');
     els.shareBtn = backdrop.querySelector('#scShareBtn');
     els.saveBtn = backdrop.querySelector('#scSaveBtn');
@@ -1109,6 +1135,27 @@
     els.shareBtn.addEventListener('click', onShareClick);
     els.saveBtn.addEventListener('click', onSaveClick);
     els.copyBtn.addEventListener('click', onCopyClick);
+
+    applyLabels();
+  }
+
+  /* PR #84 — 현재 언어로 시트 문구·aria 를 다시 칠한다 (언어 전환 시 ShareCard.init({ lang, t }) 가 호출) */
+  function applyLabels() {
+    if (!state.uiBuilt) return;
+    if (els.backdrop) els.backdrop.setAttribute('aria-label', T('shareSheetAria'));
+    if (els.title) els.title.textContent = T('shareSheetTitle');
+    if (els.closeBtn) els.closeBtn.setAttribute('aria-label', T('close'));
+    if (els.previewImg) els.previewImg.setAttribute('alt', T('sharePreviewAlt'));
+    if (els.loading) els.loading.textContent = T('reviewMaking');
+    if (els.bgBar) els.bgBar.setAttribute('aria-label', T('shareBgSelectAria'));
+    if (els.bgDefault) els.bgDefault.setAttribute('aria-label', T('shareBgDefaultAria'));
+    if (els.bgDefaultLabel) els.bgDefaultLabel.textContent = T('shareBgDefaultLabel');
+    if (els.bgAddBtn) els.bgAddBtn.setAttribute('aria-label', T('shareBgAddAria'));
+    if (els.bgAddLabel) els.bgAddLabel.textContent = T('shareBgMineLabel');
+    if (els.shareBtn) els.shareBtn.textContent = T('shareBtnShare');
+    if (els.saveBtn) els.saveBtn.textContent = T('shareBtnSavePng');
+    if (els.copyBtn) els.copyBtn.textContent = T('shareBtnCopyText');
+    refreshBgBar();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1130,11 +1177,11 @@
       item.setAttribute('data-bg-id', bg.id);
       item.setAttribute('data-bg-thumb', '1');
       item.innerHTML =
-        '<button type="button" class="sc-bg-pick prj-btn" aria-label="내 배경 사진 선택">' +
+        '<button type="button" class="sc-bg-pick prj-btn" aria-label="' + escAttr(T('shareBgPickAria')) + '">' +
           '<span class="sc-bg-thumb"><img alt="" src="' + bg.dataUrl + '" /></span>' +
         '</button>' +
-        '<span class="sc-bg-label">내 사진</span>' +
-        '<button type="button" class="sc-bg-del prj-btn" aria-label="이 배경 삭제" data-del-id="' + bg.id + '">×</button>';
+        '<span class="sc-bg-label">' + escAttr(T('shareBgMineLabel')) + '</span>' +
+        '<button type="button" class="sc-bg-del prj-btn" aria-label="' + escAttr(T('shareBgDeleteAria')) + '" data-del-id="' + bg.id + '">×</button>';
       var pickBtn = item.querySelector('.sc-bg-pick');
       if (pickBtn) {
         pickBtn.addEventListener('click', function () {
@@ -1171,16 +1218,16 @@
       if (state.selectedId === id) setSelectedBgId('default');
       refreshBgBar();
       requestRender();
-      toast('배경 사진을 삭제했어요');
+      toast(T('shareBgDeleted'));
     }).catch(function () {
-      toast('삭제하지 못했어요');
+      toast(T('shareDeleteFail'));
     });
   }
 
   function onFileChosen(e) {
     var file = e.target.files && e.target.files[0];
     if (!file) return;
-    toast('사진을 준비하는 중…');
+    toast(T('sharePhotoPreparing'));
     fileToResizedJpeg(file).then(function (dataUrl) {
       return addBackgroundItem(dataUrl);
     }).then(function (rows) {
@@ -1190,10 +1237,10 @@
       if (newest) setSelectedBgId(newest.id);
       refreshBgBar();
       requestRender();
-      toast('배경 사진을 보관했어요');
+      toast(T('shareBgSaved'));
     }).catch(function (err) {
       console.warn('[ShareCard] background load failed', err);
-      toast('사진을 불러오지 못했어요');
+      toast(T('sharePhotoLoadFail'));
     });
   }
 
@@ -1203,14 +1250,14 @@
   function buildShareText() {
     var dateLabel = readDateLabel();
     var lines = readDiaryLines();
-    var out = '[' + dateLabel + '] 세 줄 일기';
+    var out = T('shareTextPrefix', { date: dateLabel });
     if (lines.length) out += '\n' + lines.join('\n');
     out += '\n' + SHARE_URL;
     return out;
   }
 
   function cardFilename() {
-    return '세줄일기_' + todayKey() + '.png';
+    return T('shareCardFilename', { date: todayKey() });
   }
 
   function downloadBlob(blob) {
@@ -1251,7 +1298,7 @@
 
   function onShareClick() {
     ensureCard().then(function (card) {
-      if (!card || !card.blob) { toast('카드를 만들지 못했어요'); return; }
+      if (!card || !card.blob) { toast(T('shareCardRenderFail')); return; }
       var file;
       try {
         file = new File([card.blob], cardFilename(), { type: 'image/png' });
@@ -1262,25 +1309,25 @@
         var canFiles = false;
         try { canFiles = !!(file && (!navigator.canShare || navigator.canShare({ files: [file] }))); } catch (e) { canFiles = false; }
         var payload = canFiles
-          ? { files: [file], title: SHARE_TITLE, text: shareText }
-          : { title: SHARE_TITLE, text: shareText, url: SHARE_URL };
+          ? { files: [file], title: T('shareTitle'), text: shareText }
+          : { title: T('shareTitle'), text: shareText, url: SHARE_URL };
         Promise.resolve(navigator.share(payload)).then(function () {
           return 'shared';
         }, function (err) {
           if (err && err.name === 'AbortError') return 'aborted';
           return fallbackShare(card, shareText);
         }).then(function (result) {
-          if (result === 'image') toast('카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요');
-          else if (result === 'text') toast('텍스트와 링크를 복사했어요');
-          else if (result === 'download') toast('카드 이미지를 저장했어요');
+          if (result === 'image') toast(T('shareToastImageCopied'));
+          else if (result === 'text') toast(T('shareToastTextLinkCopied'));
+          else if (result === 'download') toast(T('shareToastImageSaved'));
         });
         return;
       }
       fallbackShare(card, shareText).then(function (result) {
-        if (result === 'image') toast('카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요');
-        else if (result === 'text') toast('텍스트와 링크를 복사했어요');
-        else if (result === 'download') toast('카드 이미지를 저장했어요');
-        else toast('공유를 완료하지 못했어요');
+        if (result === 'image') toast(T('shareToastImageCopied'));
+        else if (result === 'text') toast(T('shareToastTextLinkCopied'));
+        else if (result === 'download') toast(T('shareToastImageSaved'));
+        else toast(T('shareToastShareFail'));
       });
     });
   }
@@ -1308,16 +1355,16 @@
 
   function onSaveClick() {
     ensureCard().then(function (card) {
-      if (!card || !card.blob) { toast('카드를 만들지 못했어요'); return; }
+      if (!card || !card.blob) { toast(T('shareCardRenderFail')); return; }
       downloadBlob(card.blob);
-      toast('카드 이미지를 저장했어요');
+      toast(T('shareToastImageSaved'));
     });
   }
 
   function onCopyClick() {
     var text = buildShareText();
     copyTextToClipboard(text).then(function (ok) {
-      toast(ok ? '텍스트와 링크를 복사했어요' : '복사하지 못했어요');
+      toast(ok ? T('shareToastTextLinkCopied') : T('shareToastCopyFail'));
     });
   }
 
@@ -1336,6 +1383,7 @@
    * ------------------------------------------------------------------ */
   function openSheet() {
     buildUi();
+    applyLabels();
     state.open = true;
     els.backdrop.classList.add('open');
 
@@ -1366,12 +1414,20 @@
   /* ------------------------------------------------------------------ *
    * 초기화
    * ------------------------------------------------------------------ */
-  function init() {
-    var shareBtn = document.getElementById('shareAppBtn');
-    if (shareBtn) {
-      shareBtn.addEventListener('click', function () {
-        openSheet();
-      });
+  function init(opts) {
+    setI18n(opts);
+    if (!state.appBtnBound) {
+      var shareBtn = document.getElementById('shareAppBtn');
+      if (shareBtn) {
+        state.appBtnBound = true;
+        shareBtn.addEventListener('click', function () {
+          openSheet();
+        });
+      }
+    }
+    if (state.uiBuilt) {
+      applyLabels();
+      if (state.open && state.cardBlob) requestRender();
     }
   }
 

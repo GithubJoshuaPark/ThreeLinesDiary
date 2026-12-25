@@ -17,15 +17,26 @@
  *  - 미리보기·모달 DOM 은 blog.html 의 #shareBackdrop 을 쓴다.
  *  - 설정은 《세 줄 일기》와 공유: 얼굴 tld_face_v1 · 글씨체 --app-font(tld_font) · 테마(tld_theme).
  */
+import { makeTranslate, normalizeLang } from './cardI18n';
+
 (function (global) {
   'use strict';
 
   var CARD_W = 1080;
   var CARD_H = 1350;
-  var BLOG_NAME = '여백의 기록';
-  var WATERMARK = '여백의 기록 · 세 줄 일기의 짝꿍';
-  var CTA_SCAN = '전문 읽기 →';
   var FACE_SRC = './icon-192.png';
+
+  /* PR #84 — UI 언어/번역 주입 (`BlogShareCard.init(root, { lang, t })` · 없으면 빌드 내장 사전 폴백) */
+  var i18n = { lang: 'ko', t: null };
+  var translator = makeTranslate('ko', null);
+  function T(key, vars) { return translator(key, vars); }
+  function setI18n(opts) {
+    if (!opts || typeof opts !== 'object') return;
+    if (opts.lang) i18n.lang = normalizeLang(opts.lang);
+    if ('t' in opts) i18n.t = typeof opts.t === 'function' ? opts.t : null;
+    translator = makeTranslate(i18n.lang, i18n.t);
+  }
+
   /* 《세 줄 일기》와 같은 오리진(ThreeLinesDiary/)의 차일드 페이지 — 본체에서 올린 얼굴(tld_face_v1)을 그대로 쓴다 */
   var FACE_LS_KEY = 'tld_face_v1';
   var FONT_TIMEOUT_MS = 1800;
@@ -37,7 +48,8 @@
     renderSeq: 0,
     cardBlob: null,
     cardPreviewUrl: null,
-    toastTimer: null
+    toastTimer: null,
+    boundRoot: null
   };
   var els = {};
 
@@ -75,7 +87,7 @@
       if (!fonts || typeof fonts.load !== 'function') { resolve(); return; }
       var primary = primaryFamilyName(stack);
       if (!primary) { resolve(); return; }
-      var sample = String(sampleText || '').replace(/\s+/g, ' ').trim().slice(0, 400) || '가나다 ABC 123';
+      var sample = String(sampleText || '').replace(/\s+/g, ' ').trim().slice(0, 400) || T('cardFontSample');
       var jobs = [];
       [400, 700].forEach(function (w) {
         try { jobs.push(fonts.load(w + ' 48px "' + primary + '"', sample)); } catch (e) {}
@@ -777,8 +789,15 @@
     ctx.font = '700 33px ' + stack;
     ctx.fillText(post.locationLine || '', textX, cardY + 96);
     ctx.fillStyle = '#161a22';
-    ctx.font = '700 80px ' + stack;
-    ctx.fillText(BLOG_NAME, textX - 2, cardY + 178);
+    var brand = T('blogShareName');
+    var brandSize = 80;
+    var brandMaxW = cardX + cardW - 62 - (textX - 2);
+    ctx.font = '700 ' + brandSize + 'px ' + stack;
+    while (brandSize > 36 && ctx.measureText(brand).width > brandMaxW) {
+      brandSize -= 4;
+      ctx.font = '700 ' + brandSize + 'px ' + stack;
+    }
+    ctx.fillText(brand, textX - 2, cardY + 178);
     ctx.restore();
 
     drawSparkle(ctx, cardX + cardW - 96, cardY + 92, 20, 6.5, 'rgba(11,143,122,0.42)');
@@ -859,23 +878,25 @@
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       /* 워터마크 (브랜드 한 줄 · 고정 Pretendard 스택) */
+      var wmText = T('blogShareWatermark');
       var wmSize = 25;
       ctx.font = '700 ' + wmSize + 'px ' + FOOTER_STACK;
-      while (wmSize > 18 && ctx.measureText(WATERMARK).width > footerMaxW) {
+      while (wmSize > 14 && ctx.measureText(wmText).width > footerMaxW) {
         wmSize--;
         ctx.font = '700 ' + wmSize + 'px ' + FOOTER_STACK;
       }
       ctx.fillStyle = 'rgba(45,55,70,0.74)';
-      ctx.fillText(WATERMARK, bodyX, cy - 2);
+      ctx.fillText(wmText, bodyX, cy - 2);
       /* 전문 읽기 → — 앱 글씨체 stack · 민트 강조, 옆의 QR 이 글 직링크 */
+      var cta = T('blogShareCta');
       var ctaSize = 32;
       ctx.font = '700 ' + ctaSize + 'px ' + stack;
-      while (ctaSize > 22 && ctx.measureText(CTA_SCAN).width > footerMaxW) {
+      while (ctaSize > 18 && ctx.measureText(cta).width > footerMaxW) {
         ctaSize--;
         ctx.font = '700 ' + ctaSize + 'px ' + stack;
       }
       ctx.fillStyle = 'rgba(11,143,122,0.92)';
-      ctx.fillText(CTA_SCAN, bodyX, cy + 40);
+      ctx.fillText(cta, bodyX, cy + 40);
       ctx.restore();
     } else {
       /* QR 을 만들지 못한 예외 — 기존처럼 가운데 워터마크만 */
@@ -884,7 +905,7 @@
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(45,55,70,0.74)';
       ctx.font = '700 25px ' + FOOTER_STACK;
-      ctx.fillText(WATERMARK, CARD_W / 2, cardY + cardH - 44);
+      ctx.fillText(T('blogShareWatermark'), CARD_W / 2, cardY + cardH - 44);
       ctx.restore();
     }
 
@@ -933,7 +954,7 @@
     var post = state.post;
     if (!post) return Promise.resolve(null);
     var fontStack = currentFontStack();
-    var sampleText = [BLOG_NAME, post.title, post.locationLine, post.excerpt].join(' ');
+    var sampleText = [T('blogShareName'), T('blogShareWatermark'), T('blogShareCta'), T('cardFontSample'), post.title, post.locationLine, post.excerpt].join(' ');
     setBusy(true);
 
     return Promise.all([
@@ -994,7 +1015,7 @@
   function cardFilename() {
     var post = state.post || {};
     var d = post.date || todayKey();
-    return '여백의기록_' + d + '.png';
+    return T('blogShareCardFilename', { date: d });
   }
 
   function downloadBlob(blob) {
@@ -1056,11 +1077,11 @@
 
   function shareResultToast(result, linkCopied) {
     var priv = !!(state.post && state.post.noLink);
-    if (result === 'shared') toast(linkCopied ? '공유했어요 · 글 링크도 클립보드에 복사해 두었어요' : '공유했어요');
-    else if (result === 'image') toast((priv ? '카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요' : '카드 이미지를 복사했어요 · 대화창에 붙여넣어 보세요' + (linkCopied ? ' · 글 링크도 복사했어요' : '')));
-    else if (result === 'text') toast(priv ? '텍스트를 복사했어요' : '텍스트와 링크를 복사했어요');
-    else if (result === 'download') toast('카드 이미지를 저장했어요');
-    else toast('공유를 완료하지 못했어요');
+    if (result === 'shared') toast(linkCopied ? T('blogShareToastSharedLink') : T('blogShareToastShared'));
+    else if (result === 'image') toast(T('shareToastImageCopied') + (priv || !linkCopied ? '' : T('blogShareToastLinkCopied')));
+    else if (result === 'text') toast(priv ? T('blogShareToastTextCopied') : T('shareToastTextLinkCopied'));
+    else if (result === 'download') toast(T('shareToastImageSaved'));
+    else toast(T('shareToastShareFail'));
   }
 
   function onShareClick() {
@@ -1072,7 +1093,7 @@
     } catch (e) { file = null; }
     var shareText = buildShareText();
     var postUrl = (state.post && state.post.noLink) ? '' : buildPostUrl();
-    var title = (state.post && state.post.title) || BLOG_NAME;
+    var title = (state.post && state.post.title) || T('blogShareName');
 
     /* iOS Safari 는 files 와 함께 보낸 text 를 카카오톡 등에 넘길 때 누락되곤 한다 —
        글 직링크만 따로 클립보드에도 복사해 둔다 (실패해도 공유 흐름은 막지 않는다).
@@ -1110,7 +1131,7 @@
   function onSaveClick() {
     if (!state.cardBlob) { renderCard().then(function (c) { if (c) onSaveClick(); }); return; }
     downloadBlob(state.cardBlob);
-    toast('카드 이미지를 저장했어요');
+    toast(T('shareToastImageSaved'));
   }
 
   function toast(msg) {
@@ -1138,7 +1159,7 @@
     if (els.previewImg) { els.previewImg.hidden = true; els.previewImg.removeAttribute('src'); }
     els.backdrop.classList.add('open');
     renderCard();
-    if (post.noLink) toast('🔒 나만보기 글은 링크 공유가 제한됩니다 · 카드로만 저장할 수 있어요');
+    if (post.noLink) toast(T('blogShareToastPrivateNoLink'));
   }
 
   function close() {
@@ -1146,27 +1167,34 @@
     if (els.backdrop) els.backdrop.classList.remove('open');
   }
 
-  function init(root) {
+  function init(root, opts) {
     /* Step 3 SPA 이관 — React 가 그린 공유 카드 모달(root) 안에서 요소를 찾는다.
-       (document 전역 ID 조회는 《세 줄 일기》의 ShareCard(#scPreviewImg 등)와 충돌할 수 있다) */
+       (document 전역 ID 조회는 《세 줄 일기》의 ShareCard(#scPreviewImg 등)와 충돌할 수 있다)
+       PR #84 — opts { lang, t } 로 공유 카드 문구·토스트·문구·파일명을 다국어화. 같은 root 로 다시 부르면
+       리스너를 중복 등록하지 않고 언어만 갱신한다. */
     var scope = root || document;
-    els.backdrop = scope.querySelector('#shareBackdrop');
-    if (!els.backdrop) return;
-    els.sheet = scope.querySelector('#scSheet');
-    els.closeBtn = scope.querySelector('#scCloseBtn');
-    els.previewImg = scope.querySelector('#scPreviewImg');
-    els.loading = scope.querySelector('#scLoading');
-    els.shareBtn = scope.querySelector('#scShareBtn');
-    els.saveBtn = scope.querySelector('#scSaveBtn');
-    els.toast = scope.querySelector('#scToast');
+    setI18n(opts);
+    if (state.boundRoot !== scope || !els.backdrop) {
+      els.backdrop = scope.querySelector('#shareBackdrop');
+      if (!els.backdrop) return;
+      els.sheet = scope.querySelector('#scSheet');
+      els.closeBtn = scope.querySelector('#scCloseBtn');
+      els.previewImg = scope.querySelector('#scPreviewImg');
+      els.loading = scope.querySelector('#scLoading');
+      els.shareBtn = scope.querySelector('#scShareBtn');
+      els.saveBtn = scope.querySelector('#scSaveBtn');
+      els.toast = scope.querySelector('#scToast');
 
-    if (els.closeBtn) els.closeBtn.addEventListener('click', close);
-    els.backdrop.addEventListener('click', function (e) { if (e.target === els.backdrop) close(); });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && state.open) close();
-    });
-    if (els.shareBtn) els.shareBtn.addEventListener('click', onShareClick);
-    if (els.saveBtn) els.saveBtn.addEventListener('click', onSaveClick);
+      if (els.closeBtn) els.closeBtn.addEventListener('click', close);
+      els.backdrop.addEventListener('click', function (e) { if (e.target === els.backdrop) close(); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && state.open) close();
+      });
+      if (els.shareBtn) els.shareBtn.addEventListener('click', onShareClick);
+      if (els.saveBtn) els.saveBtn.addEventListener('click', onSaveClick);
+      state.boundRoot = scope;
+    }
+    if (state.open && state.cardBlob) renderCard();
   }
 
   global.BlogShareCard = {
