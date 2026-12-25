@@ -588,3 +588,104 @@ html[data-theme="dark"] .tld-lexical-inline-x {
   .tld-lexical-inline-btn { transition: none; }
   .tld-lexical-inline-placeholder { animation: none; }
 }
+
+/* ── PR #71: compact 모드 (프랭클린 타임시트 한 줄 입력) ───────────────────────
+ *  · `.tld-lexical-compact` 스코프 안에서만 적용 — WriteView(full)에는 영향 0.
+ *  · 편집 상자: min-height 34px · padding 6px 10px · 투명도 높은 민트 글래스 · 포커스 시 은은한 민트 링.
+ *  · 폰트 연동(--app-font · --font-scale · 손글씨체 Bold 700 + B 900)은 기존 규칙을 그대로 상속한다.
+ *  · 미니 툴바(`.tld-lexical-toolbar-compact`): B · I · 😊 · ✨ | ↶ · ↷ 6버튼 한 줄(높이 34px)
+ *    포커스 연동 — 래퍼 `data-toolbar-visible="0"` 이면 display:none(자리·탭 순서에서 빠진다) → 슬며시 노출.
+ */
+.tld-lexical-compact .tld-lexical-root {
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid rgba(11, 143, 122, .16);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .64) 0%, rgba(226, 246, 240, .40) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .74);
+  font-family: var(--app-font, 'OngleipRyuryu', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif);
+  font-size: calc(16px * var(--font-scale, 1));
+  font-weight: inherit; /* PR #65 — 손글씨체(html[data-handwriting="1"])의 body 700 을 상속한다 */
+  line-height: 1.45;
+  letter-spacing: -.003em;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+
+.tld-lexical-compact .tld-lexical-root:focus {
+  outline: none;
+  border-color: rgba(11, 143, 122, .42);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .82) 0%, rgba(226, 246, 240, .52) 100%);
+  box-shadow: 0 0 0 3px rgba(11, 143, 122, .14), inset 0 1px 0 rgba(255, 255, 255, .86);
+}
+
+.tld-lexical-compact .tld-lexical-paragraph {
+  min-height: 1.45em;
+}
+
+.tld-lexical-compact .tld-lexical-placeholder {
+  top: 6px;
+  left: 10px;
+  width: calc(100% - 20px);
+  color: var(--soft);
+  font-size: calc(16px * var(--font-scale, 1));
+  line-height: 1.45;
+  opacity: 1; /* compact 안내 문구도 라이트/다크 AA 대비 확보 */
+}
+
+.tld-lexical-toolbar-wrap-compact {
+  position: static;
+  margin: 0 0 6px;
+}
+
+.tld-lexical-toolbar-wrap-compact[data-toolbar-visible="0"] {
+  display: none;
+}
+
+.tld-lexical-toolbar-wrap-compact[data-toolbar-visible="1"] {
+  animation: tldLexicalToolbarReveal .18s ease-out;
+}
+
+@keyframes tldLexicalToolbarReveal {
+  0% { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 1; transform: none; }
+}
+
+.tld-lexical-toolbar-compact {
+  height: 34px;
+  padding: 1px 2px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .84) 0%, rgba(232, 247, 242, .66) 100%);
+  box-shadow: 0 3px 10px rgba(22, 26, 34, .06), inset 0 1px 0 rgba(255, 255, 255, .92);
+}
+
+.tld-lexical-toolbar-compact .tld-lexical-tool-btn {
+  height: 30px;
+}
+
+.tld-lexical-toolbar-compact .tld-lexical-tool-divider {
+  height: 16px;
+}
+
+html[data-theme="dark"] .tld-lexical-compact .tld-lexical-root {
+  border-color: rgba(62, 201, 174, .22);
+  background: linear-gradient(180deg, rgba(24, 32, 40, .74) 0%, rgba(18, 30, 34, .54) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+html[data-theme="dark"] .tld-lexical-compact .tld-lexical-root:focus {
+  border-color: rgba(62, 201, 174, .56);
+  background: linear-gradient(180deg, rgba(28, 38, 46, .86) 0%, rgba(20, 34, 38, .66) 100%);
+  box-shadow: 0 0 0 3px rgba(62, 201, 174, .20), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+html[data-theme="dark"] .tld-lexical-toolbar-compact {
+  background: linear-gradient(180deg, rgba(24, 30, 39, .94) 0%, rgba(15, 19, 26, .86) 100%);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tld-lexical-compact .tld-lexical-root { transition: none; }
+  .tld-lexical-toolbar-wrap-compact[data-toolbar-visible="1"] { animation: none; }
+}
