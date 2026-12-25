@@ -27,7 +27,7 @@ export interface EmojiPopupProps {
 }
 
 export default function EmojiPopup({ open, getTarget, initialText, onApply, onClose, title }: EmojiPopupProps) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const cbRef = useRef({ getTarget, initialText, onApply, onClose });
   cbRef.current = { getTarget, initialText, onApply, onClose };
   const ctrlRef = useRef<EmojiPopupController | null>(null);
@@ -43,7 +43,8 @@ export default function EmojiPopup({ open, getTarget, initialText, onApply, onCl
     const ctrl = PickleEmojiDecorator.openPopup({
       targetEl: target || undefined,
       initialText: seed == null ? undefined : seed,
-      lang: 'ko',
+      // PR #81 — 팝업 UI(제목 · placeholder · 적용/취소 · 밀도 토글)는 emoji-decorator.js 내장 UI_TEXT(ko/en/ja)를 쓴다
+      lang,
       title: title || t('emojiDecoTitle'),
       onApply: (output) => {
         cbRef.current.onApply?.(String(output ?? (target ? target.value : seed ?? '')));
@@ -69,7 +70,7 @@ export default function EmojiPopup({ open, getTarget, initialText, onApply, onCl
       };
     }
     return undefined;
-  }, [open, t, title]);
+  }, [open, t, title, lang]);
 
   // open 이 false 로 바뀌면 남은 팝업을 닫는다.
   useEffect(() => {

@@ -186,7 +186,7 @@ export default function BucketEditView() {
     if (!uid) {
       setPhase('locked');
       setFormReady(false);
-      if (!authForced) openAuth({ forced: true });
+      if (!authForced) openAuth({ forced: true, reason: 'bucket' });
       return;
     }
     setPhase('ready');
@@ -551,7 +551,7 @@ export default function BucketEditView() {
             type="button"
             className="bk-btn bk-login-btn"
             data-testid="bucket-login-btn"
-            onClick={() => openAuth({ forced: true })}
+            onClick={() => openAuth({ forced: true, reason: 'bucket' })}
           >
             {t('timesheetLoginBtn') || '로그인'}
           </button>

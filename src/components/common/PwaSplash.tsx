@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useApp } from '../../context/AppContext';
 
 /**
  * 앱 내 2단 스플래시(`#pwaSplash`) — 라이브 `index.html` 마크업과
@@ -15,6 +16,7 @@ const SPLASH_REMOVE_MS = 380;
 const SPLASH_FALLBACK_MS = 2500;
 
 export default function PwaSplash() {
+  const { t } = useApp();
   const [hidden, setHidden] = useState(false);
   const [removed, setRemoved] = useState(false);
 
@@ -50,12 +52,12 @@ export default function PwaSplash() {
         <img
           className="pwa-splash-icon"
           src={`${import.meta.env.BASE_URL}icon-192.png`}
-          alt="세 줄 일기"
+          alt={t('splashTitle') || '세 줄 일기'}
           width={96}
           height={96}
         />
       </div>
-      <div className="pwa-splash-title">세 줄 일기</div>
+      <div className="pwa-splash-title">{t('splashTitle') || '세 줄 일기'}</div>
       <div className="pwa-splash-dots">
         <span></span>
         <span></span>

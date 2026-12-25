@@ -30,7 +30,7 @@ function shortDateKey(dk: string): string {
  *  · 빈 상태(일기 없음 / 검색 결과 없음) 안내
  */
 export default function PastView() {
-  const { t, showToast, openMore, isMoreOpen, goDiary, typingFxEnabled } = useApp();
+  const { t, lang, showToast, openMore, isMoreOpen, goDiary, typingFxEnabled } = useApp();
   const diary = useDiaryContext();
   const {
     today,
@@ -89,7 +89,7 @@ export default function PastView() {
     flush();
     selectPastDate(dk);
     showToast(
-      t('pastOpenedToast', { date: formatPastDate(dk) }) || formatPastDate(dk) + ' 일기를 열었어요',
+      t('pastOpenedToast', { date: formatPastDate(dk, lang) }) || formatPastDate(dk, lang) + ' 일기를 열었어요',
       { type: 'info' },
     );
     goDiary();
@@ -113,7 +113,7 @@ export default function PastView() {
         type="button"
         className="sim-chip"
         data-date={dk}
-        aria-label={`${t('pastSimilarOpen') || '닮은 일기 열기'}: ${formatPastDate(dk)}`}
+        aria-label={`${t('pastSimilarOpen') || '닮은 일기 열기'}: ${formatPastDate(dk, lang)}`}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -251,10 +251,10 @@ export default function PastView() {
                     className="past-card"
                     data-testid="past-card"
                     data-date={item.date}
-                    aria-label={`${formatPastDate(item.date)} · ${t('pastOpenAria') || '일기 열기'}`}
+                    aria-label={`${formatPastDate(item.date, lang)} · ${t('pastOpenAria') || '일기 열기'}`}
                     onClick={() => openDiaryDate(item.date)}
                   >
-                    <span className="past-date">{formatPastDate(item.date)}</span>
+                    <span className="past-date">{formatPastDate(item.date, lang)}</span>
                     {LINE_INDEXES.map((n) =>
                       item.lines[n] && String(item.lines[n]).trim() ? (
                         <span className="past-line" key={n}>

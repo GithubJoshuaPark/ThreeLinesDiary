@@ -17,69 +17,30 @@ import InAppGuard from './InAppGuard';
  *    · 결과 안내는 공통 토스트(useApp().showToast)로 띄운다.
  */
 
-const STR = {
-  authTitleLogin: '로그인',
-  authTitleSignup: '회원가입',
-  authTitleReset: '비밀번호 찾기',
-  authTabLogin: '로그인',
-  authTabSignup: '회원가입',
-  authGoogleLogin: 'Google로 계속하기',
-  authGoogleSignup: 'Google로 가입하기',
-  authOr: '또는',
-  authEmailLabel: '이메일',
-  authPwLabel: '비밀번호',
-  authPwHintSignup: '6자 이상',
-  authSubmitLogin: '로그인',
-  authSubmitSignup: '가입하기',
-  authForgot: '비밀번호를 잊으셨나요?',
-  authResend: '인증 메일 다시 보내기',
-  authResetDesc: '가입한 이메일로 비밀번호 재설정 메일을 보내 드려요.',
-  authResetSubmit: '재설정 메일 보내기',
-  authBackLogin: '← 로그인으로 돌아가기',
-  authDescForced: '✍️ 긴 글을 쓰려면 먼저 로그인해 주세요. Google 계정이나 이메일로 로그인하면 바로 쓸 수 있어요.',
-  toastSignupEmailSent: '인증 메일을 보냈어요. 메일 확인 후 로그인해 주세요',
-  toastEmailVerifyNeeded: '이메일 인증이 필요해요 — 메일함을 확인해 주세요',
-  toastWelcome: '로그인했어요',
-  toastResendSent: '인증 메일을 다시 보냈어요. 메일함을 확인해 주세요',
-  toastResetSent: '비밀번호 재설정 메일을 보냈어요',
-  toastRedirecting: '팝업이 차단되어 Google 로그인 화면으로 이동합니다',
-  toastAuthCancelled: '로그인이 취소되었어요',
-  toastInAppGoogle: '인앱 브라우저에서는 Google 로그인이 막혀요 — 외부 브라우저로 열거나 이메일·비밀번호로 로그인해 주세요',
-  authErrInvalidEmail: '이메일 형식을 확인해 주세요',
-  authErrAlreadyInUse: '이미 가입된 이메일이에요. 로그인해 주세요',
-  authErrWeakPw: '비밀번호는 6자 이상이어야 해요',
-  authErrCredential: '이메일 또는 비밀번호가 올바르지 않아요',
-  authErrTooMany: '시도가 너무 많아요. 잠시 후 다시 시도해 주세요',
-  authErrNetwork: '네트워크 연결을 확인해 주세요',
-  authErrNotAllowed: '이 로그인 방법이 아직 사용 설정되지 않았어요',
-  authErrDisabled: '사용이 중지된 계정이에요',
-  authErrPwRequired: '비밀번호를 입력해 주세요',
-  authErrNotReady: '로그인 서비스를 불러오지 못했어요. 연결을 확인해 주세요',
-  authErrMailFailed: '가입은 되었지만 인증 메일 발송에 실패했어요. 잠시 후 다시 보내 주세요',
-  authErrGeneric: '잠시 후 다시 시도해 주세요',
-} as const;
+type TFn = (key: string, vars?: Record<string, unknown>) => string;
 
-function authErrorText(code?: string): string {
+/** PR #81 — 오류 코드 → i18n 키 매핑 (문구는 data/three-lines-diary_i18n.json) */
+function authErrorText(code: string | undefined, t: TFn): string {
   const c = String(code || '');
-  if (c === 'auth/invalid-email' || c === 'auth/missing-email') return STR.authErrInvalidEmail;
-  if (c === 'auth/email-already-in-use') return STR.authErrAlreadyInUse;
-  if (c === 'auth/weak-password') return STR.authErrWeakPw;
+  if (c === 'auth/invalid-email' || c === 'auth/missing-email') return t('authErrInvalidEmail');
+  if (c === 'auth/email-already-in-use') return t('authErrAlreadyInUse');
+  if (c === 'auth/weak-password') return t('authErrWeakPw');
   if (c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-credential' || c === 'auth/invalid-login-credentials')
-    return STR.authErrCredential;
-  if (c === 'auth/too-many-requests') return STR.authErrTooMany;
-  if (c === 'auth/network-request-failed' || c === 'offline' || c === 'unavailable') return STR.authErrNetwork;
+    return t('authErrCredential');
+  if (c === 'auth/too-many-requests') return t('authErrTooMany');
+  if (c === 'auth/network-request-failed' || c === 'offline' || c === 'unavailable') return t('authErrNetwork');
   if (
     c === 'auth/operation-not-allowed' ||
     c === 'auth/admin-restricted-operation' ||
     c === 'auth/operation-not-supported-in-this-environment' ||
     c.indexOf('permission-denied-on-the-service') >= 0
   )
-    return STR.authErrNotAllowed;
-  if (c === 'auth/user-disabled') return STR.authErrDisabled;
-  if (c === 'auth/missing-password') return STR.authErrPwRequired;
-  if (c === 'auth/sdk-unavailable') return STR.authErrNotReady;
-  if (c === 'auth/email-not-verified') return STR.toastEmailVerifyNeeded;
-  return STR.authErrGeneric;
+    return t('authErrNotAllowed');
+  if (c === 'auth/user-disabled') return t('authErrDisabled');
+  if (c === 'auth/missing-password') return t('authErrPwRequired');
+  if (c === 'auth/sdk-unavailable') return t('authErrNotReady');
+  if (c === 'auth/email-not-verified') return t('toastEmailVerifyNeeded');
+  return t('authErrGeneric');
 }
 
 function isValidEmail(v: string): boolean {
@@ -87,7 +48,7 @@ function isValidEmail(v: string): boolean {
 }
 
 export default function AuthModal() {
-  const { isAuthOpen, authForced, authInitialMode, closeAuth, goBlogList, showToast, t } = useApp();
+  const { isAuthOpen, authForced, authReason, authInitialMode, closeAuth, goBlogList, goDiary, showToast, t } = useApp();
   const auth = useAuthContext();
   const [mode, setModeState] = useState<AuthModalMode>('login');
   const [email, setEmail] = useState('');
@@ -135,7 +96,7 @@ export default function AuthModal() {
     prevUserRef.current = signedIn;
     if (signedIn) {
       if (isAuthOpen) closeAuth(true);
-      if (!prev && !isFirstState) showToast(STR.toastWelcome, { type: 'success' });
+      if (!prev && !isFirstState) showToast(t('toastWelcome'), { type: 'success' });
     }
   }, [userUid, auth.state.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -161,16 +122,16 @@ export default function AuthModal() {
     const password = pw;
     setMsg('');
     if (!isValidEmail(em)) {
-      setMsg(STR.authErrInvalidEmail);
+      setMsg(t('authErrInvalidEmail'));
       return;
     }
     if (modeRef.current === 'signup') {
       if (password.length < 6) {
-        setMsg(STR.authErrWeakPw);
+        setMsg(t('authErrWeakPw'));
         return;
       }
     } else if (!password) {
-      setMsg(STR.authErrPwRequired);
+      setMsg(t('authErrPwRequired'));
       return;
     }
     const modeAtSubmit = modeRef.current;
@@ -185,26 +146,26 @@ export default function AuthModal() {
             setMode('login');
             setEmail(em);
             setPw('');
-            showToast(STR.toastSignupEmailSent, { type: 'success', duration: 3400 });
+            showToast(t('toastSignupEmailSent'), { type: 'success', duration: 3400 });
           } else if (res && res.status === 'mail_failed') {
             setMode('login');
             setNeedsResend(true);
             setEmail(em);
             setPw(password);
-            setMsg(STR.authErrMailFailed);
+            setMsg(t('authErrMailFailed'));
           } else {
-            setMsg(authErrorText(res && res.code));
+            setMsg(authErrorText(res && res.code, t));
           }
         } else if (res && res.ok && res.status === 'signed_in') {
           close(true);
         } else if (res && res.status === 'unverified') {
           setNeedsResend(true);
-          showToast(STR.toastEmailVerifyNeeded, { type: 'warning', duration: 3600 });
+          showToast(t('toastEmailVerifyNeeded'), { type: 'warning', duration: 3600 });
         } else {
-          setMsg(authErrorText(res && res.code));
+          setMsg(authErrorText(res && res.code, t));
         }
       })
-      .catch(() => setMsg(STR.authErrGeneric))
+      .catch(() => setMsg(t('authErrGeneric')))
       .then(() => setBusy(false));
   };
 
@@ -213,7 +174,7 @@ export default function AuthModal() {
     setMsg('');
     /* 인앱 브라우저에서는 Google OAuth 가 403 disallowed_useragent 로 막힌다 — 403 대신 가드 안내 */
     if (isInApp()) {
-      showToast(STR.toastInAppGoogle, { type: 'warning', duration: 3400 });
+      showToast(t('toastInAppGoogle'), { type: 'warning', duration: 3400 });
       return;
     }
     setBusy(true);
@@ -224,14 +185,14 @@ export default function AuthModal() {
         if (res && res.ok && res.status === 'signed_in') {
           close(true);
         } else if (res && res.ok && res.status === 'redirecting') {
-          showToast(STR.toastRedirecting, { type: 'info', duration: 3400 });
+          showToast(t('toastRedirecting'), { type: 'info', duration: 3400 });
         } else if (res && res.status === 'cancelled') {
-          showToast(STR.toastAuthCancelled, { type: 'info' });
+          showToast(t('toastAuthCancelled'), { type: 'info' });
         } else {
-          setMsg(authErrorText(res && res.code));
+          setMsg(authErrorText(res && res.code, t));
         }
       })
-      .catch(() => setMsg(STR.authErrGeneric))
+      .catch(() => setMsg(t('authErrGeneric')))
       .then(() => setBusy(false));
   };
 
@@ -241,11 +202,11 @@ export default function AuthModal() {
     const password = pw;
     setMsg('');
     if (!isValidEmail(em)) {
-      setMsg(STR.authErrInvalidEmail);
+      setMsg(t('authErrInvalidEmail'));
       return;
     }
     if (!password) {
-      setMsg(STR.authErrPwRequired);
+      setMsg(t('authErrPwRequired'));
       return;
     }
     setBusy(true);
@@ -254,14 +215,14 @@ export default function AuthModal() {
       .then((r) => {
         const res = r as { ok?: boolean; status?: string; code?: string };
         if (res && res.ok && res.status === 'resent') {
-          showToast(STR.toastResendSent, { type: 'success', duration: 3400 });
+          showToast(t('toastResendSent'), { type: 'success', duration: 3400 });
         } else if (res && res.ok && res.status === 'signed_in') {
           close(true);
         } else {
-          setMsg(authErrorText(res && res.code));
+          setMsg(authErrorText(res && res.code, t));
         }
       })
-      .catch(() => setMsg(STR.authErrGeneric))
+      .catch(() => setMsg(t('authErrGeneric')))
       .then(() => setBusy(false));
   };
 
@@ -271,7 +232,7 @@ export default function AuthModal() {
     const em = resetEmail.trim();
     setResetMsg('');
     if (!isValidEmail(em)) {
-      setResetMsg(STR.authErrInvalidEmail);
+      setResetMsg(t('authErrInvalidEmail'));
       return;
     }
     setBusy(true);
@@ -282,12 +243,12 @@ export default function AuthModal() {
         if (res && res.ok) {
           setMode('login');
           setEmail(em);
-          showToast(STR.toastResetSent, { type: 'success', duration: 3400 });
+          showToast(t('toastResetSent'), { type: 'success', duration: 3400 });
         } else {
-          setResetMsg(authErrorText(res && res.code));
+          setResetMsg(authErrorText(res && res.code, t));
         }
       })
-      .catch(() => setResetMsg(STR.authErrGeneric))
+      .catch(() => setResetMsg(t('authErrGeneric')))
       .then(() => setBusy(false));
   };
 
@@ -311,7 +272,7 @@ export default function AuthModal() {
       <section className={`fs-sheet auth-sheet${busy ? ' is-busy' : ''}`}>
         <div className="fs-head">
           <h2 className="fs-title" id="authTitle">
-            {isReset ? STR.authTitleReset : isSignup ? STR.authTitleSignup : STR.authTitleLogin}
+            {isReset ? t('authTitleReset') : isSignup ? t('authTitleSignup') : t('authTitleLogin')}
           </h2>
           <button
             type="button"
@@ -320,15 +281,19 @@ export default function AuthModal() {
             aria-label={t('close')}
             onClick={() => close()}
           >
-            닫기
+            {t('close')}
           </button>
         </div>
 
         {/* 인앱 브라우저(카카오톡 등)면 모달 상단에 외부 브라우저 열기 · 링크 복사 안내 배너 */}
         <InAppGuard />
 
-        <p className={`auth-desc${authForced ? '' : ' hidden'}`} id="authDesc">
-          {STR.authDescForced}
+        <p className={`auth-desc${authForced ? '' : ' hidden'}`} id="authDesc" data-reason={authReason}>
+          {authReason === 'timesheet'
+            ? t('authDescForcedTimesheet')
+            : authReason === 'bucket'
+              ? t('authDescForcedBucket')
+              : t('authDescForced')}
         </p>
 
         <div className={`auth-seg${isReset ? ' hidden' : ''}`} id="authSeg" role="tablist">
@@ -341,7 +306,7 @@ export default function AuthModal() {
             disabled={busy}
             onClick={() => !busy && setMode('login')}
           >
-            {STR.authTabLogin}
+            {t('authTabLogin')}
           </button>
           <button
             type="button"
@@ -352,7 +317,7 @@ export default function AuthModal() {
             disabled={busy}
             onClick={() => !busy && setMode('signup')}
           >
-            {STR.authTabSignup}
+            {t('authTabSignup')}
           </button>
         </div>
 
@@ -370,15 +335,15 @@ export default function AuthModal() {
               <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
               <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
             </svg>
-            <span id="authGoogleLabel">{isSignup ? STR.authGoogleSignup : STR.authGoogleLogin}</span>
+            <span id="authGoogleLabel">{isSignup ? t('authGoogleSignup') : t('authGoogleLogin')}</span>
           </button>
           <div className="auth-divider">
-            <span id="authOrLabel">{STR.authOr}</span>
+            <span id="authOrLabel">{t('authOr')}</span>
           </div>
           <form id="authForm" noValidate onSubmit={handleSubmit}>
             <label className="auth-field">
               <span className="auth-label" id="authEmailLabel">
-                {STR.authEmailLabel}
+                {t('authEmailLabel')}
               </span>
               <input
                 type="email"
@@ -396,14 +361,14 @@ export default function AuthModal() {
             </label>
             <label className="auth-field">
               <span className="auth-label" id="authPwLabel">
-                {STR.authPwLabel}
+                {t('authPwLabel')}
               </span>
               <input
                 type="password"
                 id="authPw"
                 className="auth-input"
                 autoComplete={isSignup ? 'new-password' : 'current-password'}
-                placeholder={isSignup ? STR.authPwHintSignup : '••••••••'}
+                placeholder={isSignup ? t('authPwHintSignup') : '••••••••'}
                 value={pw}
                 onChange={(event) => setPw(event.target.value)}
               />
@@ -412,7 +377,7 @@ export default function AuthModal() {
               {msg}
             </div>
             <button type="submit" className="auth-submit prj-btn prj-btn-primary" id="authSubmitBtn" disabled={busy}>
-              {isSignup ? STR.authSubmitSignup : STR.authSubmitLogin}
+              {isSignup ? t('authSubmitSignup') : t('authSubmitLogin')}
             </button>
           </form>
           <button
@@ -422,7 +387,7 @@ export default function AuthModal() {
             disabled={busy}
             onClick={() => !busy && setMode('reset')}
           >
-            {STR.authForgot}
+            {t('authForgot')}
           </button>
           <button
             type="button"
@@ -431,18 +396,18 @@ export default function AuthModal() {
             disabled={busy}
             onClick={handleResend}
           >
-            {STR.authResend}
+            {t('authResend')}
           </button>
         </div>
 
         <div className={`auth-body${isReset ? '' : ' hidden'}`} id="authResetView">
           <p className="auth-desc" id="authResetDesc">
-            {STR.authResetDesc}
+            {t('authResetDesc')}
           </p>
           <form id="authResetForm" noValidate onSubmit={handleResetSubmit}>
             <label className="auth-field">
               <span className="auth-label" id="authResetEmailLabel">
-                {STR.authEmailLabel}
+                {t('authEmailLabel')}
               </span>
               <input
                 type="email"
@@ -462,11 +427,11 @@ export default function AuthModal() {
               {resetMsg}
             </div>
             <button type="submit" className="auth-submit prj-btn prj-btn-primary" id="authResetSubmitBtn" disabled={busy}>
-              {STR.authResetSubmit}
+              {t('authResetSubmit')}
             </button>
           </form>
           <button type="button" className="auth-link" id="authBackLoginBtn" disabled={busy} onClick={() => !busy && setMode('login')}>
-            {STR.authBackLogin}
+            {t('authBackLogin')}
           </button>
         </div>
 
@@ -475,11 +440,13 @@ export default function AuthModal() {
             type="button"
             className="auth-link auth-back-list"
             id="authBackList"
+            data-reason={authReason}
             onClick={() => {
-              goBlogList();
+              if (authReason === 'write') goBlogList();
+              else goDiary();
             }}
           >
-            ← 여백의 기록으로 돌아가기
+            {authReason === 'write' ? t('authBackToBlog') : t('authBackToDiary')}
           </button>
         ) : null}
       </section>

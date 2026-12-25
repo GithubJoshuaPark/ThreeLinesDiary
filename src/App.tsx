@@ -42,7 +42,8 @@ const BucketEditView = lazy(() => import('./views/BucketEditView'));
  * ?view=past|blog|write|timesheet · ?post= · ?edit= · ?date= · ?h= · #/post/ 같은 쿼리/해시 힌트는 AppContext 의 parseRoute 가 해석한다.
  */
 function AppViewSwitch() {
-  const { view } = useApp();
+  const { view, t } = useApp();
+  const loadingText = t('loading') || '불러오는 중…';
   if (view === 'past') return <PastView />;
   if (view === 'blog') return <BlogView />;
   if (view === 'write') return <WriteView />;
@@ -51,7 +52,7 @@ function AppViewSwitch() {
       <Suspense
         fallback={
           <p className="load-status" role="status" data-testid="timesheet-manage-suspense">
-            불러오는 중…
+            {loadingText}
           </p>
         }
       >
@@ -64,7 +65,7 @@ function AppViewSwitch() {
       <Suspense
         fallback={
           <p className="load-status" role="status" data-testid="timesheet-suspense">
-            불러오는 중…
+            {loadingText}
           </p>
         }
       >
@@ -77,7 +78,7 @@ function AppViewSwitch() {
       <Suspense
         fallback={
           <p className="load-status" role="status" data-testid="bucket-suspense">
-            불러오는 중…
+            {loadingText}
           </p>
         }
       >
@@ -90,7 +91,7 @@ function AppViewSwitch() {
       <Suspense
         fallback={
           <p className="load-status" role="status" data-testid="bucket-edit-suspense">
-            불러오는 중…
+            {loadingText}
           </p>
         }
       >

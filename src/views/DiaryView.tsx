@@ -151,6 +151,7 @@ interface SwipeStart {
 export default function DiaryView() {
   const {
     t,
+    lang,
     showToast,
     openMore,
     isMoreOpen,
@@ -289,7 +290,7 @@ export default function DiaryView() {
   const riffleLandedTimerRef = useRef<number | null>(null);
   /* PR #34: 리플 진행 중에는 HUD 날짜(#dateLabel)가 curDateKey → todayKey 로 빠르게 카운트업된다 */
   const shownDateKey = riffleDateKey ?? activeDateKey;
-  const dateLabel = labelOfDate(dateFromKey(shownDateKey));
+  const dateLabel = labelOfDate(dateFromKey(shownDateKey), lang);
 
   const clearFlipTimers = useCallback(() => {
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));

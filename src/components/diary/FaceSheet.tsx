@@ -69,7 +69,7 @@ export default function FaceSheet({ open, faceSrc, onClose, onPickFile, onReset 
       id="faceBackdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="얼굴 갈아 끼우기"
+      aria-label={t('faceSheetTitle') || '얼굴 갈아 끼우기'}
       aria-hidden={!open}
       data-testid="face-sheet"
       onClick={(event) => {
@@ -78,16 +78,16 @@ export default function FaceSheet({ open, faceSrc, onClose, onPickFile, onReset 
     >
       <div className="fs-sheet">
         <div className="fs-head">
-          <h2 className="fs-title">얼굴 갈아 끼우기</h2>
+          <h2 className="fs-title">{t('faceSheetTitle') || '얼굴 갈아 끼우기'}</h2>
           <button type="button" className="fs-close prj-btn" id="faceCloseBtn" aria-label={t('close') || '닫기'} onClick={onClose}>
             {t('close') || '닫기'}
           </button>
         </div>
         <div className="face-preview-box">
-          <img id="modalFaceImg" src={faceSrc} alt="현재 얼굴 미리보기" />
+          <img id="modalFaceImg" src={faceSrc} alt={t('facePreviewAlt') || '현재 얼굴 미리보기'} />
           <div>
-            <div className="face-hero-title">내 일기장 대표 얼굴</div>
-            <div className="face-hero-desc">상단 동그라미를 눌러 언제든 바꿀 수 있어요</div>
+            <div className="face-hero-title">{t('faceHeroTitle') || '내 일기장 대표 얼굴'}</div>
+            <div className="face-hero-desc">{t('faceHeroDesc') || '상단 동그라미를 눌러 언제든 바꿀 수 있어요'}</div>
           </div>
         </div>
         <div className="fs-list">
@@ -104,9 +104,9 @@ export default function FaceSheet({ open, faceSrc, onClose, onPickFile, onReset 
           >
             <span className="fs-item-main">
               <span className="fs-sample" style={{ fontSize: 17 }}>
-                📷 사진으로 얼굴 바꾸기
+                {t('facePickTitle') || '📷 사진으로 얼굴 바꾸기'}
               </span>
-              <span className="fs-desc">정사각형으로 자동 맞춤 · 기기에만 저장돼요</span>
+              <span className="fs-desc">{t('facePickDesc') || '정사각형으로 자동 맞춤 · 기기에만 저장돼요'}</span>
             </span>
           </button>
           {!isDefault ? (
@@ -119,9 +119,9 @@ export default function FaceSheet({ open, faceSrc, onClose, onPickFile, onReset 
             >
               <span className="fs-item-main">
                 <span className="fs-sample" style={{ fontSize: 17 }}>
-                  ↩️ 기본 캐릭터로 되돌리기
+                  {t('faceResetTitle') || '↩️ 기본 캐릭터로 되돌리기'}
                 </span>
-                <span className="fs-desc">세 줄 일기 3D 캐릭터 얼굴로 돌아가요</span>
+                <span className="fs-desc">{t('faceResetDesc') || '세 줄 일기 3D 캐릭터 얼굴로 돌아가요'}</span>
               </span>
             </button>
           ) : null}

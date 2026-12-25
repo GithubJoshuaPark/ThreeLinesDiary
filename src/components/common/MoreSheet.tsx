@@ -137,7 +137,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
 
   const onClearCache = () => {
     closeMore();
-    showToast(CLEAR_CACHE_TOAST, { type: 'info' });
+    showToast(t('clearCacheToast') || CLEAR_CACHE_TOAST, { type: 'info' });
     void clearScreenCache(() => diary.flush());
   };
 
@@ -154,8 +154,8 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
 
   const onLogout = () => {
     void auth.signOut().then((res) => {
-      if (res && res.ok) showToast('로그아웃했어요', { type: 'info' });
-      else showToast('로그아웃하지 못했어요', { type: 'error' });
+      if (res && res.ok) showToast(t('logoutOkToast') || '로그아웃했어요', { type: 'info' });
+      else showToast(t('logoutFailToast') || '로그아웃하지 못했어요', { type: 'error' });
     });
   };
 
@@ -189,7 +189,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
         <div className="app-more-head">
           <h2 className="app-more-title">{t('more')}</h2>
           <button type="button" className="app-more-close" aria-label={t('close')} onClick={closeMore}>
-            닫기
+            {t('close') || '닫기'}
           </button>
         </div>
 
@@ -280,12 +280,12 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 className="app-more-item"
                 data-testid="more-theme"
                 aria-pressed={isDark}
-                aria-label="화이트/다크 테마 전환"
+                aria-label={t('moreThemeAria') || '화이트/다크 테마 전환'}
                 onClick={() => toggleTheme()}
               >
                 <span className="app-more-label">{t('moreTheme') || '테마 전환'}</span>
                 <span className="app-more-state" data-testid="more-theme-state">
-                  {isDark ? '🌙 다크' : '☀️ 라이트'}
+                  {isDark ? t('moreThemeDark') || '🌙 다크' : t('moreThemeLight') || '☀️ 라이트'}
                 </span>
               </button>
 
@@ -321,10 +321,10 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 type="button"
                 className="app-more-item"
                 data-testid="more-lang"
-                aria-label="UI 언어 순환 (한국어 · English · 日本語)"
+                aria-label={t('moreLangAria') || 'UI 언어 순환 (한국어 · English · 日本語)'}
                 onClick={() => cycleLang()}
               >
-                <span className="app-more-label">UI 언어</span>
+                <span className="app-more-label">{t('moreLang') || 'UI 언어'}</span>
                 <span className="app-more-state" data-testid="more-lang-state" data-lang={lang}>
                   {LANG_LABEL[lang]} · {langIndex}/3
                 </span>
@@ -358,12 +358,12 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                     👤 {user?.email || user?.displayName || user?.uid}
                   </span>
                   <button type="button" className="app-more-logout" data-testid="more-logout" onClick={onLogout}>
-                    로그아웃
+                    {t('moreLogout') || '로그아웃'}
                   </button>
                 </div>
               ) : (
                 <button type="button" className="app-more-item" data-testid="more-login" onClick={onLogin}>
-                  <span className="app-more-label">👤 로그인</span>
+                  <span className="app-more-label">{t('moreLogin') || '👤 로그인'}</span>
                   <span className="app-more-chev" aria-hidden="true">
                     ›
                   </span>

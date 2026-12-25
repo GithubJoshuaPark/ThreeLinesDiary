@@ -56,8 +56,11 @@ export interface AppRoute {
   bucketId?: string | null;
 }
 
-/** 로그인 모달 상태 (`forced: true` — 글쓰기 필수 로그인 가드) */
+/** 로그인 모달 상태 (`forced: true` — 필수 로그인 가드) */
 export type AuthModalMode = 'login' | 'signup' | 'reset';
+
+/** PR #81 — 강제 로그인 모달의 사유(안내 문구·뒤로가기 목적지 분기): 긴 글 · 타임시트 · 버킷리스트 */
+export type AuthReason = 'write' | 'timesheet' | 'bucket';
 
 /* ── 세 줄 일기 (로컬) ─────────────────────────────────── */
 
