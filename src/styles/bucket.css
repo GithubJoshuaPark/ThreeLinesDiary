@@ -1567,6 +1567,37 @@ html[data-theme="dark"] [data-view="bucket-edit"] .bk-edit-head {
   font-size: max(16px, calc(15px * var(--font-scale, 1)));
 }
 
+/* ── PR #79: S·M·A·R 4칸 compact Lexical ───────────────────────────────────
+ *  · 기존 `.bk-input`(min-height 44px · radius 12px · 8px 와이드)과 나란히 어우러지는 민트 글래스 입력칸.
+ *  · 입력 글자 `max(16px, …)` — iOS Safari 자동 줌 방지 · 최소 높이는 컴팩트(44px) 유지.
+ *  · 미니 툴바 `B · I · 😊 · ✨ | ↶ · ↷` 6버튼은 flex 1등분 한 줄이라 360px/390px에서 비겹침(넘침 0px).
+ *  · 포커스 시에만 툴바 노출(compact 기본)이라 4칸을 같은 화면에 펼쳐도 깔끔하다.
+ */
+[data-view="bucket-edit"] .bk-smart-lexical {
+  min-width: 0;
+}
+
+[data-view="bucket-edit"] .bk-smart-lexical-fallback {
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--press);
+}
+
+[data-view="bucket-edit"] .bk-smart-lexical-field .tld-lexical-compact .tld-lexical-root {
+  min-height: 44px;
+  font-size: max(16px, calc(15px * var(--font-scale, 1)));
+  line-height: 1.45;
+}
+
+[data-view="bucket-edit"] .bk-smart-lexical-field .tld-lexical-compact .tld-lexical-placeholder {
+  font-size: max(16px, calc(15px * var(--font-scale, 1)));
+  line-height: 1.45;
+}
+
+[data-view="bucket-edit"] .bk-smart-lexical-field .tld-lexical-toolbar-compact {
+  min-width: 0;
+}
+
 /* 삭제 — 수정 모드에서만, 문서 맨 아래 인라인 2탭 확인 */
 [data-view="bucket-edit"] .bk-edit-danger {
   display: flex;

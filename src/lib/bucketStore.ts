@@ -27,6 +27,7 @@ import {
   type BucketItemInput,
   type BucketListFilter,
   type BucketSmart,
+  type BucketSmartLexical,
   type BucketSortOrder,
   type BucketTokenCount,
   type BucketTokenIndexRecord,
@@ -35,6 +36,7 @@ import {
   type TimesheetStatus,
 } from '../types/bucket';
 import { tokenizeNouns } from './nounTokenizer';
+import { isLexicalSerializedJson } from './lexicalPlain';
 
 export const BUCKET_DB_NAME = 'tld_bucket_v1';
 export const BUCKET_DB_VERSION = 1;
@@ -124,6 +126,27 @@ function cloneSmart(smart: BucketSmart): BucketSmart {
   };
 }
 
+/**
+ * PR #79 — `smartLexical` 정규화: S.M.A.R.T. 텍스트 4필드만 · 비어 있지 않은 Lexical 직렬화 JSON 문자열만 남긴다.
+ * 구버전 레코드(필드 없음)·잘못된 값은 에러 없이 빈 객체로 떨어진다.
+ */
+function normalizeSmartLexical(raw: unknown): BucketSmartLexical {
+  const out: BucketSmartLexical = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, unknown>;
+  for (const field of BUCKET_SMART_TEXT_FIELDS) {
+    const value = rec[field];
+    if (typeof value === 'string' && value.trim() !== '' && isLexicalSerializedJson(value)) {
+      out[field] = value;
+    }
+  }
+  return out;
+}
+
+function cloneSmartLexical(smartLexical: BucketSmartLexical | undefined): BucketSmartLexical {
+  return normalizeSmartLexical(smartLexical);
+}
+
 function cloneBucketItem(item: BucketItem): BucketItem {
   return {
     id: item.id,
@@ -134,6 +157,7 @@ function cloneBucketItem(item: BucketItem): BucketItem {
     status: item.status,
     priority: item.priority,
     smart: cloneSmart(item.smart),
+    smartLexical: cloneSmartLexical(item.smartLexical),
     tokens: item.tokens.slice(),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -154,6 +178,7 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
   const priority: TimesheetPriority =
     rec.priority === 'A' || rec.priority === 'B' || rec.priority === 'C' ? rec.priority : null;
   const smart = normalizeSmart(rec.smart);
+  const smartLexical = normalizeSmartLexical(rec.smartLexical);
   const targetYear = isBucketTargetYear(rec.targetYear)
     ? rec.targetYear
     : parseBucketTargetYear(smart.targetTime);
@@ -176,6 +201,7 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
     status,
     priority,
     smart,
+    smartLexical,
     tokens,
     createdAt,
     updatedAt,
@@ -488,6 +514,25 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
       smart[field] = value === null ? '' : String(value);
     }
   }
+  let smartLexical: BucketSmartLexical = prev ? cloneSmartLexical(prev.smartLexical) : {};
+  if (input.smartLexical && typeof input.smartLexical === 'object') {
+    const patch = input.smartLexical as Partial<Record<keyof BucketSmartLexical, unknown>>;
+    for (const field of BUCKET_SMART_TEXT_FIELDS) {
+      const value = patch[field];
+      if (value === undefined) continue;
+      if (typeof value === 'string' && value.trim() !== '' && isLexicalSerializedJson(value)) {
+        smartLexical[field] = value;
+      } else {
+        delete smartLexical[field];
+      }
+    }
+  }
+  /* 평문이 비어 있으면 서식 사본도 함께 걷어낸다 — 둘이 어긋나지 않게(평문 1급 유지). */
+  for (const field of BUCKET_SMART_TEXT_FIELDS) {
+    if (smart[field].trim() === '') delete smartLexical[field];
+  }
+  /* 정규화된 새 객체로 — patch 가 비운 필드는 prev 값으로 되살아나지 않는다. */
+  smartLexical = normalizeSmartLexical(smartLexical);
   if (!isBucketTargetTime(smart.targetTime)) {
     throw new RangeError(
       `목표 시점(targetTime)은 YYYY · YYYY-MM · YYYY-MM-DD · 빈 문자열이어야 합니다: ${String(smart.targetTime)}`,
@@ -541,6 +586,7 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
     status,
     priority,
     smart,
+    smartLexical,
     tokens,
     createdAt,
     updatedAt,
