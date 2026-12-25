@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 39,
-  "updatedAt": "2026-12-25T11:41:49+09:00",
+  "version": 40,
+  "updatedAt": "2026-12-25T12:00:45+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -273,7 +273,19 @@
       "timesheetLoginBtn": "로그인",
       "timesheetTokenCount": "단어 {{count}}개",
       "timesheetPrevDay": "전날",
-      "timesheetNextDay": "다음날"
+      "timesheetNextDay": "다음날",
+      "timesheetManageTitle": "타임시트 관리",
+      "timesheetManageMenu": "⏱️ 타임시트 관리",
+      "timesheetManageTodaySheet": "오늘 시트",
+      "timesheetManageSearchPlaceholder": "명사 토큰으로 검색 (예: 회의)",
+      "timesheetManageTopTokens": "자주 쓴 명사 토큰",
+      "timesheetManageFilterAll": "전체",
+      "timesheetManageResetFilter": "초기화",
+      "timesheetManageResultCount": "결과 {{count}}건",
+      "timesheetManageEmptyNoData": "아직 타임시트 기록이 없어요. 오늘 시트에 첫 기록을 남겨 보세요.",
+      "timesheetManageEmptyNoMatch": "검색 조건에 맞는 기록이 없어요. 필터를 바꾸거나 초기화해 보세요.",
+      "timesheetManageOpenToday": "오늘 타임시트 열기",
+      "timesheetManageLoginRequired": "타임시트 기록은 로그인한 사용자만 볼 수 있어요."
     },
     "en": {
       "appTitle": "Three Lines",
@@ -539,7 +551,19 @@
       "timesheetLoginBtn": "Log in",
       "timesheetTokenCount": "{{count}} words",
       "timesheetPrevDay": "Previous day",
-      "timesheetNextDay": "Next day"
+      "timesheetNextDay": "Next day",
+      "timesheetManageTitle": "Timesheet Manager",
+      "timesheetManageMenu": "⏱️ Timesheet manager",
+      "timesheetManageTodaySheet": "Today's sheet",
+      "timesheetManageSearchPlaceholder": "Search by noun (e.g. meeting)",
+      "timesheetManageTopTokens": "Frequent noun tokens",
+      "timesheetManageFilterAll": "All",
+      "timesheetManageResetFilter": "Reset",
+      "timesheetManageResultCount": "{{count}} results",
+      "timesheetManageEmptyNoData": "No timesheet entries yet. Add your first entry to today's sheet.",
+      "timesheetManageEmptyNoMatch": "No entries match these filters. Try changing or resetting them.",
+      "timesheetManageOpenToday": "Open today's timesheet",
+      "timesheetManageLoginRequired": "Timesheet entries are visible after you log in."
     },
     "ja": {
       "appTitle": "三行",
@@ -805,7 +829,19 @@
       "timesheetLoginBtn": "ログイン",
       "timesheetTokenCount": "{{count}}語",
       "timesheetPrevDay": "前日",
-      "timesheetNextDay": "翌日"
+      "timesheetNextDay": "翌日",
+      "timesheetManageTitle": "タイムシート管理",
+      "timesheetManageMenu": "⏱️ タイムシート管理",
+      "timesheetManageTodaySheet": "今日のシート",
+      "timesheetManageSearchPlaceholder": "名詞で検索（例：会議）",
+      "timesheetManageTopTokens": "よく使う名詞トークン",
+      "timesheetManageFilterAll": "すべて",
+      "timesheetManageResetFilter": "リセット",
+      "timesheetManageResultCount": "{{count}}件",
+      "timesheetManageEmptyNoData": "まだタイムシートの記録がありません。今日のシートに最初の記録を残してみましょう。",
+      "timesheetManageEmptyNoMatch": "条件に合う記録がありません。フィルターを変えるかリセットしてみてください。",
+      "timesheetManageOpenToday": "今日のタイムシートを開く",
+      "timesheetManageLoginRequired": "タイムシートの記録はログインしたユーザーだけが閲覧できます。"
     }
   }
 }
