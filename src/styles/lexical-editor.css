@@ -136,6 +136,11 @@
   font-size: 16px;
 }
 
+/* PR #85 — 📷 사진 삽입 버튼 (full 모드 · 😊 옆 · 🍨 이모지 버튼과 같은 글리프 크기) */
+.tld-lexical-tool-photo .tld-lexical-tool-glyph {
+  font-size: 16px;
+}
+
 /* PR #67 — ✨ 이모지 꾸미기 버튼 (😊 바로 옆 · 9버튼으로도 한 줄 유지) */
 .tld-lexical-tool-decorate .tld-lexical-tool-glyph {
   font-size: 15px;

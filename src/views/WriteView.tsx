@@ -17,7 +17,7 @@ import EmojiPalette, {
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
-import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
+import type { FireflyContextMenuItem, FireflyContextSnapshot, FireflyCursorHandle } from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useEssayContext } from '../context/EssayContext';
@@ -92,6 +92,17 @@ import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '..
  *        캡처(`captureDecorateTarget`) → 키보드 blur → 기존 `EmojiPopup` 시트를 그 글로 미리 채워 연다.
  *      - 적용 시 `replaceDecorateTarget` 으로 정확히 그 범위/블록만 치환(주변 문단·제목·인용·목록·사진 토큰 보존 · ↶/↷ 실행 취소).
  *      - 타이핑 사운드/펄스는 `typingPulse.ts` 를 `LexicalForThreeLines` 안에서 재사용하고 `typingFxEnabled`(tld_typing_fx_v1)를 따른다.
+ *  · PR #85 — iOS 커서 위치 사진 삽입 · 툴바 `📷` · FireflyCursor 빠른 메뉴 4액션(`📷 사진 · ✨ 꾸미기 · 😊 이모지 · 💾 저장`):
+ *      - 공용 `FireflyCursor` 는 textarea(plain) 모드와 Lexical(full) 모드 모두에서 **하나만** 마운트한다.
+ *        Lexical 모드에서는 `.tld-lexical-root`(contenteditable)의 커서를 자동 추적하고(기존 반딧불이 빛·라이트/다크 그대로)
+ *        컨텍스트 메뉴에 `📷 사진 · ✨ 꾸미기 · 😊 이모지 · 💾 저장` 4항목을 띄운다(plain 모드는 기존 3항목 그대로).
+ *      - `📷 사진`(툴바 `📷` 포함) → 파일 선택기 → 압축 → `lexicalHandleRef.current.insertAtSavedCursor(token)` —
+ *        파일 선택기가 포커스를 빼앗겨도 **문서 맨 끝이 아닌 저장된 커서 자리**에 사진 토큰이 들어간다.
+ *      - `💾 저장` — 화면을 떠나지 않고 저장한다(`quickSave`): 새 글이면 `createEssay` 뒤 바로 수정 모드로 전환,
+ *        수정 모드면 `updateEssay` — 업로드된 새 사진의 `local://` 토큰을 `storage://` 로 바꾸고(`replaceTokenInLexical`)
+ *        `pendingImages → keptImages` 로 옮긴 뒤 `수정 내용을 저장했어요` 토스트 · 커서·포커스 유지(리다이렉트 0).
+ *      - 타이핑 중 공용 반딧불이는 Lexical 변경마다 `fireflyRef.track(rootEl, { pulse })` 로 커서를 따라간다
+ *        (Lexical 이 input 이벤트를 전파 중단하므로 명령형 추적을 병행).
  */
 
 const LIMITS = { title: 120, body: 20000, author: 30, images: 5 } as const;
@@ -324,7 +335,10 @@ export default function WriteView() {
    *  · 입력(title·body·author·visibility·pendingImages) 변경 시 800ms 디바운스 자동저장
    *  · 진입 시(로그인 가드 통과 · 수정 글 로드 완료 후) 저장된 초안이 있으면 ConfirmDialog 로 복원/버리기 선택
    *  · 저장 성공 시 초안 자동 삭제 */
-  const draftKey = editId ? 'edit:' + editId : 'new';
+  /** PR #85 — FireflyCursor `💾 저장`(quickSave)이 새 글을 저장한 뒤 수정 모드로 전환될 때의 글 id(라우트 editId 와 별개 · 재마운트 없음) */
+  const [localEditId, setLocalEditId] = useState<string | null>(null);
+  const effectiveEditId = editId || localEditId;
+  const draftKey = effectiveEditId ? 'edit:' + effectiveEditId : 'new';
   const draftKeyRef = useRef(draftKey);
   draftKeyRef.current = draftKey;
   const [draftGate, setDraftGate] = useState<DraftGate>('checking');
@@ -379,6 +393,10 @@ export default function WriteView() {
   pendingDeletesRef.current = pendingDeletes;
   const editPostRef = useRef<EssayPost | null>(null);
   editPostRef.current = editPost;
+  /** PR #85 — 공용 FireflyCursor 핸들(반딧불이) — Lexical 변경마다 명령형으로 커서를 따라가게 한다. */
+  const fireflyRef = useRef<FireflyCursorHandle | null>(null);
+  /** PR #85 — Lexical 편집기의 onChange 가 최초 방출(마운트 직후)인지 구분 — 최초에는 반딧불이를 깨우지 않는다. */
+  const lexicalEmitSeenRef = useRef(false);
 
   const showToastLocal = useCallback((msg: string) => {
     setToast(msg);
@@ -432,6 +450,14 @@ export default function WriteView() {
         });
         if (removed.length) setTokenDelete({ tokens: removed, prevBody: prev.body, prevLexical: prev.bodyLexical });
       }
+    }
+    /* PR #85 — 공용 FireflyCursor 를 Lexical 커서에 붙인다. Lexical 이 루트 input 이벤트를 전파 중단하므로
+     * 편집기 변경(타이핑 · 선택 이동으로 인한 변경)마다 명령형으로 추적한다(최초 마운트 방출은 제외). */
+    if (!lexicalEmitSeenRef.current) {
+      lexicalEmitSeenRef.current = true;
+    } else {
+      const rootEl = writeCardRef.current?.querySelector('.tld-lexical-root') as HTMLElement | null;
+      if (rootEl) fireflyRef.current?.track(rootEl, { pulse: !programmatic });
     }
   }, []);
 
@@ -588,6 +614,8 @@ export default function WriteView() {
     if (loadedUidRef.current === uid && loadedEditRef.current === (editId || null)) return;
     loadedUidRef.current = uid;
     loadedEditRef.current = editId || null;
+    /* PR #85 — 새 uid · 새 editId 진입이면 FireflyCursor `💾 저장` 으로 전환된 로컬 수정 id 도 초기화한다. */
+    setLocalEditId(null);
     setFormError('');
     setMissing({ titleKey: 'postMissingTitle', descKey: 'writeMissingDesc', canSwitch: false });
 
@@ -1020,11 +1048,13 @@ export default function WriteView() {
         });
         setPendingImages((prev) => [...prev, ...added]);
         if (lexicalMode) {
-          /* PR #64: Lexical 모드 — 같은 `inlineImages` 토큰을 편집기 본문(현재 커서 · 없으면 끝)에 넣는다.
-              편집기 onChange 가 body · bodyLexical 을 함께 갱신한다. */
+          /* PR #64: Lexical 모드 — 같은 `inlineImages` 토큰을 편집기 본문에 넣는다.
+             PR #85: 파일 선택기가 편집기 포커스를 빼앗아도 `insertAtSavedCursor` 로 **저장된 커서 자리**에 넣는다
+             (저장 커서가 없으면 기존처럼 현재 선택/끝 · 편집기 onChange 가 body · bodyLexical 을 함께 갱신한다). */
           added.forEach((p) => {
             const token = formatInlineImageToken('local', p.localId, INLINE_IMAGE_DEFAULT_WIDTH);
-            lexicalHandleRef.current?.insertTextAtCursor(token);
+            const ok = lexicalHandleRef.current?.insertAtSavedCursor(token);
+            if (!ok) lexicalHandleRef.current?.insertTextAtCursor(token);
           });
           pendingInsertRef.current = null;
           return;
@@ -1166,18 +1196,16 @@ export default function WriteView() {
   };
 
   /* ── 저장 ─────────────────────────────────────────────────────────── */
-  const submitSave = (event?: FormEvent) => {
-    event?.preventDefault();
-    if (saving) return;
-    setFormError('');
+  /** PR #85 — submitSave · quickSave 공용 검증: 제목·본문·닉네임 · 길이 · local:// 토큰 짝 · 압축 중 가드. */
+  const validateSaveInputs = (): { ttl: string; bd: string; au: string } | null => {
     if (compressing) {
       setFormError(t('photoBusyWait') || '사진을 압축하는 중이에요. 잠시만 기다려 주세요.');
-      return;
+      return null;
     }
     if (!uid) {
       setFormError(t('writeErrLoginRequired') || '로그인이 필요해요. 로그인한 뒤 다시 시도해 주세요.');
       openAuth({ forced: true, reason: 'write' });
-      return;
+      return null;
     }
     const ttl = title.trim();
     const bd = body.replace(/^\s+|\s+$/g, '');
@@ -1189,7 +1217,7 @@ export default function WriteView() {
       } catch {
         /* ignore */
       }
-      return;
+      return null;
     }
     if (!bd) {
       setFormError(t('writeBodyRequired') || '본문을 적어 주세요.');
@@ -1203,7 +1231,7 @@ export default function WriteView() {
       } catch {
         /* ignore */
       }
-      return;
+      return null;
     }
     if (!au) {
       setFormError(t('writeAuthorRequired') || '닉네임을 적어 주세요.');
@@ -1212,33 +1240,43 @@ export default function WriteView() {
       } catch {
         /* ignore */
       }
-      return;
+      return null;
     }
     if (ttl.length > LIMITS.title) {
       setFormError(t('writeTitleTooLong', { max: LIMITS.title }) || '제목은 ' + LIMITS.title + '자까지 쓸 수 있어요.');
-      return;
+      return null;
     }
     if (bd.length > LIMITS.body) {
       setFormError(
         t('writeBodyTooLong', { max: LIMITS.body.toLocaleString('en-US') }) ||
           '본문은 ' + LIMITS.body.toLocaleString('en-US') + '자까지 쓸 수 있어요.',
       );
-      return;
+      return null;
     }
     if (au.length > LIMITS.author) {
       setFormError(t('writeAuthorTooLong', { max: LIMITS.author }) || '닉네임은 ' + LIMITS.author + '자까지 쓸 수 있어요.');
-      return;
+      return null;
     }
-
     /* 본문에 남은 local:// 토큰은 반드시 pendingImages 와 짝이 맞아야 한다 */
     const tokens = parseInlineImageTokens(bd);
     const pendingIds = new Set(pendingImages.map((p) => p.localId));
     const orphans = tokens.filter((tk) => tk.kind === 'local' && !pendingIds.has(tk.ref));
     if (orphans.length) {
       setFormError(t('imageMissingError') || '사진 정보를 찾지 못했어요. 사진을 다시 넣어 주세요.');
-      return;
+      return null;
     }
+    return { ttl, bd, au };
+  };
+
+  const submitSave = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (saving) return;
+    setFormError('');
+    const checked = validateSaveInputs();
+    if (!checked) return;
+    const { ttl, bd, au } = checked;
     /* 새 사진은 본문 토큰이 가리키는 것만 업로드한다(참조되지 않은 사진 → 업로드 0건) */
+    const tokens = parseInlineImageTokens(bd);
     const referencedIds = new Set(tokens.filter((tk) => tk.kind === 'local').map((tk) => tk.ref));
     const uploadList = pendingImages.filter((p) => referencedIds.has(p.localId));
     /* PR #62: 본문이 Lexical 상태일 때만 bodyFormat·bodyLexical 을 함께 저장한다(아니면 기존 plain 저장). */
@@ -1333,6 +1371,139 @@ export default function WriteView() {
       .catch((err: unknown) => {
         setSaving(false);
         setFormError(essayErrorText(err, t, t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      });
+  };
+
+  /* ── PR #85: FireflyCursor `💾 저장` — 화면을 떠나지 않고 지금 쓰는 글을 저장한다 ─────────
+   *  · 새 글: `createEssay` 성공 → 라우트 이동 없이 바로 수정 모드(`mode='edit'` · `localEditId` · `editPost`)로 전환.
+   *  · 수정 모드: `updateEssay(post=editPostRef.current …)`.
+   *  · 업로드된 새 사진은 `local://pN` → `storage://{path}` 로 토큰을 바꾸고(`replaceTokenInLexical`)
+   *    `pendingImages → keptImages` 로 옮긴다 — 이후의 저장 · 미리보기 · 수정이 이어진 상태에서 그대로 돈다.
+   *  · 성공 토스트(`writeSavedEditToast`) · 편집기 리마운트 0(커서 · 포커스 유지) · 리다이렉트 0.
+   *  · 최종 저장·상세 이동은 기존 `발행하기 / 수정 저장` 버튼(submitSave)이 그대로 맡는다. */
+  const quickSave = () => {
+    if (saving) return;
+    if (!lexicalMode) {
+      /* plain(textarea) 모드의 FireflyCursor 메뉴는 기존처럼 submitSave 를 그대로 호출한다. */
+      submitSave();
+      return;
+    }
+    setFormError('');
+    const checked = validateSaveInputs();
+    if (!checked) return;
+    const { ttl, bd, au } = checked;
+    const tokens = parseInlineImageTokens(bd);
+    const referencedIds = new Set(tokens.filter((tk) => tk.kind === 'local').map((tk) => tk.ref));
+    const newList = pendingImages.filter((p) => referencedIds.has(p.localId));
+    const keptActiveList = keptImages.filter((k) => !pendingDeletes.includes(k.path));
+    const useLexicalBody = bodyFormat === 'lexical' && bodyLexical.length > 0;
+    const bodyFormatField: EssayBodyFormat = useLexicalBody ? 'lexical' : 'plain';
+    const bodyLexicalField = useLexicalBody ? bodyLexical : undefined;
+    const isNew = mode === 'new';
+    const post = isNew ? null : editPostRef.current;
+    if (!isNew && (!post || post.authorUid !== uid)) {
+      setFormError(t('writeErrOwnerOnly') || '이 글의 작성자만 수정할 수 있어요.');
+      return;
+    }
+    const newInputs = newList.map((p) => ({
+      blob: p.blob,
+      fileName: p.fileName,
+      mimeType: p.mimeType,
+      width: p.width,
+      height: p.height,
+      originalBytes: p.originalBytes,
+      compressedBytes: p.compressedBytes,
+      ratio: p.ratio,
+      localId: p.localId,
+    }));
+    setSaving(true);
+    const request = post
+      ? essay.updateEssay({
+          post,
+          title: ttl,
+          body: bd,
+          bodyFormat: bodyFormatField,
+          bodyLexical: bodyLexicalField,
+          author: au,
+          visibility: vis,
+          images: keptActiveList.map(({ path, url, width, height, sizeBytes }) => ({ path, url, width, height, sizeBytes })),
+          newImages: newInputs,
+        })
+      : essay.createEssay({
+          title: ttl,
+          body: bd,
+          bodyFormat: bodyFormatField,
+          bodyLexical: bodyLexicalField,
+          author: au,
+          visibility: vis,
+          images: newInputs,
+        });
+    request
+      .then((res) => {
+        essay.saveAuthor(au);
+        /* 방금 올라간 새 사진 = res.post.images 의 마지막 newList.length 개 (업로드 순서 유지) */
+        const savedImages = Array.isArray(res.post.images) ? res.post.images : [];
+        const uploaded = newList.length ? savedImages.slice(Math.max(0, savedImages.length - newList.length)) : [];
+        const mapping = newList.map((p, i) => ({ localId: p.localId, path: uploaded[i]?.path || '' }));
+        const uploadedKept: KeptPhoto[] = [];
+        newList.forEach((p, i) => {
+          const img = uploaded[i];
+          if (!img) return;
+          uploadedKept.push({
+            path: img.path,
+            url: img.url,
+            width: img.width,
+            height: img.height,
+            sizeBytes: img.sizeBytes,
+            previewUrl: p.previewUrl,
+          });
+        });
+        /* ① Lexical 본문의 local://pN 토큰을 storage://path 로 바꾼다 — onChange 가 body · bodyLexical 을 다시 낸다. */
+        const bodyNow = bodyStateRef.current.body;
+        mapping.forEach(({ localId, path }) => {
+          if (!path) return;
+          const tk = findInlineImageToken(bodyNow, 'local', localId);
+          const nextRaw = formatInlineImageToken(
+            'storage',
+            path,
+            tk ? tk.width : INLINE_IMAGE_DEFAULT_WIDTH,
+            tk ? tk.alt : undefined,
+            tk ? tk.blur : INLINE_IMAGE_DEFAULT_BLUR,
+          );
+          lexicalHandleRef.current?.replaceTokenInLexical('local', localId, nextRaw);
+        });
+        /* ② pendingImages → keptImages · pendingDeletes 비우기 */
+        setPendingImages([]);
+        setPendingDeletes([]);
+        setKeptImages([...keptActiveList, ...uploadedKept]);
+        /* ③ 새 글 → 라우트 이동 없이 수정 모드로 전환(편집기 마운트 유지 — 커서 유지) */
+        if (!post) {
+          setLocalEditId(res.post.id);
+          setMode('edit');
+        }
+        setEditPost(res.post);
+        editPostRef.current = res.post;
+        /* ④ 초안 정리: 저장에 성공한 글의 초안은 지우고, 다음 자동저장 기준 지문을 저장 직후 상태로 맞춘다. */
+        const prevDraftKey = draftKeyRef.current;
+        const nextDraftKey = post ? prevDraftKey : 'edit:' + res.post.id;
+        void deleteDraft(prevDraftKey);
+        if (nextDraftKey !== prevDraftKey) void deleteDraft(nextDraftKey);
+        draftLastSavedSigRef.current = draftSignature(
+          ttl,
+          res.post.body || bd,
+          au,
+          vis,
+          [],
+          bodyFormatField,
+          res.post.bodyLexical || bodyLexicalField || '',
+        );
+        showToast(t('writeSavedEditToast') || '수정 내용을 저장했어요', { type: 'success' });
+      })
+      .catch((err: unknown) => {
+        setFormError(essayErrorText(err, t, t('writeSaveFailToast') || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      })
+      .finally(() => {
+        setSaving(false);
       });
   };
 
@@ -1456,11 +1627,13 @@ export default function WriteView() {
   }, []);
 
   /* ── 반딧불이 컨텍스트 메뉴 (PR #20 · Step 2 → Step 3 인라인 이미지 삽입 → PR #52 이모지 삽입 · 저장) ──
-   *  로그인한 사용자(`!!user`)에게만 `📷 이미지 삽입` · `😊 이모지 삽입` · `💾 발행하기/수정 저장` 3항목을 연다.
-   *  · `insert-image` — 커서 스냅샷을 `pendingInsertRef` 에 보관하고 파일 피커를 연다 —
-   *    사진은 WebP 압축 후 그 자리에 `![사진](local://${localId}#w=70)` 토큰으로 들어간다(기존 그대로).
-   *  · `insert-emoji` — 커서 스냅샷을 `pendingInsertRef` 에 보관하고 반딧불이 위치에 컴팩트 이모지 팔레트를 띄운다.
-   *  · `save-essay` — 새 글은 `발행하기` · 고치기는 `수정 저장`. 기존 `submitSave` 검증·저장 로직을 그대로 호출한다. */
+   *  로그인한 사용자(`!!user`)에게만 메뉴를 연다. 공용 `FireflyCursor` 하나가 textarea(plain) · Lexical(full) 모드 모두를 맡는다.
+   *   · plain 모드 (3항목 · 기존 그대로): `📷 이미지 삽입` · `😊 이모지 삽입` · `💾 발행하기/수정 저장`
+   *   · Lexical 모드 (PR #85 · 4항목): `📷 사진` · `✨ 꾸미기` · `😊 이모지` · `💾 저장` — 모두 저장 커서(`cursorRef`) 기준.
+   *  · `insert-image` — 파일 피커를 연다(사진은 WebP 압축 후 저장 커서 자리에 `![사진](local://${localId}#w=70)` 토큰).
+   *  · `decorate` — Lexical 선택 범위/현재 문단을 `EmojiPopup` 시트로 꾸민다(`openLexicalDecorate`).
+   *  · `insert-emoji` — 반딧불이 위치에 공용 이모지 팔레트를 띄운다(plain: WriteView 팔레트 · Lexical: 툴바 팔레트를 앵커와 함께 오픈).
+   *  · `save-essay` — plain 은 기존 `submitSave` · Lexical 은 `quickSave`(화면 이탈 없이 저장 + 토스트 · 커서 유지). */
   const saveMenuItemLabel = saving
     ? mode === 'new'
       ? t('fireflyPublishing') || '발행하는 중…'
@@ -1469,37 +1642,71 @@ export default function WriteView() {
       ? t('fireflyPublish') || '발행하기'
       : t('fireflySaveEdit') || '수정 저장';
   const fireflyMenuItems = useMemo<FireflyContextMenuItem[]>(
-    () => [
-      { id: 'insert-image', icon: '📷', label: t('insertImage') || '이미지 삽입' },
-      { id: 'insert-emoji', icon: '😊', label: t('insertEmoji') || '이모지 삽입' },
-      {
-        id: 'save-essay',
-        icon: '💾',
-        label: saveMenuItemLabel,
-        disabled: saving,
-      },
-    ],
-    [t, saveMenuItemLabel, saving],
+    () =>
+      lexicalMode
+        ? [
+            { id: 'insert-image', icon: '📷', label: t('photoAlt') || '사진' },
+            { id: 'decorate', icon: '✨', label: t('emojiDecoAria') || '이모지 꾸미기' },
+            { id: 'insert-emoji', icon: '😊', label: t('insertEmoji') || '이모지 삽입' },
+            {
+              id: 'save-essay',
+              icon: '💾',
+              label: saveMenuItemLabel,
+              disabled: saving,
+            },
+          ]
+        : [
+            { id: 'insert-image', icon: '📷', label: t('insertImage') || '이미지 삽입' },
+            { id: 'insert-emoji', icon: '😊', label: t('insertEmoji') || '이모지 삽입' },
+            {
+              id: 'save-essay',
+              icon: '💾',
+              label: saveMenuItemLabel,
+              disabled: saving,
+            },
+          ],
+    [lexicalMode, t, saveMenuItemLabel, saving],
   );
 
   const onFireflyMenuSelect = (itemId: string, snap: FireflyContextSnapshot) => {
-    if (itemId === 'insert-image') {
-      pendingInsertRef.current = snap;
-      openImagePicker();
-      return;
-    }
-    if (itemId === 'insert-emoji') {
-      pendingInsertRef.current = snap;
-      setRecentEmojis(readRecentEmojis());
-      /* 팔레트 앵커 — 반딧불이 중심(뷰포트 좌표). 반딧불이가 없으면 대상 입력란 위쪽 */
-      let anchor: EmojiAnchor | null = null;
+    const fireflyAnchor = (): EmojiAnchor | null => {
       const fireflyEl = writeCardRef.current
         ? (writeCardRef.current.querySelector('.caret-firefly') as HTMLElement | null)
         : null;
       if (fireflyEl) {
         const r = fireflyEl.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) anchor = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        if (r.width > 0 && r.height > 0) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
+      return null;
+    };
+    if (itemId === 'insert-image') {
+      pendingInsertRef.current = lexicalMode ? null : snap;
+      /* PR #85 — Lexical: 메뉴를 고른 순간의 커서를 저장하고 사진 선택기를 연다. */
+      if (lexicalMode) lexicalHandleRef.current?.captureCursor();
+      openImagePicker();
+      return;
+    }
+    if (itemId === 'decorate') {
+      /* PR #85 — Lexical 전용: 선택 범위/현재 문단을 ✨ 이모지 꾸미기 시트로 연다. */
+      if (lexicalMode) openLexicalDecorate();
+      return;
+    }
+    if (itemId === 'insert-emoji') {
+      if (lexicalMode) {
+        /* PR #85 — Lexical: 툴바와 같은 공용 EmojiPalette 를 반딧불이 위치에 연다(저장 커서 자리에 삽입). */
+        lexicalHandleRef.current?.captureCursor();
+        let anchor = fireflyAnchor();
+        if (!anchor && snap.target && snap.target.isConnected) {
+          const tr = snap.target.getBoundingClientRect();
+          anchor = { x: tr.left + tr.width / 2, y: tr.top + Math.min(Math.max(tr.height / 2, 24), 80) };
+        }
+        lexicalHandleRef.current?.openEmojiPalette(anchor);
+        return;
+      }
+      pendingInsertRef.current = snap;
+      setRecentEmojis(readRecentEmojis());
+      /* 팔레트 앵커 — 반딧불이 중심(뷰포트 좌표). 반딧불이가 없으면 대상 입력란 위쪽 */
+      let anchor: EmojiAnchor | null = fireflyAnchor();
       if (!anchor && snap.target && snap.target.isConnected) {
         const tr = snap.target.getBoundingClientRect();
         anchor = { x: tr.left + tr.width / 2, y: tr.top + Math.min(Math.max(tr.height / 2, 24), 80) };
@@ -1509,9 +1716,14 @@ export default function WriteView() {
       return;
     }
     if (itemId === 'save-essay') {
-      /* 반딧불이 메뉴는 이미 닫혔다 — 기존 저장 핸들러(검증 · 사진 압축 확인 · saving 중복 가드)를 그대로 실행 */
+      /* 반딧불이 메뉴는 이미 닫혔다 — 저장 핸들러(검증 · 사진 압축 확인 · saving 중복 가드)를 그대로 실행 */
       pendingInsertRef.current = null;
       setEmojiPickerOpen(false);
+      if (lexicalMode) {
+        /* PR #85 — Lexical: 화면을 떠나지 않고 저장 + 토스트 + 커서 유지(quickSave). */
+        quickSave();
+        return;
+      }
       submitSave();
     }
   };
@@ -1560,7 +1772,7 @@ export default function WriteView() {
           {t('writeBackList') || '← 목록'}
         </a>
         <h1 className="write-title" id="writeTitle" data-testid="write-title">
-          {editId ? t('writeEditTitle') || '✍️ 글 고치기' : t('writeTitle') || '✍️ 긴 글 쓰기'}
+          {mode === 'edit' ? t('writeEditTitle') || '✍️ 글 고치기' : t('writeTitle') || '✍️ 긴 글 쓰기'}
         </h1>
         <button
           className="icon-btn more-menu-btn prj-btn"
@@ -1669,6 +1881,11 @@ export default function WriteView() {
                   onFocusChange={setLexicalFocused}
                   typingFxEnabled={typingFxEnabled}
                   onDecorateRequest={openLexicalDecorate}
+                  onInsertPhoto={() => {
+                    /* PR #85 — 툴바 📷: 클릭 직전에 저장한 커서(`cursorRef`) 자리에 사진 토큰을 넣는다. */
+                    pendingInsertRef.current = null;
+                    openImagePicker();
+                  }}
                   resolveInlineImage={(kind, ref) => {
                     if (kind === 'local') {
                       const pending = pendingImages.find((p) => p.localId === ref);
@@ -1874,17 +2091,18 @@ export default function WriteView() {
             </ul>
             {/* PR #18: 공용 FireflyCursor — 제목·본문 입력을 자동 추적 (`.fw-card { position: relative }` · ✨ 효과음 · 리액션 토글 연동)
                 PR #20 · Step 2: 로그인 사용자에게만 반딧불이 컨텍스트 메뉴(`📷 이미지 삽입`) 활성 — 비로그인 시 메뉴 비노출
-                Step 3: 메뉴 선택 → 파일 피커 → WebP 압축 → 커서 자리에 `local://` 인라인 토큰 삽입 */}
-            {!lexicalMode ? (
-              <FireflyCursor
-                containerRef={writeCardRef}
-                enabled={typingFxEnabled}
-                contextMenuEnabled={!!user}
-                contextMenuItems={fireflyMenuItems}
-                onContextMenuSelect={onFireflyMenuSelect}
-                contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
-              />
-            ) : null}
+                Step 3: 메뉴 선택 → 파일 피커 → WebP 압축 → 커서 자리에 `local://` 인라인 토큰 삽입
+                PR #85: Lexical 모드에서도 **같은 FireflyCursor 하나**를 그대로 마운트(contenteditable 커서 추적 · 라이트/다크 빛 그대로) —
+                메뉴는 `📷 사진 · ✨ 꾸미기 · 😊 이모지 · 💾 저장` 4항목(저장 커서 기준). 중복 반딧불이 0. */}
+            <FireflyCursor
+              ref={fireflyRef}
+              containerRef={writeCardRef}
+              enabled={typingFxEnabled}
+              contextMenuEnabled={!!user}
+              contextMenuItems={fireflyMenuItems}
+              onContextMenuSelect={onFireflyMenuSelect}
+              contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
+            />
           </div>
 
           <div className="fw-row">
