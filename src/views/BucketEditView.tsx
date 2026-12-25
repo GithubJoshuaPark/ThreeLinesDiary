@@ -638,8 +638,9 @@ export default function BucketEditView() {
               data-priority={draftPriority ?? ''}
               aria-label={
                 draftPriority
-                  ? `${t('bucketPriorityAria', { priority: draftPriority }) || `우선순위 ${draftPriority}`}`
-                  : `${t('bucketPriorityNone') || '우선순위 없음'} · 탭해서 바꾸기`
+                  ? t('bucketPriorityAria', { priority: draftPriority }) ||
+                    `우선순위 ${draftPriority} · 탭해서 바꾸기`
+                  : t('bucketPriorityNoneAria') || '우선순위 없음 · 탭해서 바꾸기'
               }
               onClick={() => setDraftPriority((p) => nextTimesheetPriority(p))}
             >

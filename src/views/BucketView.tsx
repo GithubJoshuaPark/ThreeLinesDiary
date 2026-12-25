@@ -464,9 +464,6 @@ export default function BucketView() {
                     const filled = countSmartFilled(item.smart);
                     const targetText = targetTextOf(item);
                     const sLabel = statusLabel(item.status);
-                    const pText = item.priority
-                      ? t('bucketPriorityAria', { priority: item.priority }) || `우선순위 ${item.priority}`
-                      : t('bucketPriorityNone') || '우선순위 없음';
                     const smartAria =
                       t('bucketSmartDotsAria', { count: filled }) || `S.M.A.R.T. ${filled}/5 채움`;
                     return (
@@ -501,8 +498,9 @@ export default function BucketView() {
                           data-testid={`bucket-row-prio-${item.id}`}
                           aria-label={
                             item.priority
-                              ? `${pText} · 탭해서 바꾸기`
-                              : `${t('bucketPriorityNone') || '우선순위 없음'} · 탭해서 바꾸기`
+                              ? t('bucketPriorityAria', { priority: item.priority }) ||
+                                `우선순위 ${item.priority} · 탭해서 바꾸기`
+                              : t('bucketPriorityNoneAria') || '우선순위 없음 · 탭해서 바꾸기'
                           }
                           title={item.priority || t('bucketPriorityNone') || '우선순위 없음'}
                           onClick={() => void cycleRowPriority(item)}

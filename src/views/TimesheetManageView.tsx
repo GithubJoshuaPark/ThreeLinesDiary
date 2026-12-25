@@ -267,7 +267,7 @@ export default function TimesheetManageView() {
 
       {phase === 'checking' ? (
         <p className="ts-loading" role="status" data-testid="timesheet-manage-checking">
-          로그인을 확인하는 중…
+          {t('bucketChecking') || '로그인을 확인하는 중…'}
         </p>
       ) : null}
 
@@ -294,7 +294,7 @@ export default function TimesheetManageView() {
 
       {phase === 'loading' ? (
         <p className="ts-loading" role="status" data-testid="timesheet-manage-loading">
-          불러오는 중…
+          {t('loading') || '불러오는 중…'}
         </p>
       ) : null}
 
@@ -324,7 +324,7 @@ export default function TimesheetManageView() {
                   type="button"
                   className="tm-search-clear"
                   data-testid="tm-search-clear"
-                  aria-label="검색어 지우기"
+                  aria-label={t('pastSearchClear') || '검색어 지우기'}
                   onClick={() => {
                     setKeyword('');
                     setDebouncedKeyword('');
@@ -365,7 +365,12 @@ export default function TimesheetManageView() {
             ) : null}
 
             <div className="tm-filter" data-testid="tm-filter">
-              <div className="tm-chipbar tm-chipbar-filter" role="group" aria-label="우선순위 필터" data-testid="tm-priority-filter">
+              <div
+                className="tm-chipbar tm-chipbar-filter"
+                role="group"
+                aria-label={t('timesheetManagePriorityFilterAria') || '우선순위 필터'}
+                data-testid="tm-priority-filter"
+              >
                 <button
                   type="button"
                   className={`tm-chip tm-filter-chip${priority === 'all' ? ' is-active' : ''}`}
@@ -385,7 +390,7 @@ export default function TimesheetManageView() {
                       data-priority={p}
                       data-testid={`tm-prio-${p}`}
                       aria-pressed={active}
-                      aria-label={`우선순위 ${p}`}
+                      aria-label={t('timesheetManagePriorityChipAria', { priority: p }) || `우선순위 ${p}`}
                       onClick={() => setPriority(p)}
                     >
                       {p}
@@ -393,7 +398,12 @@ export default function TimesheetManageView() {
                   );
                 })}
               </div>
-              <div className="tm-chipbar tm-chipbar-filter" role="group" aria-label="기표 필터" data-testid="tm-status-filter">
+              <div
+                className="tm-chipbar tm-chipbar-filter"
+                role="group"
+                aria-label={t('timesheetManageStatusFilterAria') || '기표 필터'}
+                data-testid="tm-status-filter"
+              >
                 <button
                   type="button"
                   className={`tm-chip tm-filter-chip${status === 'all' ? ' is-active' : ''}`}
@@ -414,7 +424,10 @@ export default function TimesheetManageView() {
                       data-status={s}
                       data-testid={`tm-status-${s}`}
                       aria-pressed={active}
-                      aria-label={`기표 ${meta.glyph} · ${statusLabel(s)}`}
+                      aria-label={
+                        t('timesheetManageStatusChipAria', { glyph: meta.glyph, status: statusLabel(s) }) ||
+                        `기표 ${meta.glyph} · ${statusLabel(s)}`
+                      }
                       onClick={() => setStatus(s)}
                     >
                       <span aria-hidden="true">{meta.glyph}</span>
@@ -477,7 +490,14 @@ export default function TimesheetManageView() {
                             data-status={hit.status}
                             data-priority={hit.priority ?? ''}
                             href={`timesheet.html?date=${hit.dateKey}&h=${hit.hour}`}
-                            aria-label={`${dateLabel} ${hourLabel}시 — ${preview || '기록'} · 타임시트 열기`}
+                            aria-label={
+                              t('timesheetManageHitAria', {
+                                date: dateLabel,
+                                hour: hourLabel,
+                                preview: preview || t('timesheetManageHitEmpty') || '기록',
+                              }) ||
+                              `${dateLabel} ${hourLabel}시 — ${preview || '기록'} · 타임시트 열기`
+                            }
                             onClick={(event) => {
                               event.preventDefault();
                               goTimesheet(hit.dateKey, hit.hour);
@@ -499,8 +519,18 @@ export default function TimesheetManageView() {
                               className={`ts-badge ts-prio tm-badge${hit.priority ? ' has-prio' : ''}`}
                               data-priority={hit.priority ?? ''}
                               role="img"
-                              aria-label={hit.priority ? `우선순위 ${hit.priority}` : '우선순위 없음'}
-                              title={hit.priority ? `우선순위 ${hit.priority}` : '우선순위 없음'}
+                              aria-label={
+                                hit.priority
+                                  ? t('timesheetManagePriorityChipAria', { priority: hit.priority }) ||
+                                    `우선순위 ${hit.priority}`
+                                  : t('bucketPriorityNone') || '우선순위 없음'
+                              }
+                              title={
+                                hit.priority
+                                  ? t('timesheetManagePriorityChipAria', { priority: hit.priority }) ||
+                                    `우선순위 ${hit.priority}`
+                                  : t('bucketPriorityNone') || '우선순위 없음'
+                              }
                             >
                               <span aria-hidden="true">{hit.priority ?? '·'}</span>
                             </span>
