@@ -116,6 +116,7 @@ import {
 } from '../../lib/inlineImages';
 import InlineImagePreview from './InlineImagePreview';
 import { TYPING_FX_STORAGE_KEY, triggerTypingPulse } from '../../lib/typingPulse';
+import type { StickerDefinition } from '../../types/sticker';
 import '../../styles/lexical-editor.css';
 
 /* ── 순수 직렬화 헬퍼 재수출 — 구현은 `src/lib/lexicalPlain.ts` (메인 번들과 공유 · Lexical 무의존) ── */
@@ -685,6 +686,10 @@ export interface LexicalForThreeLinesProps {
   typingFxEnabled?: boolean;
   /** PR #67 — 툴바 `✨` 버튼을 눌렀을 때 호출(WriteView 가 선택 스냅샷을 잡아 EmojiPopup 을 연다). */
   onDecorateRequest?: () => void;
+  /** PR #91 — EmojiPalette 상단 `🧭 목표 스티커` 줄에 띄울 활성 스티커 정의(선택 · 타임시트가 넘긴다) */
+  activeStickers?: StickerDefinition[];
+  /** PR #91 — 스티커 1탭 — 이모지 삽입 뒤에 호출된다(선택) */
+  onSelectSticker?: (def: StickerDefinition) => void;
 }
 
 export const DEFAULT_LEXICAL_MAX_LENGTH = 20000;
@@ -755,6 +760,8 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       typingFxEnabled,
       onDecorateRequest,
       onInsertPhoto,
+      activeStickers,
+      onSelectSticker,
     }: LexicalForThreeLinesProps,
     ref,
   ) {
@@ -941,6 +948,8 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
               cursorRef={cursorRef}
               mode={mode}
               visible={toolbarVisible}
+              activeStickers={activeStickers}
+              onSelectSticker={onSelectSticker}
             />
           ) : null}
           <div className="tld-lexical-body" data-testid="lexical-body">

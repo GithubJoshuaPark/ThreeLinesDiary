@@ -31,6 +31,7 @@ import {
   type TimesheetTokenRef,
 } from '../types/timesheet';
 import { tokenizeNouns } from './nounTokenizer';
+import { normalizeStickerRefs, type StickerRef } from '../types/sticker';
 
 export const TIMESHEET_DB_NAME = 'tld_timesheet_v1';
 export const TIMESHEET_DB_VERSION = 1;
@@ -139,6 +140,12 @@ function cloneSlot(slot: TimesheetSlot): TimesheetSlot {
     updatedAt: slot.updatedAt,
   };
   if (slot.priorityRank !== undefined) copy.priorityRank = slot.priorityRank;
+  if (slot.stickerRefs && slot.stickerRefs.length > 0) {
+    copy.stickerRefs = slot.stickerRefs.map((ref) => ({
+      ...ref,
+      ownerRef: { ...ref.ownerRef },
+    }));
+  }
   return copy;
 }
 
@@ -195,6 +202,9 @@ function normalizeSlotRecord(raw: unknown): TimesheetSlot | null {
   ) {
     slot.priorityRank = rec.priorityRank;
   }
+  /* PR #91 — 선택 필드: 붙인 스티커 참조(없으면 키 자체를 넣지 않는다) */
+  const stickerRefs = normalizeStickerRefs(rec.stickerRefs);
+  if (stickerRefs.length > 0) slot.stickerRefs = stickerRefs;
   return slot;
 }
 
@@ -519,12 +529,25 @@ export async function saveTimesheetSlot(
   }
 
   const status = patch.status !== undefined ? assertStatus(patch.status) : base.status;
+  /* PR #91 — undefined = 유지 · null = 모두 떼기 · 배열 = 교체 */
+  const stickerRefs: StickerRef[] =
+    patch.stickerRefs === null
+      ? []
+      : patch.stickerRefs !== undefined
+        ? normalizeStickerRefs(patch.stickerRefs)
+        : base.stickerRefs
+          ? normalizeStickerRefs(base.stickerRefs)
+          : [];
   const now = new Date().toISOString();
   const tokens = tokenizeNouns(plainText);
   const prevTokens = prevSlot ? prevSlot.tokens : [];
 
   const isEmptyContent = plainText.trim() === '' && lexicalJson.trim() === '';
-  const isDefaultMeta = priority === null && priorityRank === undefined && status === TIMESHEET_STATUS_DEFAULT;
+  const isDefaultMeta =
+    priority === null &&
+    priorityRank === undefined &&
+    status === TIMESHEET_STATUS_DEFAULT &&
+    stickerRefs.length === 0;
 
   if (isEmptyContent && isDefaultMeta) {
     const removed: TokenDeltaItem[] = prevTokens.map((token) => ({ token, ref: { dateKey, hour } }));
@@ -553,6 +576,7 @@ export async function saveTimesheetSlot(
     updatedAt: now,
   };
   if (priorityRank !== undefined) nextSlot.priorityRank = priorityRank;
+  if (stickerRefs.length > 0) nextSlot.stickerRefs = stickerRefs;
 
   const removedTokens = prevTokens.filter((t) => !tokens.includes(t));
   const addedTokens = tokens.filter((t) => !prevTokens.includes(t));
@@ -608,6 +632,19 @@ export async function listTimesheetDates(): Promise<string[]> {
     .filter((d) => d.slots.length > 0)
     .map((d) => d.dateKey)
     .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+}
+
+/**
+ * 모든 날짜의 타임시트 레코드 — 최신 일자 우선(`dateKey` 내림차순).
+ * PR #91 — 스티커 집계(`syncBscStickerRollups`)가 전체 슬롯의 `stickerRefs`·`status` 를 읽을 때 쓴다.
+ */
+export async function listTimesheetDays(): Promise<TimesheetDay[]> {
+  const backend = await getBackend();
+  const days = await backend.getAllDays();
+  return days
+    .filter((d) => d.slots.length > 0)
+    .sort((a, b) => (a.dateKey < b.dateKey ? 1 : a.dateKey > b.dateKey ? -1 : 0))
+    .map(cloneDay);
 }
 
 function refKey(ref: TimesheetTokenRef): string {

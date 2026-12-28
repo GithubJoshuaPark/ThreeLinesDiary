@@ -62,6 +62,7 @@ import {
   getBuiltInTemplates,
   isBuiltInTemplateId,
 } from './bscTemplates';
+import { normalizeStickerDefinition, type StickerDefinition } from '../types/sticker';
 import { FIREBASE_CDN, FIREBASE_CONFIG } from './firebaseConfig';
 import TldFirebaseAuth from './firebaseAuth';
 
@@ -202,7 +203,7 @@ function normalizeObjectiveRecord(raw: unknown, periodKeyHint?: string): BscObje
   if (!periodKey) return null;
   const createdAt = toFiniteNumber(rec.createdAt) ?? 0;
   const updatedAt = toFiniteNumber(rec.updatedAt) ?? createdAt;
-  return {
+  const out: BscObjective = {
     id,
     periodKey,
     perspectiveKey: typeof rec.perspectiveKey === 'string' ? rec.perspectiveKey.trim() : '',
@@ -214,10 +215,24 @@ function normalizeObjectiveRecord(raw: unknown, periodKeyHint?: string): BscObje
     createdAt,
     updatedAt,
   };
+  /* PR #91 — 선택 필드(기존 레코드에는 없음): 스티커 정의 · 스티커 집계 현재 값 */
+  const sticker = normalizeStickerDefinition(rec.sticker);
+  if (sticker) out.sticker = sticker;
+  const currentValue = toFiniteNumber(rec.currentValue);
+  if (currentValue !== null) out.currentValue = currentValue;
+  return out;
+}
+
+function cloneStickerDefinition(sticker: StickerDefinition): StickerDefinition {
+  return {
+    ...sticker,
+    ownerRef: { ...sticker.ownerRef },
+    rule: { ...sticker.rule },
+  };
 }
 
 function cloneObjective(objective: BscObjective): BscObjective {
-  return {
+  const out: BscObjective = {
     id: objective.id,
     periodKey: objective.periodKey,
     perspectiveKey: objective.perspectiveKey,
@@ -229,6 +244,11 @@ function cloneObjective(objective: BscObjective): BscObjective {
     createdAt: objective.createdAt,
     updatedAt: objective.updatedAt,
   };
+  if (objective.sticker) out.sticker = cloneStickerDefinition(objective.sticker);
+  if (typeof objective.currentValue === 'number' && Number.isFinite(objective.currentValue)) {
+    out.currentValue = objective.currentValue;
+  }
+  return out;
 }
 
 function normalizeSignals(raw: unknown): Record<string, BscSignal> {
@@ -1046,6 +1066,26 @@ export async function putObjective(input: BscObjectiveInput): Promise<BscObjecti
     createdAt: prev ? prev.createdAt : (toFiniteNumber(input.createdAt) ?? now),
     updatedAt: now,
   };
+  /* PR #91 — undefined = 유지 · null = 제거 */
+  let sticker: StickerDefinition | undefined;
+  if (input.sticker === null) {
+    sticker = undefined;
+  } else if (input.sticker !== undefined) {
+    const normalized = normalizeStickerDefinition(input.sticker);
+    sticker = normalized ?? prev?.sticker;
+  } else if (prev?.sticker) {
+    sticker = cloneStickerDefinition(prev.sticker);
+  }
+  if (sticker) next.sticker = sticker;
+  let currentValue: number | undefined;
+  if (input.currentValue === null) {
+    currentValue = undefined;
+  } else if (input.currentValue !== undefined) {
+    currentValue = toFiniteNumber(input.currentValue) ?? prev?.currentValue;
+  } else {
+    currentValue = prev?.currentValue;
+  }
+  if (typeof currentValue === 'number') next.currentValue = currentValue;
   await backend.putObjective(next);
   return cloneObjective(next);
 }
@@ -1292,6 +1332,17 @@ function buildObjectivePayload(objective: BscObjective): Record<string, unknown>
     updatedAt: objective.updatedAt,
   };
   if (objective.target) payload.target = { ...objective.target };
+  /* PR #91 — 선택 필드: 스티커 정의 · 스티커 집계 현재 값 (기존 규칙의 choices 필드 허용 범위 안) */
+  if (typeof objective.currentValue === 'number' && Number.isFinite(objective.currentValue)) {
+    payload.currentValue = objective.currentValue;
+  }
+  if (objective.sticker) {
+    payload.sticker = {
+      ...objective.sticker,
+      ownerRef: { ...objective.sticker.ownerRef },
+      rule: { ...objective.sticker.rule },
+    };
+  }
   return payload;
 }
 

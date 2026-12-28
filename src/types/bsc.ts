@@ -14,7 +14,12 @@
  *     ├── containers/{periodKey}         ← BscContainer (예: "2027")
  *     │    └── objectives/{objectiveId}  ← BscObjective
  *     └── reviews/{reviewKey}            ← BscReview (예: "2027-Q1")
+ *
+ *  PR #91 — 범용 스티커 연결(선택 필드 · 기존 레코드 무변경):
+ *    · `BscObjective.sticker?: StickerDefinition` — 목표에 발행한 스티커 정의(없으면 미발행)
+ *    · `BscObjective.currentValue?: number` — 스티커 집계(`stickerEngine`)가 동기화하는 현재 값
  */
+import type { StickerDefinition } from './sticker';
 
 export const BSC_SCHEMA_VERSION = 1;
 export const BSC_PERIOD_YEAR_MIN = 1900;
@@ -325,6 +330,10 @@ export interface BscObjective {
   order: number;
   createdAt: number;
   updatedAt: number;
+  /** PR #91 — 발행한 범용 스티커 정의(선택 · 없으면 미발행) */
+  sticker?: StickerDefinition;
+  /** PR #91 — 스티커 집계 엔진이 동기화하는 현재 값(선택 · 수치 목표의 미니 진행 바) */
+  currentValue?: number;
 }
 
 /** `putObjective` 입력 */
@@ -339,6 +348,10 @@ export interface BscObjectiveInput {
   linkedBucketIds?: string[];
   order?: number;
   createdAt?: number;
+  /** PR #91 — undefined = 유지 · null = 제거 (스티커 발행 해제) */
+  sticker?: StickerDefinition | null;
+  /** PR #91 — undefined = 유지 · null = 제거 */
+  currentValue?: number | null;
 }
 
 /* ── 회고(review) ──────────────────────────────────────── */

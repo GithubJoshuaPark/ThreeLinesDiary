@@ -6,7 +6,9 @@
  *
  * 저장소: IndexedDB `tld_timesheet_v1` (`src/lib/timesheetStore.ts`) — `days` · `tokenIndex`.
  * 명사 토큰: `src/lib/nounTokenizer.ts` — `tokenizeNouns` · `countNounTokens`.
+ * PR #91 — 범용 스티커: 슬롯 선택 필드 `stickerRefs?: StickerRef[]` (없는 기존 레코드 무변경).
  */
+import type { StickerRef } from './sticker';
 
 /** 시간대 슬롯 기표 5종 — 1탭 순환 순서: planned → in_progress → done → forwarded → canceled → planned */
 export type TimesheetStatus = 'planned' | 'forwarded' | 'in_progress' | 'done' | 'canceled';
@@ -92,6 +94,8 @@ export interface TimesheetSlot {
   tokens: string[];
   /** ISO UTC */
   updatedAt: string;
+  /** PR #91 — 이 슬롯에 붙인 범용 스티커 참조(선택 · 없으면 미부착) */
+  stickerRefs?: StickerRef[];
 }
 
 /** 하루치 타임시트 — `days` 스토어 레코드 (keyPath: 'dateKey') */
@@ -139,6 +143,8 @@ export interface TimesheetSlotPatch {
   /** undefined = 유지 · null = 제거 */
   priorityRank?: number | null;
   status?: TimesheetStatus;
+  /** PR #91 — undefined = 유지 · null = 모두 떼기 · 배열 = 교체 */
+  stickerRefs?: StickerRef[] | null;
 }
 
 /** 역색인 참조 — 어느 날짜 어느 시간대에 그 토큰이 있는지 */

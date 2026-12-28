@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 51,
-  "updatedAt": "2026-12-28T17:00:54+09:00",
+  "version": 52,
+  "updatedAt": "2026-12-29T00:22:24+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -850,7 +850,22 @@
       "bscTplSimple3P3Title": "배움·여유",
       "bscTplSimple3P3Desc": "새로 배우는 것과 쉬어 가는 여유",
       "bscTplBlankTitle": "빈 캔버스",
-      "bscTplBlankDesc": "관점을 직접 정의해 나만의 균형 점수를 만듭니다."
+      "bscTplBlankDesc": "관점을 직접 정의해 나만의 균형 점수를 만듭니다.",
+      "bscStickerPublish": "스티커 발행",
+      "bscStickerEmojiLabel": "이모지",
+      "bscStickerEmojiPresetsAria": "추천 이모지",
+      "bscStickerLabelLabel": "짧은 라벨",
+      "bscStickerLabelPlaceholder": "비우면 목표 제목 앞부분을 써요",
+      "bscStickerStepLabel": "1회 인정 값",
+      "bscStickerStepInvalid": "1회 인정 값은 0보다 큰 숫자여야 해요.",
+      "bscStickerCapLabel": "집계 상한",
+      "bscStickerCapDay": "하루 1회",
+      "bscStickerCapWeek": "주 1회",
+      "bscStickerCapNone": "제한 없음",
+      "bscStickerHint": "타임시트 슬롯에 이 스티커를 붙이고 ✓ 완료하면 이 목표의 현재 값에 반영돼요.",
+      "bscProgressAria": "{{title}} 진행률",
+      "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
+      "tsStickerRowLabel": "🧭 목표 스티커"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1693,7 +1708,22 @@
       "bscTplSimple3P3Title": "Learning & leisure",
       "bscTplSimple3P3Desc": "Something new to learn and room to rest",
       "bscTplBlankTitle": "Blank canvas",
-      "bscTplBlankDesc": "Define your own perspectives and build your personal balance."
+      "bscTplBlankDesc": "Define your own perspectives and build your personal balance.",
+      "bscStickerPublish": "Publish sticker",
+      "bscStickerEmojiLabel": "Emoji",
+      "bscStickerEmojiPresetsAria": "Suggested emoji",
+      "bscStickerLabelLabel": "Short label",
+      "bscStickerLabelPlaceholder": "Leave blank to use the start of the title",
+      "bscStickerStepLabel": "Value per count",
+      "bscStickerStepInvalid": "Value per count must be a number greater than 0.",
+      "bscStickerCapLabel": "Count cap",
+      "bscStickerCapDay": "Once a day",
+      "bscStickerCapWeek": "Once a week",
+      "bscStickerCapNone": "No limit",
+      "bscStickerHint": "Attach this sticker to a timesheet slot and mark it ✓ done — it adds to this objective's current value.",
+      "bscProgressAria": "{{title}} progress",
+      "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
+      "tsStickerRowLabel": "🧭 Goal stickers"
     },
     "ja": {
       "appTitle": "三行",
@@ -2536,7 +2566,22 @@
       "bscTplSimple3P3Title": "学び・余裕",
       "bscTplSimple3P3Desc": "新しく学ぶことと休む余裕",
       "bscTplBlankTitle": "白いキャンバス",
-      "bscTplBlankDesc": "観点を自分で定義して自分だけのバランスを作ります。"
+      "bscTplBlankDesc": "観点を自分で定義して自分だけのバランスを作ります。",
+      "bscStickerPublish": "ステッカー発行",
+      "bscStickerEmojiLabel": "絵文字",
+      "bscStickerEmojiPresetsAria": "おすすめ絵文字",
+      "bscStickerLabelLabel": "短いラベル",
+      "bscStickerLabelPlaceholder": "空ならタイトルの先頭を使います",
+      "bscStickerStepLabel": "1回の値",
+      "bscStickerStepInvalid": "1回の値は0より大きい数字にしてください。",
+      "bscStickerCapLabel": "集計の上限",
+      "bscStickerCapDay": "1日1回",
+      "bscStickerCapWeek": "週1回",
+      "bscStickerCapNone": "制限なし",
+      "bscStickerHint": "タイムシートのスロットにこのステッカーを付けて✓完了にすると、この目標の現在値に反映されます。",
+      "bscProgressAria": "{{title}} の進捗",
+      "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
+      "tsStickerRowLabel": "🧭 目標ステッカー"
     }
   }
 }

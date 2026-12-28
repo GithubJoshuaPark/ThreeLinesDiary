@@ -64,6 +64,7 @@ import {
   $selectionFromSavedCursor,
   type LexicalCursorRef,
 } from './lexicalCursor';
+import type { StickerDefinition } from '../../types/sticker';
 
 export type LexicalToolbarMode = 'full' | 'compact';
 
@@ -86,6 +87,10 @@ export interface LexicalToolbarProps {
   mode?: LexicalToolbarMode;
   /** PR #71 — compact 포커스 연동 노출. false 면 툴바를 숨긴다(기본 true). */
   visible?: boolean;
+  /** PR #91 — 팔레트 상단 `🧭 목표 스티커` 줄에 띄울 활성 스티커 정의(선택) */
+  activeStickers?: StickerDefinition[];
+  /** PR #91 — 스티커 1탭 — 이모지 삽입 뒤에 호출된다(선택) */
+  onSelectSticker?: (def: StickerDefinition) => void;
 }
 
 interface ToolbarState {
@@ -152,7 +157,7 @@ function sameToolbarState(a: ToolbarState, b: ToolbarState): boolean {
 }
 
 const LexicalToolbar = forwardRef<LexicalToolbarHandle, LexicalToolbarProps>(function LexicalToolbar(
-  { composingRef, onDecorate, onInsertPhoto, cursorRef, mode = 'full', visible = true }: LexicalToolbarProps,
+  { composingRef, onDecorate, onInsertPhoto, cursorRef, mode = 'full', visible = true, activeStickers, onSelectSticker }: LexicalToolbarProps,
   ref,
 ) {
   const compact = mode === 'compact';
@@ -559,6 +564,9 @@ const LexicalToolbar = forwardRef<LexicalToolbarHandle, LexicalToolbarProps>(fun
           closeLabel={t('close')}
           onSelect={insertEmojiFromPalette}
           onClose={closeEmojiPalette}
+          activeStickers={activeStickers}
+          onSelectSticker={onSelectSticker}
+          stickerLabel={t('tsStickerRowLabel') || '🧭 목표 스티커'}
         />,
         document.body,
       )}
