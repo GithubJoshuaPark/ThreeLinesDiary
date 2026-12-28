@@ -739,6 +739,23 @@ html[data-font="kyobo2022"] :is([data-view="diary"],[data-view="past"]) #dateLab
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="diary"],[data-view="past"]) #dateLabel.is-date-pop, :is([data-view="diary"],[data-view="past"]) #dateLabel.is-riffle-tick {animation: none;}
 }
+/* PR #92 — 외형상 하나의 유리 배너: 표면(배경·테두리·그림자·블러)은 `.priority-row` 컨테이너가 갖고,
+ * 왼쪽 본문 버튼 #priorityChip(상태 메뉴)과 오른쪽 등급 버튼 #priorityChipRank(A→B→C 1탭 순환)가 나눠 앉는다. */
+:is([data-view="diary"],[data-view="past"]) .priority-row {position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  margin: 0 0 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .82);
+  background: rgba(255, 255, 255, .56);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: 0 8px 22px rgba(22, 26, 34, .06), inset 0 1px 0 rgba(255, 255, 255, .92);
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row {background: rgba(23, 28, 36, .60);
+  border-color: rgba(255, 255, 255, .13);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .08);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip {position: relative;
   display: flex;
   align-items: center;
@@ -747,20 +764,18 @@ html[data-font="kyobo2022"] :is([data-view="diary"],[data-view="past"]) #dateLab
   margin: 0 0 10px;
   padding: 9px 14px;
   text-align: left;
+  border: 0;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, .82);
-  background: rgba(255, 255, 255, .56);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
-  backdrop-filter: blur(18px) saturate(170%);
-  box-shadow: 0 8px 22px rgba(22, 26, 34, .06), inset 0 1px 0 rgba(255, 255, 255, .92);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
   color: var(--ink);
   font-family: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip {background: rgba(23, 28, 36, .60);
-  border-color: rgba(255, 255, 255, .13);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .08);}
+  transition: background .2s ease, transform .12s ease;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip {background: transparent;}
 :is([data-view="diary"],[data-view="past"]) .pc-check {flex: 0 0 auto;
   width: 21px;
   height: 21px;
@@ -791,13 +806,15 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   color: var(--soft);
   letter-spacing: .02em;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .pc-rank {background: rgba(255, 255, 255, .07);}
-/* 등급 색상 — #rankBtn 과 같은 라이트/다크 색 체계 (PR #12 · 배너에서도 A/B/C 구분) */
-:is([data-view="diary"],[data-view="past"]) #priorityChip .pc-rank.is-a {color: #047857; border-color: rgba(5, 150, 105, .46); background: rgba(16, 185, 129, .16); font-weight: 800;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip .pc-rank.is-a {color: #6ee7b7; border-color: rgba(52, 211, 153, .56); background: rgba(16, 185, 129, .22);}
-:is([data-view="diary"],[data-view="past"]) #priorityChip .pc-rank.is-b {color: #4338ca; border-color: rgba(79, 70, 229, .46); background: rgba(99, 102, 241, .16); font-weight: 800;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip .pc-rank.is-b {color: #a5b4fc; border-color: rgba(129, 140, 248, .56); background: rgba(99, 102, 241, .24);}
-:is([data-view="diary"],[data-view="past"]) #priorityChip .pc-rank.is-c {color: #b45309; border-color: rgba(217, 119, 6, .48); background: rgba(245, 158, 11, .18); font-weight: 800;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip .pc-rank.is-c {color: #fcd34d; border-color: rgba(251, 191, 36, .56); background: rgba(245, 158, 11, .22);}
+/* 등급 색상 — #rankBtn 과 같은 라이트/다크 색 체계 (PR #12 · 배너에서도 A/B/C 구분)
+ * PR #92 — 배너 오른쪽 등급 버튼(#priorityChipRank)의 라이트 C 배지는 유리 배경 위 픽셀 대비 4.5:1+ 를 위해
+ * 더 깊은 앰버 `#9a4a08`(기존 `#b45309` 는 4.26:1)을 쓴다. A/B·다크 3종은 기존 색 그대로 대비 4.5:1+ 통과. */
+:is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-a {color: #047857; border-color: rgba(5, 150, 105, .46); background: rgba(16, 185, 129, .16); font-weight: 800;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-a {color: #6ee7b7; border-color: rgba(52, 211, 153, .56); background: rgba(16, 185, 129, .22);}
+:is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-b {color: #4338ca; border-color: rgba(79, 70, 229, .46); background: rgba(99, 102, 241, .16); font-weight: 800;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-b {color: #a5b4fc; border-color: rgba(129, 140, 248, .56); background: rgba(99, 102, 241, .24);}
+:is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-c {color: #9a4a08; border-color: rgba(217, 119, 6, .48); background: rgba(245, 158, 11, .18); font-weight: 800;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-c {color: #fcd34d; border-color: rgba(251, 191, 36, .56); background: rgba(245, 158, 11, .22);}
 :is([data-view="diary"],[data-view="past"]) .pc-label {font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
   font-size: 10.5px;
   font-weight: 600;
@@ -817,9 +834,9 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   -webkit-box-orient: unset;
   overflow: visible;
   transition: color .2s ease;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done {border-color: rgba(11, 143, 122, .42);
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-done {border-color: rgba(11, 143, 122, .42);
   background: rgba(232, 250, 244, .72);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done {border-color: rgba(62, 201, 174, .46);
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-done {border-color: rgba(62, 201, 174, .46);
   background: rgba(18, 48, 42, .62);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-check {background: #047857;
   border-color: #047857;
@@ -839,46 +856,72 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: #047857;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: #6ee7b7;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: pcPop .42s cubic-bezier(.2, .9, .3, 1.5);}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing {border-color: rgba(15, 157, 124, .38);
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-doing {border-color: rgba(15, 157, 124, .38);
   background: rgba(235, 251, 246, .66);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing {border-color: rgba(75, 224, 184, .40);
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-doing {border-color: rgba(75, 224, 184, .40);
   background: rgba(16, 42, 37, .60);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-check {border-color: #0f9d7c; color: #0f9d7c;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-check {border-color: #4be0b8; color: #4be0b8;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-label {color: #0f9d7c;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-label {color: #4be0b8;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-carry {border-color: rgba(122, 124, 232, .38);
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-carry {border-color: rgba(122, 124, 232, .38);
   background: rgba(240, 240, 255, .62);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-carry {border-color: rgba(165, 166, 255, .40);
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-carry {border-color: rgba(165, 166, 255, .40);
   background: rgba(28, 28, 62, .58);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-carry .pc-check {border-color: #6f72e0; color: #6f72e0;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-carry .pc-check {border-color: #b4b5ff; color: #b4b5ff;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-carry .pc-label {color: #6f72e0;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-carry .pc-label {color: #b4b5ff;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-cancel {border-color: var(--line);
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-cancel {border-color: var(--line);
   background: rgba(240, 242, 246, .52);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-cancel {background: rgba(23, 28, 36, .46);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-cancel {background: rgba(23, 28, 36, .46);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-cancel .pc-check {border-color: var(--hint); color: var(--soft);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-cancel .pc-text {color: var(--soft);
   text-decoration: line-through;
   text-decoration-thickness: 1.2px;
   opacity: .78;}
-/* 오늘의 우선순위 단일 배너 — 오른쪽 작은 상태 버튼 없이 #priorityChip 하나가 390px 전체 폭을 쓴다 */
-:is([data-view="diary"],[data-view="past"]) .priority-row {position: relative;
-  display: flex;
-  align-items: stretch;
-  width: 100%;
-  margin: 0 0 10px;}
+/* 오늘의 우선순위 단일 배너 — 왼쪽 #priorityChip(본문·상태 메뉴) + 오른쪽 #priorityChipRank(등급 A/B/C · PR #92) */
 :is([data-view="diary"],[data-view="past"]) .priority-row #priorityChip,
 :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner {display: flex;
   align-items: center;
   flex: 1 1 auto;
-  width: 100%;
+  width: auto;
   min-width: 0;
   min-height: 44px;
   margin: 0;
-  padding: 10px 14px;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner:active {transform: scale(.985);}
+  padding: 10px 14px;
+  border-radius: 16px;}
+:is([data-view="diary"],[data-view="past"]) .priority-row:not(.is-empty) #priorityChip {border-radius: 16px 0 0 16px;}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner:active {transform: scale(.985);
+  background: rgba(15, 118, 110, .07);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner:active {background: rgba(255, 255, 255, .06);}
+/* PR #92 — 배너 오른쪽 A/B/C 등급 독립 버튼: 44×44px+ 터치 영역 · 왼쪽과 은은한 세로 구분선 · 눌림 피드백 */
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank {appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  min-height: 44px;
+  padding: 6px 12px 6px 14px;
+  border: 0;
+  border-left: 1px solid rgba(15, 118, 110, .18);
+  border-radius: 0 16px 16px 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, transform .1s ease;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank {border-left-color: rgba(255, 255, 255, .14);}
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank:active {transform: scale(.94);
+  background: rgba(15, 118, 110, .10);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank:active {background: rgba(255, 255, 255, .08);}
+:is([data-view="diary"],[data-view="past"]) #priorityChip:focus-visible,
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank:focus-visible {outline: 2px solid var(--accent);
+  outline-offset: -2px;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip .prj-water-ring {display: none;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner .pc-check {width: 22px;
   height: 22px;
@@ -887,10 +930,10 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   min-width: 0;}
 /* PR #87 — 어제 세 줄 미작성(오늘 override 없음) 빈칸 배너: 점선 테두리 + muted 플레이스홀더로 "여기를 눌러 입력"을 표현.
  * 유리 배너 톤·`--app-font` 상속·`--font-scale`·44px+ 터치 타깃(min-height 44px)은 기존 그대로 유지한다. */
-:is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner.is-empty {border: 1px dashed rgba(11, 143, 122, .46);
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-empty {border: 1px dashed rgba(11, 143, 122, .46);
   background: rgba(255, 255, 255, .44);
   box-shadow: 0 6px 18px rgba(22, 26, 34, .05), inset 0 1px 0 rgba(255, 255, 255, .82);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner.is-empty {border: 1px dashed rgba(120, 220, 198, .42);
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-empty {border: 1px dashed rgba(120, 220, 198, .42);
   background: rgba(23, 28, 36, .46);
   box-shadow: 0 6px 20px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .06);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-empty .pc-check {border-style: dashed;
