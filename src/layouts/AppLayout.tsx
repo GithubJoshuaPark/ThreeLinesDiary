@@ -89,7 +89,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // PR #72: 타임시트 전용 버튼(.ts-btn — 기표·우선순위 배지 · 날짜 이동 · 심야 토글 · 오늘로)도 자체 스타일을 쓰므로 제외한다.
       // PR #77: 버킷리스트 전용 버튼(.bk-btn — 기표·우선순위 배지 · 칩 · 바 · 시트 버튼)도 자체 스타일을 쓰므로 제외한다.
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(.today-chip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item):not(.tld-lexical-inline-x):not(.ts-btn):not(.bk-btn), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(.today-chip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item):not(.tld-lexical-inline-x):not(.ts-btn):not(.bk-btn):not(.bs-btn), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,

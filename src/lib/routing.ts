@@ -12,6 +12,7 @@
  *   - `?view=bucket` · pathname 끝 `/bucket.html` → bucket 뷰(버킷리스트 목록 · PR #77)
  *   - `?view=bucket-edit` · `?view=bucket-edit&id={id}` · pathname 끝 `/bucket-edit.html` → bucket-edit 뷰(독립 편집 페이지 · PR #78)
  *     · 수정 id 는 `?id={id}` (또는 `?bucketId={id}`) — write 뷰의 `?edit=` 와 섞이지 않는다
+ *   - `?view=bsc` · pathname 끝 `/bsc.html` → bsc 뷰(Personal BSC 독립 UI · PR #90)
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
@@ -23,6 +24,7 @@
  *   - timesheet-manage : `?view=timesheet-manage`
  *   - bucket : `?view=bucket`
  *   - bucket-edit : `?view=bucket-edit` (새 항목) · `?view=bucket-edit&id={id}` (수정)
+ *   - bsc : `?view=bsc` (Personal BSC · PR #90)
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
  */
 import type { AppRoute, AppView } from '../types/diary';
@@ -44,7 +46,8 @@ function viewOfParam(v: string | null): AppView | null {
     v === 'timesheet' ||
     v === 'timesheet-manage' ||
     v === 'bucket' ||
-    v === 'bucket-edit'
+    v === 'bucket-edit' ||
+    v === 'bsc'
   )
     return v;
   return null;
@@ -144,6 +147,9 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
   if (/\/bucket\.html$/i.test(path) || /^bucket\.html$/i.test(path)) {
     return { view: 'bucket', postId: null, editId: null };
   }
+  if (/\/bsc\.html$/i.test(path) || /^bsc\.html$/i.test(path)) {
+    return { view: 'bsc', postId: null, editId: null };
+  }
   if (/\/timesheet\.html$/i.test(path) || /^timesheet\.html$/i.test(path)) {
     return {
       view: 'timesheet',
@@ -166,7 +172,7 @@ export function parseRoute(location: Pick<Location, 'pathname' | 'search' | 'has
 
 /** `/index.html` · `/blog.html` · `/write.html` · `/timesheet.html` · `/past` 같은 진입 경로를 디렉터리 루트로 정규화 */
 const LEGACY_PATH_RE =
-  /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|bucket-edit\.html|bucket\.html|past\.html|past))\/?$/i;
+  /(?:\/(?:index\.html|blog\.html|write\.html|timesheet\.html|timesheet-manage\.html|bucket-edit\.html|bucket\.html|bsc\.html|past\.html|past))\/?$/i;
 
 /** 라우트를 깔끔한 URL 로 직렬화한다(현재 pathname·무관한 쿼리 보존 · 해시 제거). */
 export function buildRouteUrl(
@@ -198,6 +204,8 @@ export function buildRouteUrl(
   } else if (route.view === 'bucket-edit') {
     params.set('view', 'bucket-edit');
     if (route.bucketId) params.set('id', route.bucketId);
+  } else if (route.view === 'bsc') {
+    params.set('view', 'bsc');
   } else if (route.view === 'diary' && route.dateKey) {
     /* PR #75: 타임시트에서 `← 세 줄` 로 날짜를 들고 오는 동안에만 `?date=` 를 남긴다 — DiaryView 가 소비한 뒤 지운다 */
     params.set('date', route.dateKey);

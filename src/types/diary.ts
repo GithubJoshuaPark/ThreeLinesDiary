@@ -26,7 +26,8 @@ export type AppView =
   | 'timesheet'
   | 'timesheet-manage'
   | 'bucket'
-  | 'bucket-edit';
+  | 'bucket-edit'
+  | 'bsc';
 export type Theme = 'light' | 'dark';
 /** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
 export type UiLang = 'ko' | 'en' | 'ja';
@@ -59,8 +60,8 @@ export interface AppRoute {
 /** 로그인 모달 상태 (`forced: true` — 필수 로그인 가드) */
 export type AuthModalMode = 'login' | 'signup' | 'reset';
 
-/** PR #81 — 강제 로그인 모달의 사유(안내 문구·뒤로가기 목적지 분기): 긴 글 · 타임시트 · 버킷리스트 */
-export type AuthReason = 'write' | 'timesheet' | 'bucket';
+/** PR #81 — 강제 로그인 모달의 사유(안내 문구·뒤로가기 목적지 분기): 긴 글 · 타임시트 · 버킷리스트 · Personal BSC */
+export type AuthReason = 'write' | 'timesheet' | 'bucket' | 'bsc';
 
 /* ── 세 줄 일기 (로컬) ─────────────────────────────────── */
 

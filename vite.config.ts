@@ -8,6 +8,8 @@ import { defineConfig, type Plugin } from 'vite';
 // 세 줄 일기 — React 19 + Vite 6 + TypeScript 5.7 단일 SPA (Step 5 라이브 전환)
 // 엔트리는 루트 index.html 하나. public/ 정적 자산(아이콘 · manifest · sw.js · data · 스플래시)과
 // src/ 해시 번들을 dist/ 로 만들며, GitHub Pages 배포는 .github/workflows/deploy-pages.yml 이 맡는다.
+// PR #90: Personal BSC URL 호환 엔트리 `bsc.html` 도 bucket.html · timesheet.html 과 같은 방식으로
+//   public/bsc.html(→ ./?view=bsc 리다이렉트)이 dist/bsc.html 로 그대로 복사된다 — closeBundle 에서 산출물 존재를 검증한다.
 // Service Worker 캐시 버전은 빌드마다 dist/sw.js 의 CACHE_NAME 을 `tld-YYYYMMDD-HHmmss-shortSha` 로 자동 주입한다.
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +50,12 @@ function swCacheVersionPlugin(): Plugin {
       }
       writeFileSync(swFile, after, 'utf8');
       console.log(`[sw-cache-version] dist/sw.js CACHE_NAME = '${version}'`);
+      // PR #90 — Personal BSC URL 호환 엔트리 `bsc.html`(public/bsc.html → ./?view=bsc) 산출물 확인
+      const bscHtml = resolve(ROOT, 'dist', 'bsc.html');
+      if (!existsSync(bscHtml)) {
+        throw new Error('[bsc-html-entry] dist/bsc.html 을 찾지 못했습니다 — public/bsc.html 을 확인하세요.');
+      }
+      console.log('[bsc-html-entry] dist/bsc.html ✓');
     },
   };
 }

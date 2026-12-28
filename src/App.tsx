@@ -35,6 +35,11 @@ const BucketView = lazy(() => import('./views/BucketView'));
  *  · 메인 번들(DiaryView·BlogView·WriteView)에 버킷리스트·Lexical 코드가 섞이지 않는다.
  */
 const BucketEditView = lazy(() => import('./views/BucketEditView'));
+/**
+ * PR #90 — Personal BSC 독립 UI(`?view=bsc` · `/bsc.html`)도 React.lazy() 별도 청크로만 내려받는다.
+ *  · 메인 번들(DiaryView·BlogView·WriteView)에 Personal BSC 코드가 섞이지 않는다.
+ */
+const BscView = lazy(() => import('./views/BscView'));
 
 /**
  * 현재 라우트(일기 · 지난 일기 · 여백의 기록 · 글쓰기 · 타임시트)에 맞는 뷰를 고른다.
@@ -99,6 +104,19 @@ function AppViewSwitch() {
       </Suspense>
     );
   }
+  if (view === 'bsc') {
+    return (
+      <Suspense
+        fallback={
+          <p className="load-status" role="status" data-testid="bsc-suspense">
+            {loadingText}
+          </p>
+        }
+      >
+        <BscView />
+      </Suspense>
+    );
+  }
   return <DiaryView />;
 }
 
@@ -135,6 +153,7 @@ export default function App() {
                       <Route path="/timesheet-manage.html" element={<AppViewSwitch />} />
                       <Route path="/bucket.html" element={<AppViewSwitch />} />
                       <Route path="/bucket-edit.html" element={<AppViewSwitch />} />
+                      <Route path="/bsc.html" element={<AppViewSwitch />} />
                       <Route path="*" element={<AppViewSwitch />} />
                     </Routes>
                   </AppLayout>

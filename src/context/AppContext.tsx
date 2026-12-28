@@ -132,6 +132,8 @@ export interface AppContextValue {
   goBucket: () => void;
   /** PR #78: 버킷리스트 독립 편집 페이지로 이동 — id 를 넘기면 수정(`?view=bucket-edit&id={id}`), 없으면 새 항목(`?view=bucket-edit`) */
   goBucketEdit: (bucketId?: string | null) => void;
+  /** PR #90: Personal BSC 독립 UI 로 이동 (`?view=bsc` · `/bsc.html`) */
+  goBsc: () => void;
 
   // 테마
   theme: Theme;
@@ -215,7 +217,7 @@ function routeFromLocation(
   const hasHint =
     location.search !== '' ||
     location.hash !== '' ||
-    /(blog|write|timesheet|timesheet-manage|bucket-edit|bucket)\.html$/i.test(location.pathname) ||
+    /(blog|write|timesheet|timesheet-manage|bucket-edit|bucket|bsc)\.html$/i.test(location.pathname) ||
     /(^|\/)past\/?$/i.test(location.pathname);
   if (!hasHint && parsed.view === 'diary') return { view: initialView, postId: null, editId: null };
   return parsed;
@@ -494,6 +496,10 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       navigate({ view: 'bucket-edit', postId: null, editId: null, bucketId: bucketId || null }),
     [navigate],
   );
+  const goBsc = useCallback(
+    () => navigate({ view: 'bsc', postId: null, editId: null }),
+    [navigate],
+  );
 
   // 라우트가 바뀌면(뒤로/앞으로 포함) 시트·모달을 닫고 새 화면 맨 위로 올린다.
   useEffect(() => {
@@ -581,6 +587,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goTimesheetManage,
       goBucket,
       goBucketEdit,
+      goBsc,
       theme,
       isDark,
       setTheme,
@@ -629,6 +636,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goTimesheetManage,
       goBucket,
       goBucketEdit,
+      goBsc,
       theme,
       isDark,
       setTheme,

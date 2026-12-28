@@ -51,6 +51,7 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     goPast,
     goTimesheetManage,
     goBucket,
+    goBsc,
     openExport,
     goBlogList,
     openPwaInstall,
@@ -118,6 +119,12 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
     goBucket();
   };
 
+  // PR #90 — 🧭 Personal BSC 독립 UI(`?view=bsc` · `/bsc.html`)
+  const onBsc = () => {
+    closeMore();
+    goBsc();
+  };
+
   const onExport = () => {
     closeMore();
     diary.flush();
@@ -165,9 +172,13 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
   const showBlog = view !== 'blog' && view !== 'write';
   const showAnnual = !!onOpenAnnualReview;
   const showBucket = view !== 'bucket';
-  const hasRecordGroup = showPast || showTimesheetManage || showBlog || showAnnual || showBucket;
+  const showBsc = view !== 'bsc';
+  const hasRecordGroup = showPast || showTimesheetManage || showBlog || showAnnual || showBucket || showBsc;
 
   const recordTitle = t('moreGroupRecord') || '기록 · 이동';
+  /* PR #90 — 구버전 i18n 캐시(키 미등록)에서도 키 문자열 대신 기본 라벨로 보인다 */
+  const bscMenuRaw = t('bscMenu');
+  const bscMenuLabel = bscMenuRaw && bscMenuRaw !== 'bscMenu' ? bscMenuRaw : '🧭 Personal BSC';
   const shareTitle = t('moreGroupShare') || '공유 · 백업';
   const lookTitle = t('moreGroupLook') || '화면 · 감각';
   const appTitle = t('moreGroupApp') || '앱 · 계정';
@@ -238,6 +249,22 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                       ›
                     </span>
                   </button>
+                ) : null}
+                {showBsc ? (
+                  <a
+                    className="app-more-item"
+                    data-testid="more-bsc"
+                    href="bsc.html"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onBsc();
+                    }}
+                  >
+                    <span className="app-more-label">{bscMenuLabel}</span>
+                    <span className="app-more-chev" aria-hidden="true">
+                      ›
+                    </span>
+                  </a>
                 ) : null}
               </div>
             </section>
