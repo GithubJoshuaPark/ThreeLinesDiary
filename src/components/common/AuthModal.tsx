@@ -293,7 +293,9 @@ export default function AuthModal() {
             ? t('authDescForcedTimesheet')
             : authReason === 'bucket'
               ? t('authDescForcedBucket')
-              : t('authDescForced')}
+              : authReason === 'bsc'
+                ? t('authDescForcedBsc')
+                : t('authDescForced')}
         </p>
 
         <div className={`auth-seg${isReset ? ' hidden' : ''}`} id="authSeg" role="tablist">

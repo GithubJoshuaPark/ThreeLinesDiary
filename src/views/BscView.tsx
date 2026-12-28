@@ -1,0 +1,1491 @@
+/**
+ * 🧭 Personal BSC — 독립 UI (PR #90)
+ *
+ *  · 라우트: `?view=bsc` · `/bsc.html` (routing.ts · App.tsx lazy 청크 · MoreSheet `🧭 Personal BSC`).
+ *  · 로그인 사용자 전용 가드 — BucketView · TimesheetView 와 동일한 `AuthModal(forced: true)` 패턴(reason `bsc`).
+ *  · 저장소: PR #89 `src/lib/bscStore.ts` — 전용 IndexedDB `tld_bsc_v1` (`meta`·`templates`·`containers`·`objectives`·`reviews`).
+ *      - 로그인 확인 시 로컬을 먼저 그리고 `pullPbscFromFirestore(uid ?? undefined)` 로 원격 `pbsc/{uid}` 를 updatedAt 최신 우선으로 병합한다.
+ *      - 모든 CRUD 저장은 **① 로컬 먼저 → ② Firestore `pbsc/{uid}` push** — push 결과 `{ synced, reason }` 를
+ *        헤더의 동기화 칩(`동기화됨` / `오프라인(기기 보관)`)으로 정직하게 표시한다.
+ *  · 컨테이너 없음 / `+ 새 연도`: 중립 내장 프리셋 3종(`balanced-4` · `simple-3` · `blank`) 선택 카드 + 연도(`YYYY`)
+ *      → 1탭 생성(`instantiateContainerFromTemplate` + `putContainer` + `setActivePeriodKey`).
+ *  · 헤더: `← 세 줄 일기` · 연도 선택 드롭다운(`2027` 등 + `+ 새 연도`) · 동기화 상태 칩 · `그 해의 한 줄 전략(themeLine)` 인라인 편집.
+ *  · 관점(Perspective) 카드: 컨테이너 `perspectiveDefs[]` 순서대로 · `+ 관점 추가`(빈 캔버스 포함) ·
+ *      각 관점 `+ 목표 추가` 모달(제목 ≤120 · 측정 방식 `신호등`/`수치`/`마일스톤` · 수치 대상값·단위·기준값 ·
+ *      버킷리스트 연결 체크박스 `bucketStore.listItems()` 다중 선택) · 수정 · 삭제 확인 1회.
+ *  · 분기 점검(`Q1`·`Q2`·`Q3`·`Q4`·`FY`): 1탭 신호등 토글(`🟢 순항`/`🟡 조정`/`🔴 멈춤`, 같은 신호를 다시 누르면 해제) ·
+ *      수치 목표의 현재 값 입력(`metrics[objectiveId]`) · 분기 한 줄 회고(`reflection`, ≤2000자) 저장.
+ *  · 공개 저장소 원칙: 개인 데이터 문자열 0건 — 모든 문구는 i18n(`bsc*`) 또는 중립 기본값이다.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ConfirmDialog from '../components/common/ConfirmDialog';
+import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import { useApp } from '../context/AppContext';
+import { useAuthContext } from '../context/AuthContext';
+import {
+  deleteObjective,
+  deleteObjectiveFromFirestore,
+  getUserRoot,
+  listContainers,
+  listObjectives,
+  listReviews,
+  listTemplates,
+  pullPbscFromFirestore,
+  pushContainerToFirestore,
+  pushObjectiveToFirestore,
+  pushPbscDocument,
+  pushReviewToFirestore,
+  putContainer,
+  putObjective,
+  putReview,
+  setActivePeriodKey,
+  type BscSyncResult,
+} from '../lib/bscStore';
+import { getBuiltInTemplate, instantiateContainerFromTemplate } from '../lib/bscTemplates';
+import { listBucketItems } from '../lib/bucketStore';
+import {
+  BSC_REVIEW_QUARTERS,
+  BSC_SIGNALS,
+  isValidPeriodKey,
+  normalizeBscDueDate,
+  type BscContainer,
+  type BscMeasureType,
+  type BscObjective,
+  type BscObjectiveTarget,
+  type BscPerspectiveDef,
+  type BscReview,
+  type BscReviewQuarter,
+  type BscSignal,
+  type BscTemplate,
+  type BscUserRoot,
+} from '../types/bsc';
+import type { BucketItem } from '../types/bucket';
+import '../styles/bsc.css';
+
+type Phase = 'checking' | 'locked' | 'ready';
+
+const OBJ_TITLE_MAX = 120;
+const PERSP_TITLE_MAX = 60;
+const THEME_LINE_MAX = 200;
+const REFLECTION_MAX = 2000;
+const NEW_YEAR_OPTION = '__new__';
+const SELECTED_TEMPLATE_DEFAULT = 'balanced-4';
+
+const SIGNAL_META: Record<BscSignal, { labelKey: string; fallback: string }> = {
+  on_track: { labelKey: 'bscSignalOnTrack', fallback: '🟢 순항' },
+  adjust: { labelKey: 'bscSignalAdjust', fallback: '🟡 조정' },
+  paused: { labelKey: 'bscSignalPaused', fallback: '🔴 멈춤' },
+};
+
+const MEASURE_META: Record<BscMeasureType, { labelKey: string; fallback: string }> = {
+  signal: { labelKey: 'bscMeasureSignal', fallback: '신호등' },
+  metric: { labelKey: 'bscMeasureMetric', fallback: '수치' },
+  milestone: { labelKey: 'bscMeasureMilestone', fallback: '마일스톤' },
+};
+
+interface ObjectiveDraftState {
+  id?: string;
+  perspectiveKey: string;
+  title: string;
+  measureType: BscMeasureType;
+  unit: string;
+  targetValue: string;
+  baseline: string;
+  dueDate: string;
+  linkedBucketIds: string[];
+}
+
+/** 새 연도 기본값 — 현재 연도 + 1부터 비어 있는 첫 연도(YYYY) */
+function nextFreeYear(containers: BscContainer[]): string {
+  const taken = new Set(containers.map((c) => c.periodKey));
+  let year = new Date().getFullYear() + 1;
+  while (taken.has(String(year))) year += 1;
+  return String(year);
+}
+
+/** 컨테이너의 기본 분기 — 올해면 현재 분기, 다른 해면 Q1 */
+function defaultQuarterFor(periodKey: string): BscReviewQuarter {
+  const now = new Date();
+  if (periodKey === String(now.getFullYear())) {
+    const idx = Math.min(3, Math.max(0, Math.floor(now.getMonth() / 3)));
+    return BSC_REVIEW_QUARTERS[idx];
+  }
+  return 'Q1';
+}
+
+function pickActiveKey(
+  root: BscUserRoot,
+  containers: BscContainer[],
+  preferred: string | null,
+): string | null {
+  if (preferred && containers.some((c) => c.periodKey === preferred)) return preferred;
+  if (root.activePeriodKey && containers.some((c) => c.periodKey === root.activePeriodKey)) {
+    return root.activePeriodKey;
+  }
+  if (containers.length > 0) return containers[0].periodKey;
+  return null;
+}
+
+function parseOptionalNumber(v: string): number | null {
+  const s = v.trim();
+  if (s === '') return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function formatNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+}
+
+/** 수치 목표의 분기 현재 값 입력 — blur(또는 Enter) 시 커밋 */
+function MetricValueInput({
+  value,
+  unit,
+  ariaLabel,
+  testId,
+  onCommit,
+}: {
+  value: number | null | undefined;
+  unit: string;
+  ariaLabel: string;
+  testId: string;
+  onCommit: (raw: string) => void;
+}) {
+  const [text, setText] = useState(value === null || value === undefined ? '' : String(value));
+  useEffect(() => {
+    setText(value === null || value === undefined ? '' : String(value));
+  }, [value]);
+  const commit = () => {
+    const s = text.trim();
+    if (s === '' || Number.isFinite(Number(s))) onCommit(text);
+    else onCommit('');
+  };
+  return (
+    <span className="bs-metric-wrap">
+      <input
+        type="number"
+        inputMode="decimal"
+        step="any"
+        className="bs-input bs-metric-input"
+        data-testid={testId}
+        aria-label={ariaLabel}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      {unit ? <span className="bs-metric-unit">{unit}</span> : null}
+    </span>
+  );
+}
+
+export default function BscView() {
+  const { goDiary, openMore, isMoreOpen, openAuth, authForced, showToast, t } = useApp();
+  const auth = useAuthContext();
+  const uid = auth.user?.uid || null;
+
+  const tr = useCallback(
+    (key: string, fallback: string): string => {
+      const v = t(key);
+      return v && v !== key ? v : fallback;
+    },
+    [t],
+  );
+
+  const [phase, setPhase] = useState<Phase>('checking');
+  const [loaded, setLoaded] = useState(false);
+
+  const [containers, setContainers] = useState<BscContainer[]>([]);
+  const [templates, setTemplates] = useState<BscTemplate[]>([]);
+  const [objectives, setObjectives] = useState<BscObjective[]>([]);
+  const [reviews, setReviews] = useState<BscReview[]>([]);
+  const [buckets, setBuckets] = useState<BucketItem[]>([]);
+
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newYear, setNewYear] = useState<string>(() => String(new Date().getFullYear() + 1));
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(SELECTED_TEMPLATE_DEFAULT);
+
+  const [themeDraft, setThemeDraft] = useState('');
+  const [quarter, setQuarter] = useState<BscReviewQuarter>('Q1');
+  const [reflectionDraft, setReflectionDraft] = useState('');
+
+  const [syncState, setSyncState] = useState<BscSyncResult | null>(null);
+
+  const [objModal, setObjModal] = useState<ObjectiveDraftState | null>(null);
+  const [objError, setObjError] = useState('');
+  const [perspModal, setPerspModal] = useState(false);
+  const [perspTitle, setPerspTitle] = useState('');
+  const [perspError, setPerspError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<BscObjective | null>(null);
+
+  const activeKeyRef = useRef<string | null>(null);
+  activeKeyRef.current = activeKey;
+  const quarterRef = useRef<BscReviewQuarter>(quarter);
+  quarterRef.current = quarter;
+  const manualCreateRef = useRef(false);
+
+  /* ── 로그인 전용 가드 — WriteView · TimesheetView · BucketView 와 동일한 패턴 ── */
+  useEffect(() => {
+    if (!auth.state.ready) return;
+    if (!uid) {
+      setPhase('locked');
+      setLoaded(false);
+      if (!authForced) openAuth({ forced: true, reason: 'bsc' });
+      return;
+    }
+    setPhase('ready');
+  }, [auth.state.ready, uid, authForced, openAuth]);
+
+  const loadPeriodData = useCallback(async (key: string, q?: BscReviewQuarter) => {
+    const targetQ = q ?? quarterRef.current;
+    const [objs, revs] = await Promise.all([listObjectives(key), listReviews(key)]);
+    setObjectives(objs);
+    setReviews(revs);
+    setReflectionDraft(revs.find((r) => r.quarter === targetQ)?.reflection ?? '');
+  }, []);
+
+  /* ── 부트: 로컬 즉시 표시 → pullPbscFromFirestore(uid ?? undefined) 원격 병합 반영 ── */
+  useEffect(() => {
+    if (phase !== 'ready' || !uid) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [root, conts, tpls, bks] = await Promise.all([
+          getUserRoot(),
+          listContainers(),
+          listTemplates(),
+          listBucketItems({}).catch(() => [] as BucketItem[]),
+        ]);
+        if (cancelled) return;
+        setTemplates(tpls);
+        setBuckets(bks);
+        setContainers(conts);
+        const key = pickActiveKey(root, conts, activeKeyRef.current);
+        setActiveKey(key);
+        if (key) {
+          const q = defaultQuarterFor(key);
+          setQuarter(q);
+          await loadPeriodData(key, q);
+          setCreating(false);
+        } else {
+          setCreating(true);
+        }
+        setLoaded(true);
+      } catch {
+        if (!cancelled) setLoaded(true);
+      }
+      if (cancelled) return;
+
+      const res = await pullPbscFromFirestore(uid ?? undefined);
+      if (cancelled) return;
+      setSyncState(res);
+      try {
+        const [root2, conts2, bks2] = await Promise.all([
+          getUserRoot(),
+          listContainers(),
+          listBucketItems({}).catch(() => [] as BucketItem[]),
+        ]);
+        if (cancelled) return;
+        setContainers(conts2);
+        setBuckets(bks2);
+        if (manualCreateRef.current) return;
+        const key2 = pickActiveKey(root2, conts2, activeKeyRef.current);
+        if (key2) {
+          const q2 = key2 === activeKeyRef.current ? quarterRef.current : defaultQuarterFor(key2);
+          setActiveKey(key2);
+          setQuarter(q2);
+          setCreating(false);
+          await loadPeriodData(key2, q2);
+        } else {
+          setActiveKey(null);
+          setCreating(true);
+        }
+      } catch {
+        /* 원격 병합 후 재읽기 실패는 무시 — 로컬 표시는 그대로 */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, uid, loadPeriodData]);
+
+  /* ── 한 줄 전략(themeLine) 초안 — 컨테이너가 바뀔 때만 채운다 ── */
+  const activeContainer = useMemo(
+    () => containers.find((c) => c.periodKey === activeKey) ?? null,
+    [containers, activeKey],
+  );
+  useEffect(() => {
+    setThemeDraft(activeContainer?.themeLine ?? '');
+  }, [activeContainer]);
+
+  const activeReview = useMemo(
+    () => reviews.find((r) => r.quarter === quarter) ?? null,
+    [reviews, quarter],
+  );
+
+  /* ── 연도 전환 ── */
+  const selectPeriod = useCallback(
+    async (key: string) => {
+      if (!isValidPeriodKey(key)) return;
+      manualCreateRef.current = false;
+      setCreating(false);
+      setActiveKey(key);
+      const q = defaultQuarterFor(key);
+      setQuarter(q);
+      await setActivePeriodKey(key).catch(() => undefined);
+      await loadPeriodData(key, q);
+      const res = await pushPbscDocument(uid ?? undefined).catch(
+        () => ({ synced: false, reason: 'error' }) as BscSyncResult,
+      );
+      setSyncState(res);
+    },
+    [loadPeriodData, uid],
+  );
+
+  const onSelectYear = useCallback(
+    (value: string) => {
+      if (value === NEW_YEAR_OPTION) {
+        manualCreateRef.current = true;
+        setCreating(true);
+        setPerspModal(false);
+        setObjModal(null);
+        setNewYear(nextFreeYear(containers));
+        setSelectedTemplateId(SELECTED_TEMPLATE_DEFAULT);
+        return;
+      }
+      void selectPeriod(value);
+    },
+    [containers, selectPeriod],
+  );
+
+  const cancelNewYear = useCallback(() => {
+    manualCreateRef.current = false;
+    if (activeKey && containers.some((c) => c.periodKey === activeKey)) setCreating(false);
+  }, [activeKey, containers]);
+
+  /* ── 새 연도 만들기 — 템플릿 선택 카드 → 1탭 생성 ── */
+  const createContainer = useCallback(async () => {
+    const year = newYear.trim();
+    if (!isValidPeriodKey(year)) {
+      showToast(tr('bscYearInvalid', '연도는 1900~2200 사이의 네 자리 숫자여야 해요.'), { type: 'error' });
+      return;
+    }
+    if (containers.some((c) => c.periodKey === year)) {
+      showToast(
+        tr('bscYearExists', '{{year}}년 컨테이너가 이미 있어요.').replace('{{year}}', year),
+        { type: 'error' },
+      );
+      return;
+    }
+    const tpl = templates.find((x) => x.id === selectedTemplateId) || getBuiltInTemplate(selectedTemplateId);
+    if (!tpl) return;
+    try {
+      const inst = instantiateContainerFromTemplate(tpl, year);
+      const saved = await putContainer({
+        periodKey: inst.periodKey,
+        title: inst.title,
+        themeLine: inst.themeLine,
+        cycleRule: inst.cycleRule,
+        perspectiveDefs: inst.perspectiveDefs,
+        sourceTemplateId: inst.sourceTemplateId,
+        status: inst.status,
+      });
+      await setActivePeriodKey(year);
+      const res = await pushContainerToFirestore(saved, uid ?? undefined);
+      const rootRes = await pushPbscDocument(uid ?? undefined);
+      setSyncState(res.synced ? res : rootRes);
+      manualCreateRef.current = false;
+      const conts = await listContainers();
+      setContainers(conts);
+      setActiveKey(year);
+      setCreating(false);
+      const q = defaultQuarterFor(year);
+      setQuarter(q);
+      await loadPeriodData(year, q);
+      showToast(
+        tr('bscCreatedToast', '{{year}} Personal BSC를 시작했어요').replace('{{year}}', year),
+        { type: 'success' },
+      );
+    } catch {
+      showToast(tr('bscCreateFailedToast', '새 연도를 만들지 못했어요.'), { type: 'error' });
+    }
+  }, [newYear, containers, templates, selectedTemplateId, uid, loadPeriodData, showToast, tr]);
+
+  /* ── 한 줄 전략 저장 ── */
+  const saveThemeLine = useCallback(async () => {
+    if (!activeKey || !activeContainer) return;
+    const next = themeDraft.trim().slice(0, THEME_LINE_MAX);
+    try {
+      const saved = await putContainer({ periodKey: activeKey, themeLine: next });
+      setContainers((prev) => prev.map((c) => (c.periodKey === saved.periodKey ? saved : c)));
+      const res = await pushContainerToFirestore(saved, uid ?? undefined);
+      setSyncState(res);
+      showToast(tr('bscThemeLineSavedToast', '한 줄 전략을 저장했어요'), { type: 'success' });
+    } catch {
+      showToast(tr('bscThemeLineSaveFailedToast', '저장하지 못했어요'), { type: 'error' });
+    }
+  }, [activeKey, activeContainer, themeDraft, uid, showToast, tr]);
+
+  /* ── 관점 추가 ── */
+  const openAddPerspective = () => {
+    setPerspTitle('');
+    setPerspError('');
+    setPerspModal(true);
+  };
+  const savePerspective = useCallback(async () => {
+    if (!activeContainer) return;
+    const title = perspTitle.trim().slice(0, PERSP_TITLE_MAX);
+    if (!title) {
+      setPerspError(tr('bscPerspectiveTitleRequired', '관점 이름을 적어 주세요.'));
+      return;
+    }
+    const defs = activeContainer.perspectiveDefs.slice();
+    const keys = new Set(defs.map((d) => d.key));
+    let n = defs.length;
+    let key = `p-${n}`;
+    while (keys.has(key)) {
+      n += 1;
+      key = `p-${n}`;
+    }
+    const nextDefs: BscPerspectiveDef[] = [
+      ...defs,
+      { key, title, titleKey: '', desc: '', descKey: '', order: defs.length },
+    ];
+    try {
+      const saved = await putContainer({
+        periodKey: activeContainer.periodKey,
+        perspectiveDefs: nextDefs,
+      });
+      setContainers((prev) => prev.map((c) => (c.periodKey === saved.periodKey ? saved : c)));
+      const res = await pushContainerToFirestore(saved, uid ?? undefined);
+      setSyncState(res);
+      setPerspModal(false);
+      setPerspError('');
+      showToast(tr('bscPerspectiveAddedToast', '관점을 추가했어요'), { type: 'success' });
+    } catch {
+      showToast(tr('bscPerspectiveAddFailedToast', '관점을 추가하지 못했어요'), { type: 'error' });
+    }
+  }, [activeContainer, perspTitle, uid, showToast, tr]);
+
+  /* ── 목표 추가/수정 모달 ── */
+  const openAddObjective = (perspectiveKey: string) => {
+    setObjError('');
+    setObjModal({
+      perspectiveKey,
+      title: '',
+      measureType: 'signal',
+      unit: '',
+      targetValue: '',
+      baseline: '',
+      dueDate: '',
+      linkedBucketIds: [],
+    });
+  };
+  const openEditObjective = (obj: BscObjective) => {
+    setObjError('');
+    setObjModal({
+      id: obj.id,
+      perspectiveKey: obj.perspectiveKey,
+      title: obj.title,
+      measureType: obj.measureType,
+      unit: obj.target?.unit ?? '',
+      targetValue: obj.target && obj.target.value !== null ? String(obj.target.value) : '',
+      baseline:
+        obj.target && obj.target.baseline !== null && obj.target.baseline !== undefined
+          ? String(obj.target.baseline)
+          : '',
+      dueDate: obj.target?.dueDate ?? '',
+      linkedBucketIds: obj.linkedBucketIds.slice(),
+    });
+  };
+  const toggleBucketLink = (bucketId: string) => {
+    setObjModal((prev) => {
+      if (!prev) return prev;
+      const has = prev.linkedBucketIds.includes(bucketId);
+      return {
+        ...prev,
+        linkedBucketIds: has
+          ? prev.linkedBucketIds.filter((x) => x !== bucketId)
+          : [...prev.linkedBucketIds, bucketId],
+      };
+    });
+  };
+  const saveObjective = useCallback(async () => {
+    if (!objModal || !activeKey) return;
+    const title = objModal.title.trim().slice(0, OBJ_TITLE_MAX);
+    if (!title) {
+      setObjError(tr('bscObjectiveTitleRequired', '목표 제목을 적어 주세요.'));
+      return;
+    }
+    if (
+      objModal.measureType === 'milestone' &&
+      objModal.dueDate.trim() !== '' &&
+      normalizeBscDueDate(objModal.dueDate) === ''
+    ) {
+      setObjError(
+        tr('bscMilestoneDueInvalid', '목표 시점은 YYYY · YYYY-MM · YYYY-MM-DD 형식이어야 해요.'),
+      );
+      return;
+    }
+    let target: Partial<BscObjectiveTarget> | null = null;
+    if (objModal.measureType === 'metric') {
+      target = {
+        value: parseOptionalNumber(objModal.targetValue),
+        baseline: parseOptionalNumber(objModal.baseline),
+        unit: objModal.unit.trim().slice(0, 40),
+        direction: null,
+        dueDate: '',
+        note: '',
+      };
+    } else if (objModal.measureType === 'milestone') {
+      target = {
+        value: null,
+        baseline: null,
+        unit: '',
+        direction: null,
+        dueDate: normalizeBscDueDate(objModal.dueDate),
+        note: '',
+      };
+    }
+    try {
+      const saved = await putObjective({
+        id: objModal.id,
+        periodKey: activeKey,
+        perspectiveKey: objModal.perspectiveKey,
+        title,
+        measureType: objModal.measureType,
+        target,
+        linkedBucketIds: objModal.linkedBucketIds,
+      });
+      const res = await pushObjectiveToFirestore(saved, uid ?? undefined);
+      setSyncState(res);
+      setObjModal(null);
+      setObjError('');
+      setObjectives(await listObjectives(activeKey));
+      showToast(tr('bscObjectiveSavedToast', '목표를 저장했어요'), { type: 'success' });
+    } catch {
+      showToast(tr('bscObjectiveSaveFailedToast', '목표를 저장하지 못했어요'), { type: 'error' });
+    }
+  }, [objModal, activeKey, uid, showToast, tr]);
+
+  const confirmDeleteObjective = useCallback(async () => {
+    const target = deleteTarget;
+    if (!target) return;
+    setDeleteTarget(null);
+    try {
+      await deleteObjective(target.id);
+      const res = await deleteObjectiveFromFirestore(target.periodKey, target.id, uid ?? undefined);
+      setSyncState(res);
+      if (activeKey) setObjectives(await listObjectives(activeKey));
+      showToast(tr('bscObjectiveDeletedToast', '목표를 삭제했어요'), { type: 'success' });
+    } catch {
+      showToast(tr('bscObjectiveDeleteFailedToast', '목표를 삭제하지 못했어요'), { type: 'error' });
+    }
+  }, [deleteTarget, activeKey, uid, showToast, tr]);
+
+  /* ── 분기 점검 — 신호 토글 · 수치 현재 값 · 회고 저장 ── */
+  const reviewKeyNow = activeKey ? `${activeKey}-${quarter}` : '';
+
+  const selectQuarter = useCallback(
+    (q: BscReviewQuarter) => {
+      setQuarter(q);
+      setReflectionDraft(reviews.find((r) => r.quarter === q)?.reflection ?? '');
+    },
+    [reviews],
+  );
+
+  const toggleSignal = useCallback(
+    async (objectiveId: string, signal: BscSignal) => {
+      if (!activeKey) return;
+      const cur = activeReview?.signals?.[objectiveId] ?? null;
+      const next = cur === signal ? null : signal;
+      try {
+        const saved = await putReview({ reviewKey: reviewKeyNow, signals: { [objectiveId]: next } });
+        setReviews((prev) => [...prev.filter((r) => r.id !== saved.id), saved]);
+        const res = await pushReviewToFirestore(saved, uid ?? undefined);
+        setSyncState(res);
+      } catch {
+        showToast(tr('bscObjectiveSaveFailedToast', '저장하지 못했어요'), { type: 'error' });
+      }
+    },
+    [activeKey, activeReview, reviewKeyNow, uid, showToast, tr],
+  );
+
+  const commitMetric = useCallback(
+    async (objectiveId: string, raw: string) => {
+      if (!activeKey) return;
+      const value = parseOptionalNumber(raw);
+      const cur = activeReview?.metrics?.[objectiveId] ?? null;
+      if (cur === value) return;
+      try {
+        const saved = await putReview({ reviewKey: reviewKeyNow, metrics: { [objectiveId]: value } });
+        setReviews((prev) => [...prev.filter((r) => r.id !== saved.id), saved]);
+        const res = await pushReviewToFirestore(saved, uid ?? undefined);
+        setSyncState(res);
+      } catch {
+        showToast(tr('bscObjectiveSaveFailedToast', '저장하지 못했어요'), { type: 'error' });
+      }
+    },
+    [activeKey, activeReview, reviewKeyNow, uid, showToast, tr],
+  );
+
+  const saveReflection = useCallback(async () => {
+    if (!activeKey) return;
+    try {
+      const text = reflectionDraft.slice(0, REFLECTION_MAX);
+      const saved = await putReview({ reviewKey: reviewKeyNow, reflection: text });
+      setReviews((prev) => [...prev.filter((r) => r.id !== saved.id), saved]);
+      setReflectionDraft(saved.reflection);
+      const res = await pushReviewToFirestore(saved, uid ?? undefined);
+      setSyncState(res);
+      showToast(tr('bscReflectionSavedToast', '분기 회고를 저장했어요'), { type: 'success' });
+    } catch {
+      showToast(tr('bscReflectionSaveFailedToast', '회고를 저장하지 못했어요'), { type: 'error' });
+    }
+  }, [activeKey, reflectionDraft, reviewKeyNow, uid, showToast, tr]);
+
+  /* ── 표시 도우미 ── */
+  const templateLabel = useCallback(
+    (tpl: BscTemplate): string => {
+      if (tpl.titleKey) {
+        const v = t(tpl.titleKey);
+        if (v && v !== tpl.titleKey) return v;
+      }
+      return tpl.defaultTitle || tpl.id;
+    },
+    [t],
+  );
+  const templateDesc = useCallback(
+    (tpl: BscTemplate): string => {
+      if (tpl.descKey) {
+        const v = t(tpl.descKey);
+        if (v && v !== tpl.descKey) return v;
+      }
+      return tpl.defaultDesc;
+    },
+    [t],
+  );
+  const perspLabel = useCallback(
+    (def: BscPerspectiveDef): string => {
+      if (def.titleKey) {
+        const v = t(def.titleKey);
+        if (v && v !== def.titleKey) return v;
+      }
+      return def.title || def.key;
+    },
+    [t],
+  );
+  const perspDesc = useCallback(
+    (def: BscPerspectiveDef): string => {
+      if (def.descKey) {
+        const v = t(def.descKey);
+        if (v && v !== def.descKey) return v;
+      }
+      return def.desc;
+    },
+    [t],
+  );
+
+  const syncChipText = !syncState
+    ? tr('bscSyncChecking', '동기화 확인 중…')
+    : syncState.synced
+      ? tr('bscSyncSynced', '동기화됨')
+      : tr('bscSyncOffline', '오프라인(기기 보관)');
+
+  const showBody = phase === 'ready' && !!uid && loaded;
+  const perspectiveDefs = activeContainer?.perspectiveDefs ?? [];
+
+  return (
+    <section
+      className="bs-view"
+      data-testid="bsc-view"
+      data-phase={phase}
+      data-ready={showBody ? '1' : '0'}
+      aria-label={tr('bscTitle', 'Personal BSC')}
+    >
+      <header className="bs-head">
+        <div className="bs-head-top">
+          <a
+            className="bs-btn bs-back"
+            href="./"
+            data-testid="bsc-back"
+            onClick={(event) => {
+              event.preventDefault();
+              goDiary();
+            }}
+          >
+            {tr('bscBackDiary', '← 세 줄 일기')}
+          </a>
+          <span className="bs-head-title" data-testid="bsc-title" title={tr('bscTitle', 'Personal BSC')}>
+            {tr('bscTitle', 'Personal BSC')}
+          </span>
+          {phase === 'ready' ? (
+            <select
+              className="bs-btn bs-year-select"
+              data-testid="bsc-year-select"
+              aria-label={tr('bscYearSelectAria', '연도 선택')}
+              value={creating ? NEW_YEAR_OPTION : activeKey ?? NEW_YEAR_OPTION}
+              onChange={(event) => onSelectYear(event.target.value)}
+            >
+              {containers.map((c) => (
+                <option key={c.periodKey} value={c.periodKey}>
+                  {c.periodKey}
+                </option>
+              ))}
+              <option value={NEW_YEAR_OPTION}>{tr('bscNewYearOption', '+ 새 연도')}</option>
+            </select>
+          ) : null}
+          <button
+            type="button"
+            className="more-menu-btn prj-btn"
+            data-testid="more-btn"
+            aria-label={t('more') || '더보기'}
+            aria-haspopup="dialog"
+            aria-expanded={isMoreOpen}
+            onClick={openMore}
+          >
+            <MoreDotsIcon />
+          </button>
+        </div>
+        {phase === 'ready' ? (
+          <div className="bs-head-sub">
+            <span
+              className={`bs-sync-chip${syncState?.synced ? ' is-synced' : syncState ? ' is-offline' : ''}`}
+              data-testid="bsc-sync-chip"
+              data-synced={syncState ? (syncState.synced ? '1' : '0') : ''}
+              data-reason={syncState?.reason || ''}
+              role="status"
+            >
+              {syncChipText}
+            </span>
+          </div>
+        ) : null}
+      </header>
+
+      {phase === 'checking' ? (
+        <p className="bs-loading" role="status" data-testid="bsc-checking">
+          {tr('bscChecking', '로그인을 확인하는 중…')}
+        </p>
+      ) : null}
+
+      {phase === 'locked' ? (
+        <div className="bs-locked" data-testid="bsc-locked">
+          <p className="bs-locked-ico" aria-hidden="true">
+            🔒
+          </p>
+          <h2 className="bs-locked-title">{tr('bscTitle', 'Personal BSC')}</h2>
+          <p className="bs-locked-desc">
+            {tr('bscLoginRequired', 'Personal BSC는 로그인한 사용자만 볼 수 있어요.')}
+          </p>
+          <button
+            type="button"
+            className="bs-btn bs-primary-btn"
+            data-testid="bsc-login-btn"
+            onClick={() => openAuth({ forced: true, reason: 'bsc' })}
+          >
+            {t('timesheetLoginBtn') || '로그인'}
+          </button>
+        </div>
+      ) : null}
+
+      {phase === 'ready' && !loaded ? (
+        <p className="bs-loading" role="status" data-testid="bsc-body-loading">
+          {tr('bscLoading', '불러오는 중…')}
+        </p>
+      ) : null}
+
+      {showBody ? (
+        <div className="bs-body" data-testid="bsc-body">
+          {creating || !activeContainer ? (
+            /* ── 템플릿 선택 → 새 연도 만들기 ── */
+            <div className="bs-card bs-chooser" data-testid="bsc-template-chooser">
+              <h2 className="bs-card-title">{tr('bscTemplateTitle', '새 연도 시작하기')}</h2>
+              <p className="bs-card-hint">
+                {tr('bscTemplateHint', '관점 원형을 고르고 시작 연도를 정하세요.')}
+              </p>
+
+              <label className="bs-field">
+                <span className="bs-field-label">{tr('bscYearLabel', '연도')}</span>
+                <input
+                  className="bs-input bs-year-input"
+                  data-testid="bsc-new-year"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={4}
+                  value={newYear}
+                  aria-label={tr('bscYearInputAria', '새 연도 (YYYY)')}
+                  onChange={(event) => setNewYear(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                />
+              </label>
+
+              <div
+                className="bs-tpl-list"
+                role="group"
+                aria-label={tr('bscTemplateAria', '템플릿 선택')}
+                data-testid="bsc-template-list"
+              >
+                {templates.map((tpl) => {
+                  const active = selectedTemplateId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className={`bs-btn bs-tpl-card${active ? ' is-active' : ''}`}
+                      data-testid={`bsc-template-${tpl.id}`}
+                      data-template={tpl.id}
+                      data-selected={active ? '1' : '0'}
+                      aria-pressed={active}
+                      onClick={() => setSelectedTemplateId(tpl.id)}
+                    >
+                      <span className="bs-tpl-name">{templateLabel(tpl)}</span>
+                      <span className="bs-tpl-desc">{templateDesc(tpl)}</span>
+                      <span className="bs-tpl-count">
+                        {tr('bscTemplateCount', '관점 {{count}}개').replace(
+                          '{{count}}',
+                          String(tpl.perspectiveDefs.length),
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="bs-chooser-actions">
+                {activeKey && containers.length > 0 ? (
+                  <button
+                    type="button"
+                    className="bs-btn bs-ghost-btn"
+                    data-testid="bsc-cancel-new-year"
+                    onClick={cancelNewYear}
+                  >
+                    {tr('bscCancelNewYear', '취소')}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="bs-btn bs-primary-btn"
+                  data-testid="bsc-create-start"
+                  disabled={!selectedTemplateId}
+                  onClick={() => void createContainer()}
+                >
+                  {tr('bscCreateBtn', '{{year}} 시작하기').replace('{{year}}', newYear || '____')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* ── 그 해의 한 줄 전략 ── */}
+              <div className="bs-card bs-theme-card">
+                <label className="bs-field">
+                  <span className="bs-field-label">{tr('bscThemeLineLabel', '한 해의 한 줄 전략')}</span>
+                  <div className="bs-theme-row">
+                    <input
+                      className="bs-input bs-theme-input"
+                      data-testid="bsc-theme-input"
+                      type="text"
+                      maxLength={THEME_LINE_MAX}
+                      value={themeDraft}
+                      placeholder={tr(
+                        'bscThemeLinePlaceholder',
+                        '올해를 한 문장으로 — 예: 매일 조금씩, 꾸준히',
+                      )}
+                      onChange={(event) => setThemeDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void saveThemeLine();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="bs-btn bs-primary-btn bs-theme-save"
+                      data-testid="bsc-theme-save"
+                      onClick={() => void saveThemeLine()}
+                    >
+                      {tr('bscThemeLineSave', '저장')}
+                    </button>
+                  </div>
+                </label>
+              </div>
+
+              {/* ── 관점 카드 ── */}
+              <div
+                className="bs-persp-list"
+                data-testid="bsc-perspective-list"
+                aria-label={tr('bscPerspectivesAria', '관점')}
+              >
+                {perspectiveDefs.length === 0 ? (
+                  <div className="bs-card bs-empty-persp" data-testid="bsc-perspective-empty">
+                    <p className="bs-empty-desc">
+                      {tr('bscPerspectiveEmpty', '아직 관점이 없어요. 관점을 추가해 나만의 균형을 만들어 보세요.')}
+                    </p>
+                  </div>
+                ) : null}
+
+                {perspectiveDefs.map((def) => {
+                  const objs = objectives.filter((o) => o.perspectiveKey === def.key);
+                  const desc = perspDesc(def);
+                  return (
+                    <section
+                      key={def.key}
+                      className="bs-card bs-persp"
+                      data-testid={`bsc-perspective-${def.key}`}
+                      data-perspective={def.key}
+                      aria-label={perspLabel(def)}
+                    >
+                      <div className="bs-persp-head">
+                        <div className="bs-persp-head-text">
+                          <h3 className="bs-persp-title">{perspLabel(def)}</h3>
+                          {desc ? <p className="bs-persp-desc">{desc}</p> : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="bs-btn bs-add-chip"
+                          data-testid={`bsc-add-objective-${def.key}`}
+                          aria-label={
+                            tr('bscObjectiveAddAria', '{{perspective}} 관점에 목표 추가').replace(
+                              '{{perspective}}',
+                              perspLabel(def),
+                            )
+                          }
+                          onClick={() => openAddObjective(def.key)}
+                        >
+                          {tr('bscObjectiveAddBtn', '+ 목표 추가')}
+                        </button>
+                      </div>
+
+                      {objs.length === 0 ? (
+                        <p className="bs-obj-empty">{tr('bscObjectiveEmpty', '아직 목표가 없어요.')}</p>
+                      ) : (
+                        <ul className="bs-obj-list" role="list">
+                          {objs.map((obj) => {
+                            const mm = MEASURE_META[obj.measureType];
+                            const linked = obj.linkedBucketIds
+                              .map((id) => buckets.find((b) => b.id === id))
+                              .filter((b): b is BucketItem => !!b);
+                            const targetText =
+                              obj.measureType === 'metric' && obj.target
+                                ? tr('bscTargetSummaryMetric', '목표 {{value}}{{unit}}')
+                                    .replace(
+                                      '{{value}}',
+                                      obj.target.value !== null ? formatNumber(obj.target.value) : '—',
+                                    )
+                                    .replace('{{unit}}', obj.target.unit ? ' ' + obj.target.unit : '')
+                                : obj.measureType === 'milestone' && obj.target?.dueDate
+                                  ? tr('bscTargetSummaryMilestone', '~ {{date}}').replace(
+                                      '{{date}}',
+                                      obj.target.dueDate,
+                                    )
+                                  : '';
+                            return (
+                              <li
+                                key={obj.id}
+                                className="bs-obj-row"
+                                data-testid={`bsc-objective-${obj.id}`}
+                                data-objective={obj.id}
+                                data-measure-type={obj.measureType}
+                                data-title={obj.title}
+                              >
+                                <div className="bs-obj-main">
+                                  <span className="bs-obj-title">{obj.title || '—'}</span>
+                                  <span className="bs-obj-actions">
+                                    <button
+                                      type="button"
+                                      className="bs-btn bs-mini-btn"
+                                      data-testid={`bsc-obj-edit-${obj.id}`}
+                                      aria-label={tr('bscObjectiveEditAria', '{{title}} 목표 수정').replace(
+                                        '{{title}}',
+                                        obj.title || '—',
+                                      )}
+                                      onClick={() => openEditObjective(obj)}
+                                    >
+                                      {tr('bscEdit', '수정')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="bs-btn bs-mini-btn bs-danger-btn"
+                                      data-testid={`bsc-obj-delete-${obj.id}`}
+                                      aria-label={tr('bscObjectiveDeleteAria', '{{title}} 목표 삭제').replace(
+                                        '{{title}}',
+                                        obj.title || '—',
+                                      )}
+                                      onClick={() => setDeleteTarget(obj)}
+                                    >
+                                      {tr('bscDelete', '삭제')}
+                                    </button>
+                                  </span>
+                                </div>
+                                <div className="bs-obj-meta">
+                                  <span className="bs-chip" data-measure-type={obj.measureType}>
+                                    {tr(mm.labelKey, mm.fallback)}
+                                  </span>
+                                  {targetText ? <span className="bs-chip">{targetText}</span> : null}
+                                  {linked.length > 0 ? (
+                                    <span className="bs-linked-buckets" data-testid={`bsc-linked-${obj.id}`}>
+                                      <span className="bs-linked-prefix">
+                                        {tr('bscLinkedBucketPrefix', '연결')}
+                                      </span>
+                                      {linked.map((b) => (
+                                        <span key={b.id} className="bs-chip bs-bucket-chip">
+                                          {b.title || '—'}
+                                        </span>
+                                      ))}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+
+              <div className="bs-persp-add-row">
+                <button
+                  type="button"
+                  className="bs-btn bs-ghost-btn"
+                  data-testid="bsc-add-perspective"
+                  onClick={openAddPerspective}
+                >
+                  {tr('bscAddPerspective', '+ 관점 추가')}
+                </button>
+              </div>
+
+              {/* ── 분기 점검 (Q1 · Q2 · Q3 · Q4 · FY) ── */}
+              <section className="bs-card bs-review" data-testid="bsc-review" aria-label={tr('bscReviewTitle', '분기 점검')}>
+                <h2 className="bs-card-title">{tr('bscReviewTitle', '분기 점검')}</h2>
+                <div
+                  className="bs-q-tabs"
+                  role="tablist"
+                  aria-label={tr('bscQuarterAria', '분기 선택')}
+                >
+                  {BSC_REVIEW_QUARTERS.map((q) => {
+                    const active = quarter === q;
+                    return (
+                      <button
+                        key={q}
+                        type="button"
+                        role="tab"
+                        className={`bs-btn bs-q-tab${active ? ' is-active' : ''}`}
+                        data-testid={`bsc-quarter-${q}`}
+                        data-quarter={q}
+                        aria-selected={active}
+                        onClick={() => selectQuarter(q)}
+                      >
+                        {q}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {objectives.length === 0 ? (
+                  <p className="bs-empty-desc">
+                    {tr('bscReviewEmpty', '목표를 추가하면 분기마다 신호를 남길 수 있어요.')}
+                  </p>
+                ) : (
+                  <div className="bs-rev-list" role="list">
+                    {objectives.map((obj) => {
+                      const signal = activeReview?.signals?.[obj.id] ?? null;
+                      const metricValue = activeReview?.metrics?.[obj.id];
+                      const mm = MEASURE_META[obj.measureType];
+                      return (
+                        <div
+                          key={obj.id}
+                          className="bs-rev-row"
+                          role="listitem"
+                          data-testid={`bsc-review-row-${obj.id}`}
+                          data-objective={obj.id}
+                          data-measure-type={obj.measureType}
+                        >
+                          <div className="bs-rev-head">
+                            <span className="bs-rev-title">{obj.title || '—'}</span>
+                            <span className="bs-chip">{tr(mm.labelKey, mm.fallback)}</span>
+                          </div>
+                          <div
+                            className="bs-signals"
+                            role="group"
+                            aria-label={tr('bscSignalGroupAria', '{{title}} 신호등').replace(
+                              '{{title}}',
+                              obj.title || '—',
+                            )}
+                          >
+                            {BSC_SIGNALS.map((s) => {
+                              const meta = SIGNAL_META[s];
+                              const active = signal === s;
+                              return (
+                                <button
+                                  key={s}
+                                  type="button"
+                                  className={`bs-btn bs-signal-btn${active ? ' is-active' : ''}`}
+                                  data-signal={s}
+                                  data-testid={`bsc-signal-${obj.id}-${s}`}
+                                  aria-pressed={active}
+                                  aria-label={tr('bscSignalAria', '{{title}} · {{signal}}')
+                                    .replace('{{title}}', obj.title || '—')
+                                    .replace('{{signal}}', tr(meta.labelKey, meta.fallback))}
+                                  onClick={() => void toggleSignal(obj.id, s)}
+                                >
+                                  {tr(meta.labelKey, meta.fallback)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {obj.measureType === 'metric' ? (
+                            <label className="bs-metric-row">
+                              <span className="bs-metric-label">
+                                {quarter} {tr('bscMetricCurrentLabel', '현재 값')}
+                              </span>
+                              <MetricValueInput
+                                value={metricValue ?? null}
+                                unit={obj.target?.unit ?? ''}
+                                ariaLabel={tr('bscMetricCurrentAria', '{{title}} 현재 값').replace(
+                                  '{{title}}',
+                                  obj.title || '—',
+                                )}
+                                testId={`bsc-metric-${obj.id}`}
+                                onCommit={(raw) => void commitMetric(obj.id, raw)}
+                              />
+                            </label>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <label className="bs-field bs-reflection-field">
+                  <span className="bs-field-label">
+                    {quarter} {tr('bscReflectionLabel', '분기 한 줄 회고')}
+                    <span className="bs-char-count">
+                      {' '}
+                      {tr('bscReflectionCount', '{{count}}/2000').replace(
+                        '{{count}}',
+                        String(reflectionDraft.length),
+                      )}
+                    </span>
+                  </span>
+                  <textarea
+                    className="bs-textarea bs-reflection-input"
+                    data-testid="bsc-reflection-input"
+                    rows={3}
+                    maxLength={REFLECTION_MAX}
+                    value={reflectionDraft}
+                    placeholder={tr(
+                      'bscReflectionPlaceholder',
+                      '이번 분기에 무엇을 배웠고 무엇을 조정할까요?',
+                    )}
+                    onChange={(event) => setReflectionDraft(event.target.value)}
+                  />
+                </label>
+                <div className="bs-reflection-actions">
+                  <button
+                    type="button"
+                    className="bs-btn bs-primary-btn"
+                    data-testid="bsc-reflection-save"
+                    onClick={() => void saveReflection()}
+                  >
+                    {tr('bscReflectionSave', '회고 저장')}
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {/* ── 목표 추가/수정 모달 ── */}
+      {objModal ? (
+        <div
+          className="bs-modal-backdrop"
+          data-testid="bsc-objective-modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setObjModal(null);
+          }}
+        >
+          <section
+            className="bs-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              objModal.id
+                ? tr('bscObjectiveModalEdit', '목표 수정')
+                : tr('bscObjectiveModalAdd', '새 목표 추가')
+            }
+            data-testid="bsc-objective-modal"
+          >
+            <div className="bs-modal-head">
+              <h2 className="bs-modal-title">
+                {objModal.id
+                  ? tr('bscObjectiveModalEdit', '목표 수정')
+                  : tr('bscObjectiveModalAdd', '새 목표 추가')}
+              </h2>
+              <button
+                type="button"
+                className="bs-btn bs-modal-close"
+                data-testid="bsc-obj-cancel-x"
+                aria-label={t('close') || '닫기'}
+                onClick={() => setObjModal(null)}
+              >
+                {t('close') || '닫기'}
+              </button>
+            </div>
+
+            <label className="bs-field">
+              <span className="bs-field-label">{tr('bscObjectiveTitleLabel', '목표 제목 (최대 120자)')}</span>
+              <input
+                className="bs-input"
+                data-testid="bsc-obj-title"
+                type="text"
+                maxLength={OBJ_TITLE_MAX}
+                value={objModal.title}
+                placeholder={tr('bscObjectiveTitlePlaceholder', '이루고 싶은 목표 한 줄')}
+                onChange={(event) => setObjModal({ ...objModal, title: event.target.value })}
+              />
+            </label>
+
+            <div className="bs-field">
+              <span className="bs-field-label">{tr('bscMeasureLabel', '측정 방식')}</span>
+              <div className="bs-seg" role="tablist" aria-label={tr('bscMeasureLabel', '측정 방식')}>
+                {(['signal', 'metric', 'milestone'] as BscMeasureType[]).map((m) => {
+                  const mm = MEASURE_META[m];
+                  const active = objModal.measureType === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      role="tab"
+                      className={`bs-btn bs-seg-btn${active ? ' is-active' : ''}`}
+                      data-testid={`bsc-obj-measure-${m}`}
+                      data-measure-type={m}
+                      aria-selected={active}
+                      onClick={() => setObjModal({ ...objModal, measureType: m })}
+                    >
+                      {tr(mm.labelKey, mm.fallback)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {objModal.measureType === 'metric' ? (
+              <div className="bs-target-grid">
+                <label className="bs-field">
+                  <span className="bs-field-label">{tr('bscTargetValueLabel', '목표 수치')}</span>
+                  <input
+                    className="bs-input"
+                    data-testid="bsc-obj-target-value"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    value={objModal.targetValue}
+                    placeholder={tr('bscTargetValuePlaceholder', '예: 10')}
+                    onChange={(event) => setObjModal({ ...objModal, targetValue: event.target.value })}
+                  />
+                </label>
+                <label className="bs-field">
+                  <span className="bs-field-label">{tr('bscTargetUnitLabel', '단위')}</span>
+                  <input
+                    className="bs-input"
+                    data-testid="bsc-obj-unit"
+                    type="text"
+                    maxLength={40}
+                    value={objModal.unit}
+                    placeholder={tr('bscTargetUnitPlaceholder', '예: 회 · 권 · 시간')}
+                    onChange={(event) => setObjModal({ ...objModal, unit: event.target.value })}
+                  />
+                </label>
+                <label className="bs-field">
+                  <span className="bs-field-label">{tr('bscTargetBaselineLabel', '기준값 (선택)')}</span>
+                  <input
+                    className="bs-input"
+                    data-testid="bsc-obj-baseline"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    value={objModal.baseline}
+                    placeholder={tr('bscTargetBaselinePlaceholder', '지금 값')}
+                    onChange={(event) => setObjModal({ ...objModal, baseline: event.target.value })}
+                  />
+                </label>
+              </div>
+            ) : null}
+
+            {objModal.measureType === 'milestone' ? (
+              <label className="bs-field">
+                <span className="bs-field-label">
+                  {tr('bscMilestoneDueLabel', '목표 시점 (YYYY · YYYY-MM · YYYY-MM-DD)')}
+                </span>
+                <input
+                  className="bs-input"
+                  data-testid="bsc-obj-duedate"
+                  type="text"
+                  maxLength={10}
+                  value={objModal.dueDate}
+                  placeholder={tr('bscMilestoneDuePlaceholder', '예: 2027-06-30')}
+                  onChange={(event) => setObjModal({ ...objModal, dueDate: event.target.value })}
+                />
+              </label>
+            ) : null}
+
+            <div className="bs-field">
+              <span className="bs-field-label">{tr('bscBucketLinkLabel', '버킷리스트 연결')}</span>
+              {buckets.length === 0 ? (
+                <p className="bs-hint" data-testid="bsc-bucket-link-empty">
+                  {tr('bscBucketLinkEmpty', '버킷리스트에 항목을 추가하면 연결할 수 있어요')}
+                </p>
+              ) : (
+                <div
+                  className="bs-bucket-list"
+                  role="group"
+                  aria-label={tr('bscBucketLinkAria', '연결할 버킷리스트 항목 선택')}
+                  data-testid="bsc-bucket-link-list"
+                >
+                  {buckets.map((b) => {
+                    const checked = objModal.linkedBucketIds.includes(b.id);
+                    return (
+                      <label key={b.id} className="bs-bucket-item">
+                        <input
+                          type="checkbox"
+                          data-testid={`bsc-obj-bucket-${b.id}`}
+                          checked={checked}
+                          onChange={() => toggleBucketLink(b.id)}
+                        />
+                        <span className="bs-bucket-title">{b.title || '—'}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {objError ? (
+              <p className="bs-form-error" role="alert" data-testid="bsc-obj-error">
+                {objError}
+              </p>
+            ) : null}
+
+            <div className="bs-modal-actions">
+              <button
+                type="button"
+                className="bs-btn bs-ghost-btn"
+                data-testid="bsc-obj-cancel"
+                onClick={() => setObjModal(null)}
+              >
+                {tr('bscObjectiveCancel', '취소')}
+              </button>
+              <button
+                type="button"
+                className="bs-btn bs-primary-btn"
+                data-testid="bsc-obj-save"
+                onClick={() => void saveObjective()}
+              >
+                {tr('bscObjectiveSave', '저장')}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {/* ── 관점 추가 모달 ── */}
+      {perspModal ? (
+        <div
+          className="bs-modal-backdrop"
+          data-testid="bsc-perspective-modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPerspModal(false);
+          }}
+        >
+          <section
+            className="bs-modal bs-modal-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr('bscAddPerspectiveTitle', '새 관점 추가')}
+            data-testid="bsc-perspective-modal"
+          >
+            <div className="bs-modal-head">
+              <h2 className="bs-modal-title">{tr('bscAddPerspectiveTitle', '새 관점 추가')}</h2>
+              <button
+                type="button"
+                className="bs-btn bs-modal-close"
+                aria-label={t('close') || '닫기'}
+                onClick={() => setPerspModal(false)}
+              >
+                {t('close') || '닫기'}
+              </button>
+            </div>
+            <label className="bs-field">
+              <span className="bs-field-label">{tr('bscPerspectiveTitleLabel', '관점 이름')}</span>
+              <input
+                className="bs-input"
+                data-testid="bsc-persp-title"
+                type="text"
+                maxLength={PERSP_TITLE_MAX}
+                value={perspTitle}
+                placeholder={tr('bscPerspectiveTitlePlaceholder', '예: 관계와 공동체')}
+                onChange={(event) => setPerspTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void savePerspective();
+                  }
+                }}
+              />
+            </label>
+            {perspError ? (
+              <p className="bs-form-error" role="alert" data-testid="bsc-persp-error">
+                {perspError}
+              </p>
+            ) : null}
+            <div className="bs-modal-actions">
+              <button
+                type="button"
+                className="bs-btn bs-ghost-btn"
+                data-testid="bsc-persp-cancel"
+                onClick={() => setPerspModal(false)}
+              >
+                {tr('bscObjectiveCancel', '취소')}
+              </button>
+              <button
+                type="button"
+                className="bs-btn bs-primary-btn"
+                data-testid="bsc-persp-save"
+                onClick={() => void savePerspective()}
+              >
+                {tr('bscObjectiveSave', '저장')}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title={tr('bscObjectiveDeleteTitle', '이 목표를 삭제할까요?')}
+        message={
+          deleteTarget
+            ? `${deleteTarget.title || '—'} — ${tr(
+                'bscObjectiveDeleteMsg',
+                '삭제하면 되돌릴 수 없어요.',
+              )}`
+            : ''
+        }
+        confirmLabel={tr('bscDelete', '삭제')}
+        cancelLabel={tr('bscObjectiveCancel', '취소')}
+        danger
+        onConfirm={() => void confirmDeleteObjective()}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </section>
+  );
+}

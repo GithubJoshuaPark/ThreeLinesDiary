@@ -251,9 +251,12 @@ export function isBscTargetDirection(value: unknown): value is BscTargetDirectio
  *  · `metric`    → `value` · `unit` · `direction`
  *  · `milestone` → `dueDate` · `note`
  *  · 어느 유형이든 필요한 필드만 채우고 나머지는 빈 값으로 둔다.
+ *  · PR #90: `metric` 목표의 선택 기준값 `baseline`(없으면 null)을 추가한다.
  */
 export interface BscObjectiveTarget {
   value: number | null;
+  /** PR #90 — metric 목표의 기준값(선택, 없으면 null) */
+  baseline?: number | null;
   unit: string;
   direction: BscTargetDirection | null;
   /** `YYYY` · `YYYY-MM` · `YYYY-MM-DD` · 빈 문자열(미지정) */
@@ -286,14 +289,23 @@ export function normalizeBscObjectiveTarget(raw: unknown): BscObjectiveTarget | 
   if (typeof raw !== 'object') return null;
   const rec = raw as Record<string, unknown>;
   const value = typeof rec.value === 'number' && Number.isFinite(rec.value) ? rec.value : null;
+  const baseline =
+    typeof rec.baseline === 'number' && Number.isFinite(rec.baseline) ? rec.baseline : null;
   const unit = typeof rec.unit === 'string' ? rec.unit.trim().slice(0, 40) : '';
   const direction = isBscTargetDirection(rec.direction) ? rec.direction : null;
   const dueDate = normalizeBscDueDate(rec.dueDate);
   const note = typeof rec.note === 'string' ? rec.note.slice(0, 300) : '';
-  if (value === null && unit === '' && direction === null && dueDate === '' && note === '') {
+  if (
+    value === null &&
+    baseline === null &&
+    unit === '' &&
+    direction === null &&
+    dueDate === '' &&
+    note === ''
+  ) {
     return null;
   }
-  return { value, unit, direction, dueDate, note };
+  return { value, baseline, unit, direction, dueDate, note };
 }
 
 /**
