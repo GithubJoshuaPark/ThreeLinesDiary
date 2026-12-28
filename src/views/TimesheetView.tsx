@@ -20,7 +20,9 @@ import {
 } from '../lib/diaryStorage';
 import { celebrateGoalComplete } from '../lib/celebrateFanfare';
 import { getTimesheetDay, listTimesheetDates, saveTimesheetSlot } from '../lib/timesheetStore';
+import { listActiveStickers, syncBscStickerRollups } from '../lib/bscStickerSync';
 import { playPageFlipSound } from '../lib/typingPulse';
+import { pruneStickerRefsByText, type StickerDefinition, type StickerRef } from '../types/sticker';
 import {
   TIMESHEET_STATUS_META,
   nextTimesheetPriority,
@@ -178,6 +180,8 @@ export default function TimesheetView() {
   const [focusedHour, setFocusedHour] = useState<number | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [decorateHour, setDecorateHour] = useState<number | null>(null);
+  /** PR #91 — 활성 PBSC 목표 스티커 정의(팔레트 상단 `🧭 목표 스티커` 줄) */
+  const [activeStickers, setActiveStickers] = useState<StickerDefinition[]>([]);
 
   const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const handleRefs = useRef<Record<number, LexicalForThreeLinesHandle | null>>({});
@@ -326,6 +330,24 @@ export default function TimesheetView() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.state.ready, uid, dateKey]);
+
+  /* ── PR #91: 활성 스티커 목록 — PBSC 저장소에서 읽어 오고, 바뀐 집계도 한 번 맞춰 둔다 ── */
+  useEffect(() => {
+    if (!auth.state.ready || !uid) {
+      setActiveStickers([]);
+      return undefined;
+    }
+    let cancelled = false;
+    listActiveStickers()
+      .then((list) => {
+        if (!cancelled) setActiveStickers(list);
+      })
+      .catch(() => undefined);
+    syncBscStickerRollups().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [auth.state.ready, uid, dateKey]);
 
   /* ── 언마운트 시 대기 중인 디바운스 저장을 흘려보낸다 ─────────────────── */
@@ -559,6 +581,7 @@ export default function TimesheetView() {
         } catch {
           /* ignore */
         }
+        await syncBscStickerRollups().catch(() => undefined);
       });
       if (next === 'done') {
         if (cur.status !== 'done') celebrateGoalComplete();
@@ -627,6 +650,42 @@ export default function TimesheetView() {
     [slotOf, commitSlots, enqueueSave, applySavedDay, showToast, t],
   );
 
+  /* ── PR #91: 스티커 1탭 — ① 이모지는 툴바가 본문에 삽입 ② 슬롯 stickerRefs 부착 ③ 집계 동기화 ── */
+  const applySticker = useCallback(
+    (hour: number, def: StickerDefinition) => {
+      const dk = dateKeyRef.current;
+      const ref: StickerRef = {
+        stickerId: def.id,
+        ownerType: def.ownerType,
+        ownerRef: { ...def.ownerRef },
+        emoji: def.emoji,
+        label: def.label,
+        value: def.rule.stepValue,
+        surfaceType: 'timesheet_slot',
+        sourceId: `${dk}#${hour}`,
+        dateKey: dk,
+        attachedAt: Date.now(),
+      };
+      const prev = slotsRef.current[hour] ?? emptySlot(hour);
+      const prevRefs = prev.stickerRefs ?? [];
+      const nextRefs = [...prevRefs.filter((r) => r.stickerId !== def.id), ref];
+      commitSlots((prevMap) => ({
+        ...prevMap,
+        [hour]: { ...(prevMap[hour] ?? emptySlot(hour)), stickerRefs: nextRefs },
+      }));
+      enqueueSave(async () => {
+        try {
+          const day = await saveTimesheetSlot(dk, hour, { stickerRefs: nextRefs });
+          applySavedDay(dk, hour, day);
+        } catch {
+          /* ignore */
+        }
+        await syncBscStickerRollups().catch(() => undefined);
+      });
+    },
+    [commitSlots, enqueueSave, applySavedDay],
+  );
+
   /* ── 행 입력 변경 — 로컬 반영 + 500ms 디바운스 저장 ───────────────────── */
   const handleRowChange = useCallback(
     (hour: number, payload: { plainText: string; lexicalJson: string }) => {
@@ -637,10 +696,30 @@ export default function TimesheetView() {
       const prevJson = prev ? prev.lexicalJson : '';
       if (plain === prevPlain && json === prevJson) return; // 최초 방출 등 무변경 이벤트
       const dk = dateKeyRef.current;
+      /* PR #91 — 슬롯 본문에서 스티커 이모지가 사라지면 참조도 떼어낸다(집계 자동 차감) */
+      const prevRefs = prev?.stickerRefs ?? [];
+      const nextRefs = pruneStickerRefsByText(prevRefs, plain);
+      const refsChanged = nextRefs.length !== prevRefs.length;
       commitSlots((prevMap) => {
         const base = prevMap[hour] ?? emptySlot(hour);
-        return { ...prevMap, [hour]: { ...base, plainText: plain, lexicalJson: json } };
+        const nextSlot: TimesheetSlot = { ...base, plainText: plain, lexicalJson: json };
+        if (refsChanged) {
+          if (nextRefs.length > 0) nextSlot.stickerRefs = nextRefs;
+          else delete nextSlot.stickerRefs;
+        }
+        return { ...prevMap, [hour]: nextSlot };
       });
+      if (refsChanged) {
+        enqueueSave(async () => {
+          try {
+            const day = await saveTimesheetSlot(dk, hour, { stickerRefs: nextRefs });
+            applySavedDay(dk, hour, day);
+          } catch {
+            /* ignore */
+          }
+          await syncBscStickerRollups().catch(() => undefined);
+        });
+      }
       pendingRef.current.set(hour, { dateKey: dk, plainText: plain, lexicalJson: json });
       const existing = timersRef.current.get(hour);
       if (existing !== undefined) window.clearTimeout(existing);
@@ -652,7 +731,7 @@ export default function TimesheetView() {
         }, SAVE_DEBOUNCE_MS),
       );
     },
-    [commitSlots, flushHour],
+    [commitSlots, flushHour, enqueueSave, applySavedDay],
   );
 
   const handleRowFocus = useCallback(
@@ -794,6 +873,8 @@ export default function TimesheetView() {
               onChange={(payload) => handleRowChange(hour, payload)}
               onFocusChange={(focused) => handleRowFocus(hour, focused)}
               onDecorateRequest={() => openDecorate(hour)}
+              activeStickers={activeStickers}
+              onSelectSticker={(def) => applySticker(hour, def)}
             />
           </Suspense>
         </div>

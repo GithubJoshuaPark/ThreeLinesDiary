@@ -280,3 +280,50 @@ html[data-theme="dark"] .emoji-pal-item:active {background: rgba(62, 201, 174, .
   .emoji-pal-item {transition: none;}
   .emoji-pal-item:active {transform: none;}
 }
+
+/* PR #91 — EmojiPalette 상단 `🧭 목표 스티커` 줄 (활성 PBSC 스티커가 있을 때만 렌더 · 기존 사용처 무영향) */
+.emoji-palette-stickers {margin: 2px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line, rgba(22, 26, 34, .10));}
+.emoji-palette-sticker-row {display: flex;
+  flex-wrap: wrap;
+  gap: 5px;}
+.emoji-pal-sticker-btn {display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(11, 143, 122, .30);
+  background: rgba(11, 143, 122, .08);
+  color: var(--ink, #161a22);
+  font-family: inherit;
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background .14s ease, transform .1s ease;}
+.emoji-pal-sticker-btn:hover, .emoji-pal-sticker-btn:focus-visible {background: rgba(11, 143, 122, .16);
+  outline: none;}
+.emoji-pal-sticker-btn:active {transform: scale(.96);
+  background: rgba(11, 143, 122, .22);}
+.emoji-pal-sticker-emoji {font-size: calc(16px * var(--font-scale, 1));
+  line-height: 1;}
+.emoji-pal-sticker-label {min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+html[data-theme="dark"] .emoji-palette-stickers {border-bottom-color: var(--line, rgba(255, 255, 255, .12));}
+html[data-theme="dark"] .emoji-pal-sticker-btn {border-color: rgba(79, 214, 186, .36);
+  background: rgba(79, 214, 186, .12);
+  color: var(--ink, #eef1f6);}
+html[data-theme="dark"] .emoji-pal-sticker-btn:hover, html[data-theme="dark"] .emoji-pal-sticker-btn:focus-visible {background: rgba(79, 214, 186, .20);}
+html[data-theme="dark"] .emoji-pal-sticker-btn:active {background: rgba(79, 214, 186, .28);}
+@media (prefers-reduced-motion: reduce) {
+  .emoji-pal-sticker-btn {transition: none;}
+  .emoji-pal-sticker-btn:active {transform: none;}
+}

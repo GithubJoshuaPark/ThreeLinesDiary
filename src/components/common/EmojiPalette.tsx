@@ -8,8 +8,13 @@
  *  · 이모지 탭 → `onSelect(emoji)`(부모가 커서 스냅샷 위치에 삽입) · `Escape` · 바깥 클릭 · 닫기(×) → `onClose()`.
  *    팔레트는 입력란 포커스를 빼앗지 않는다(모바일 가상 키보드 유지) — 닫힐 때 부모가 입력란으로 포커스를 되돌린다.
  *  · 터치 타깃 43px(6열 · 390px 기준) · `prefers-reduced-motion` 준수.
+ *
+ *  PR #91 — 범용 스티커 연동(선택 prop · 기존 사용처 무영향):
+ *    · `activeStickers` + `onSelectSticker` 가 주어지면 팔레트 상단에 `🧭 목표 스티커` 줄(이모지 + 짧은 라벨 알약)을 띄운다.
+ *    · 스티커를 1탭하면 일반 이모지처럼 `onSelect` 로 이모지를 넣은 뒤 `onSelectSticker(def)` 를 호출한다.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { StickerDefinition } from '../../types/sticker';
 
 /** 자주 쓰는 감성·일기 이모지 36개 (기쁨 · 웃음 · 생각 · 하트 · 자연 · 빛 · 별 · 커피 · 일상 · 감사) */
 export const EMOJI_PALETTE_EMOJIS: readonly string[] = [
@@ -82,6 +87,12 @@ export interface EmojiPaletteProps {
   onSelect: (emoji: string) => void;
   /** Escape · 바깥 클릭 · 닫기 버튼 */
   onClose: () => void;
+  /** PR #91 — 활성 목표 스티커(없거나 비면 스티커 줄을 띄우지 않는다) */
+  activeStickers?: StickerDefinition[];
+  /** PR #91 — 스티커 1탭 — 이모지 삽입 뒤에 호출된다 */
+  onSelectSticker?: (def: StickerDefinition) => void;
+  /** PR #91 — 스티커 줄 라벨(기본 `🧭 목표 스티커`) */
+  stickerLabel?: string;
 }
 
 export default function EmojiPalette({
@@ -93,11 +104,16 @@ export default function EmojiPalette({
   closeLabel,
   onSelect,
   onClose,
+  activeStickers,
+  onSelectSticker,
+  stickerLabel,
 }: EmojiPaletteProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const stickers = Array.isArray(activeStickers) ? activeStickers : [];
+  const stickerSig = stickers.map((s) => s.id).join('|');
 
   /* 팔레트 위치 — 반딧불이(anchor) 근처에 띄우되 뷰포트 안으로 클램핑 (390px 가로 넘침 0px) */
   useLayoutEffect(() => {
@@ -134,7 +150,7 @@ export default function EmojiPalette({
       window.removeEventListener('resize', place);
       vv?.removeEventListener('resize', place);
     };
-  }, [open, anchor, recents]);
+  }, [open, anchor, recents, stickerSig]);
 
   /* Escape · 바깥 클릭(캡처 pointerdown)으로 닫기 */
   useEffect(() => {
@@ -206,6 +222,39 @@ export default function EmojiPalette({
           ×
         </button>
       </div>
+      {stickers.length > 0 && onSelectSticker ? (
+        <div className="emoji-palette-stickers" data-testid="emoji-palette-stickers">
+          <span className="emoji-palette-label">{stickerLabel || '🧭 목표 스티커'}</span>
+          <div
+            className="emoji-palette-sticker-row"
+            role="group"
+            aria-label={stickerLabel || '🧭 목표 스티커'}
+          >
+            {stickers.map((def) => (
+              <button
+                key={def.id}
+                type="button"
+                className="emoji-pal-sticker-btn"
+                data-testid="emoji-sticker-item"
+                data-sticker-id={def.id}
+                data-emoji={def.emoji}
+                aria-label={`${def.emoji} ${def.label || ''}`.trim()}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onSelect(def.emoji);
+                  onSelectSticker(def);
+                }}
+              >
+                <span className="emoji-pal-sticker-emoji" aria-hidden="true">
+                  {def.emoji}
+                </span>
+                <span className="emoji-pal-sticker-label">{def.label || def.emoji}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {recents.length > 0 ? (
         <div className="emoji-palette-recent" data-testid="emoji-palette-recent">
           <span className="emoji-palette-label">{recentLabel}</span>

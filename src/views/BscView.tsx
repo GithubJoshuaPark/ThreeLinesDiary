@@ -43,9 +43,21 @@ import {
 } from '../lib/bscStore';
 import { getBuiltInTemplate, instantiateContainerFromTemplate } from '../lib/bscTemplates';
 import { listBucketItems } from '../lib/bucketStore';
+import { syncBscStickerRollups } from '../lib/bscStickerSync';
+import {
+  STICKER_EMOJI_MAX,
+  STICKER_EMOJI_PRESETS,
+  STICKER_LABEL_MAX,
+  buildStickerId,
+  normalizeStickerDefinition,
+  stickerLabelFallback,
+  type StickerCapWindow,
+  type StickerDefinition,
+} from '../types/sticker';
 import {
   BSC_REVIEW_QUARTERS,
   BSC_SIGNALS,
+  createBscId,
   isValidPeriodKey,
   normalizeBscDueDate,
   type BscContainer,
@@ -83,6 +95,13 @@ const MEASURE_META: Record<BscMeasureType, { labelKey: string; fallback: string 
   milestone: { labelKey: 'bscMeasureMilestone', fallback: '마일스톤' },
 };
 
+/** PR #91 — 스티커 집계 상한 3종(하루 1회 · 주 1회 · 제한 없음) */
+const CAP_META: Record<StickerCapWindow, { labelKey: string; fallback: string }> = {
+  day: { labelKey: 'bscStickerCapDay', fallback: '하루 1회' },
+  week: { labelKey: 'bscStickerCapWeek', fallback: '주 1회' },
+  none: { labelKey: 'bscStickerCapNone', fallback: '제한 없음' },
+};
+
 interface ObjectiveDraftState {
   id?: string;
   perspectiveKey: string;
@@ -93,6 +112,12 @@ interface ObjectiveDraftState {
   baseline: string;
   dueDate: string;
   linkedBucketIds: string[];
+  /* PR #91 — 범용 스티커 발행 */
+  stickerEnabled: boolean;
+  stickerEmoji: string;
+  stickerLabel: string;
+  stickerStepValue: string;
+  stickerCapWindow: StickerCapWindow;
 }
 
 /** 새 연도 기본값 — 현재 연도 + 1부터 비어 있는 첫 연도(YYYY) */
@@ -485,10 +510,16 @@ export default function BscView() {
       baseline: '',
       dueDate: '',
       linkedBucketIds: [],
+      stickerEnabled: false,
+      stickerEmoji: '⭐',
+      stickerLabel: '',
+      stickerStepValue: '1',
+      stickerCapWindow: 'day',
     });
   };
   const openEditObjective = (obj: BscObjective) => {
     setObjError('');
+    const st = obj.sticker;
     setObjModal({
       id: obj.id,
       perspectiveKey: obj.perspectiveKey,
@@ -502,6 +533,11 @@ export default function BscView() {
           : '',
       dueDate: obj.target?.dueDate ?? '',
       linkedBucketIds: obj.linkedBucketIds.slice(),
+      stickerEnabled: !!st && st.enabled === true,
+      stickerEmoji: st?.emoji || '⭐',
+      stickerLabel: st?.label || '',
+      stickerStepValue: st ? String(st.rule.stepValue) : '1',
+      stickerCapWindow: st?.rule.capWindow ?? 'day',
     });
   };
   const toggleBucketLink = (bucketId: string) => {
@@ -553,18 +589,54 @@ export default function BscView() {
         note: '',
       };
     }
+    let sticker: StickerDefinition | undefined;
+    const objectiveId = objModal.id || createBscId('obj');
+    if (objModal.stickerEnabled) {
+      const step = Number(objModal.stickerStepValue.trim() === '' ? '1' : objModal.stickerStepValue.trim());
+      if (!Number.isFinite(step) || step <= 0) {
+        setObjError(tr('bscStickerStepInvalid', '1회 인정 값은 0보다 큰 숫자여야 해요.'));
+        return;
+      }
+      const emoji = objModal.stickerEmoji.trim().slice(0, STICKER_EMOJI_MAX) || '⭐';
+      const label = (objModal.stickerLabel.trim() || stickerLabelFallback(title)).slice(0, STICKER_LABEL_MAX);
+      sticker =
+        normalizeStickerDefinition({
+          id: buildStickerId(activeKey, objectiveId),
+          enabled: true,
+          ownerType: 'pbsc_objective',
+          ownerRef: { periodKey: activeKey, objectiveId },
+          emoji,
+          label,
+          rule: { trigger: 'slot_done', capWindow: objModal.stickerCapWindow, maxPerWindow: 1, stepValue: step },
+          updatedAt: Date.now(),
+        }) ?? undefined;
+    } else if (objModal.id) {
+      const prevSticker = objectives.find((o) => o.id === objModal.id)?.sticker;
+      if (prevSticker) {
+        sticker =
+          normalizeStickerDefinition({
+            ...prevSticker,
+            id: buildStickerId(activeKey, objectiveId),
+            ownerRef: { periodKey: activeKey, objectiveId },
+            enabled: false,
+            updatedAt: Date.now(),
+          }) ?? undefined;
+      }
+    }
     try {
       const saved = await putObjective({
-        id: objModal.id,
+        id: objectiveId,
         periodKey: activeKey,
         perspectiveKey: objModal.perspectiveKey,
         title,
         measureType: objModal.measureType,
         target,
         linkedBucketIds: objModal.linkedBucketIds,
+        sticker,
       });
       const res = await pushObjectiveToFirestore(saved, uid ?? undefined);
       setSyncState(res);
+      await syncBscStickerRollups().catch(() => undefined);
       setObjModal(null);
       setObjError('');
       setObjectives(await listObjectives(activeKey));
@@ -572,7 +644,7 @@ export default function BscView() {
     } catch {
       showToast(tr('bscObjectiveSaveFailedToast', '목표를 저장하지 못했어요'), { type: 'error' });
     }
-  }, [objModal, activeKey, uid, showToast, tr]);
+  }, [objModal, activeKey, objectives, uid, showToast, tr]);
 
   const confirmDeleteObjective = useCallback(async () => {
     const target = deleteTarget;
@@ -1027,6 +1099,16 @@ export default function BscView() {
                                   <span className="bs-chip" data-measure-type={obj.measureType}>
                                     {tr(mm.labelKey, mm.fallback)}
                                   </span>
+                                  {obj.sticker && obj.sticker.enabled ? (
+                                    <span
+                                      className="bs-sticker-badge"
+                                      data-testid={`bsc-sticker-badge-${obj.id}`}
+                                      data-sticker-id={obj.sticker.id}
+                                    >
+                                      <span aria-hidden="true">{obj.sticker.emoji}</span>{' '}
+                                      {obj.sticker.label}
+                                    </span>
+                                  ) : null}
                                   {targetText ? <span className="bs-chip">{targetText}</span> : null}
                                   {linked.length > 0 ? (
                                     <span className="bs-linked-buckets" data-testid={`bsc-linked-${obj.id}`}>
@@ -1041,6 +1123,58 @@ export default function BscView() {
                                     </span>
                                   ) : null}
                                 </div>
+                                {obj.measureType === 'metric' &&
+                                obj.target &&
+                                obj.target.value !== null &&
+                                obj.target.value > 0 ? (
+                                  (() => {
+                                    const targetV = obj.target.value as number;
+                                    const cur =
+                                      typeof obj.currentValue === 'number' && Number.isFinite(obj.currentValue)
+                                        ? obj.currentValue
+                                        : 0;
+                                    const pct = Math.round((cur / targetV) * 100);
+                                    const width = Math.max(0, Math.min(100, pct));
+                                    const unitSuffix = obj.target.unit ? ' ' + obj.target.unit : '';
+                                    return (
+                                      <div
+                                        className="bs-progress"
+                                        data-testid={`bsc-progress-${obj.id}`}
+                                        data-current={cur}
+                                        data-target={targetV}
+                                        data-percent={pct}
+                                      >
+                                        <div
+                                          className="bs-progress-track"
+                                          role="progressbar"
+                                          aria-valuemin={0}
+                                          aria-valuemax={targetV}
+                                          aria-valuenow={cur}
+                                          aria-label={tr('bscProgressAria', '{{title}} 진행률').replace(
+                                            '{{title}}',
+                                            obj.title || '—',
+                                          )}
+                                        >
+                                          <span
+                                            className="bs-progress-fill"
+                                            data-testid={`bsc-progress-fill-${obj.id}`}
+                                            style={{ width: `${width}%` }}
+                                          />
+                                        </div>
+                                        <span
+                                          className="bs-progress-text"
+                                          data-testid={`bsc-progress-text-${obj.id}`}
+                                        >
+                                          {tr('bscProgressText', '{{current}} / {{target}}{{unit}} · {{percent}}%')
+                                            .replace('{{current}}', formatNumber(cur))
+                                            .replace('{{target}}', formatNumber(targetV))
+                                            .replace('{{unit}}', unitSuffix)
+                                            .replace('{{percent}}', String(pct))}
+                                        </span>
+                                      </div>
+                                    );
+                                  })()
+                                ) : null}
                               </li>
                             );
                           })}
@@ -1367,6 +1501,128 @@ export default function BscView() {
                   })}
                 </div>
               )}
+            </div>
+
+            {/* PR #91 — 범용 스티커 발행 섹션 */}
+            <div className="bs-sticker-publish" data-testid="bsc-sticker-section">
+              <label className="bs-sticker-toggle">
+                <input
+                  type="checkbox"
+                  data-testid="bsc-sticker-enabled"
+                  checked={objModal.stickerEnabled}
+                  onChange={(event) => setObjModal({ ...objModal, stickerEnabled: event.target.checked })}
+                />
+                <span className="bs-sticker-toggle-text">
+                  {tr('bscStickerPublish', '스티커 발행')}
+                </span>
+              </label>
+              {objModal.stickerEnabled ? (
+                <div className="bs-sticker-fields" data-testid="bsc-sticker-fields">
+                  <div className="bs-field">
+                    <span className="bs-field-label">{tr('bscStickerEmojiLabel', '이모지')}</span>
+                    <div className="bs-sticker-emoji-row">
+                      <input
+                        className="bs-input bs-sticker-emoji-input"
+                        data-testid="bsc-sticker-emoji"
+                        type="text"
+                        maxLength={STICKER_EMOJI_MAX}
+                        value={objModal.stickerEmoji}
+                        placeholder="⭐"
+                        aria-label={tr('bscStickerEmojiLabel', '이모지')}
+                        onChange={(event) =>
+                          setObjModal({ ...objModal, stickerEmoji: event.target.value.slice(0, STICKER_EMOJI_MAX) })
+                        }
+                      />
+                      <div
+                        className="bs-sticker-presets"
+                        role="group"
+                        aria-label={tr('bscStickerEmojiPresetsAria', '추천 이모지')}
+                      >
+                        {STICKER_EMOJI_PRESETS.map((em) => {
+                          const active = objModal.stickerEmoji === em;
+                          return (
+                            <button
+                              key={em}
+                              type="button"
+                              className={`bs-btn bs-sticker-preset${active ? ' is-active' : ''}`}
+                              data-testid={`bsc-sticker-preset-${em}`}
+                              data-emoji={em}
+                              aria-pressed={active}
+                              onClick={() => setObjModal({ ...objModal, stickerEmoji: em })}
+                            >
+                              {em}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  <label className="bs-field">
+                    <span className="bs-field-label">{tr('bscStickerLabelLabel', '짧은 라벨')}</span>
+                    <input
+                      className="bs-input"
+                      data-testid="bsc-sticker-label"
+                      type="text"
+                      maxLength={STICKER_LABEL_MAX}
+                      value={objModal.stickerLabel}
+                      placeholder={tr('bscStickerLabelPlaceholder', '비우면 목표 제목 앞부분을 써요')}
+                      onChange={(event) =>
+                        setObjModal({ ...objModal, stickerLabel: event.target.value.slice(0, STICKER_LABEL_MAX) })
+                      }
+                    />
+                  </label>
+                  <div className="bs-target-grid">
+                    <label className="bs-field">
+                      <span className="bs-field-label">{tr('bscStickerStepLabel', '1회 인정 값')}</span>
+                      <input
+                        className="bs-input"
+                        data-testid="bsc-sticker-step"
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        value={objModal.stickerStepValue}
+                        placeholder="1"
+                        onChange={(event) =>
+                          setObjModal({ ...objModal, stickerStepValue: event.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <div className="bs-field">
+                    <span className="bs-field-label">{tr('bscStickerCapLabel', '집계 상한')}</span>
+                    <div
+                      className="bs-seg"
+                      role="tablist"
+                      aria-label={tr('bscStickerCapLabel', '집계 상한')}
+                    >
+                      {(['day', 'week', 'none'] as StickerCapWindow[]).map((w) => {
+                        const cm = CAP_META[w];
+                        const active = objModal.stickerCapWindow === w;
+                        return (
+                          <button
+                            key={w}
+                            type="button"
+                            role="tab"
+                            className={`bs-btn bs-seg-btn${active ? ' is-active' : ''}`}
+                            data-testid={`bsc-sticker-cap-${w}`}
+                            data-cap-window={w}
+                            aria-selected={active}
+                            onClick={() => setObjModal({ ...objModal, stickerCapWindow: w })}
+                          >
+                            {tr(cm.labelKey, cm.fallback)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <p className="bs-hint bs-sticker-hint">
+                    {tr(
+                      'bscStickerHint',
+                      '타임시트 슬롯에 이 스티커를 붙이고 ✓ 완료하면 이 목표의 현재 값에 반영돼요.',
+                    )}
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             {objError ? (
