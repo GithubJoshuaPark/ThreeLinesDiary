@@ -58,6 +58,10 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    빈칸 배너(`#priorityChip.is-empty` · `data-empty="true"` · `data-source="empty"` · `＋` · `priorityPlaceholder`)를 보여 주고,
  *    탭하면 팝업 메뉴 대신 `NewGoalModal`(`setGoalModalOpen(true)`)을 바로 연다 — 저장하면 기존 PR #55 경로
  *    (`j|오늘|goalOverride` · `goalOverrideStatus`)로 저장되어 일반 `#priorityChip` 배너로 전환된다.
+ *  · PR #88: 배너 기준 날짜를 `today` 고정에서 `activeDateKey` 로 확장 — 과거 날짜 카드에서도 그 날의 우선순위
+ *    (전날 `activeDateKey - 1` 의 3번째 줄 또는 그 날의 `goalOverride`)를 보여 주고, 빈칸 배너·`NewGoalModal` 저장·
+ *    상태 변경·이월(→) 복사 대상(그 날의 3번째 줄·등급)도 모두 `activeDateKey` 기준으로 저장해 오늘 날짜를 오염시키지 않는다.
+ *    과거 날짜(`!isToday`)의 빈 줄에만 `pastLinePlaceholder` 힌트를 은은하게 표시한다(오늘 카드는 PR #15 유지).
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionModal · PR #33 프리미엄 수정 모달) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -672,23 +676,27 @@ export default function DiaryView() {
     return () => setMoreShare(null);
   }, [setMoreShare, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── 오늘의 우선순위 배너 (오늘 날짜일 때만 — 전날 3번째 줄에서 이어짐) ──
+  /* ── 오늘의 우선순위 배너 (모든 날짜 — 그 날의 전날 3번째 줄에서 이어짐) ──
    *  PR #55: `× 취소` 뒤 새 오늘의 목표를 적으면 어제 원본(`j|어제|3`)은 그대로 두고
-   *  오늘 전용 `j|오늘|goalOverride` · `j|오늘|goalOverrideStatus` 를 배너에 표시한다. */
-  const yKey = addDaysKey(today, -1);
-  const overrideText = isToday ? getGoalOverride(today) : '';
-  const hasOverride = isToday && !!overrideText;
+   *  오늘 전용 `j|오늘|goalOverride` · `j|오늘|goalOverrideStatus` 를 배너에 표시한다.
+   *  PR #88: 기준 날짜를 `activeDateKey` 로 확장 — 과거 날짜에서도 그 날(`activeDateKey`)의 전날 3번째 줄과
+   *  그 날의 `goalOverride`·상태·등급을 배너에 표시한다(today 고정 금지). */
+  const yKey = addDaysKey(activeDateKey, -1);
+  const overrideText = getGoalOverride(activeDateKey);
+  const hasOverride = !!overrideText;
   const yText = hasOverride ? overrideText : (readItem(storageKey(yKey, 3)) || '').trim();
-  const yStatus = hasOverride ? getGoalOverrideStatus(today) : getStatus(yKey);
-  const yRank = hasOverride ? getRank(today) : getRank(yKey);
+  const yStatus = hasOverride ? getGoalOverrideStatus(activeDateKey) : getStatus(yKey);
+  const yRank = hasOverride ? getRank(activeDateKey) : getRank(yKey);
   void revision;
-  /* PR #87 — 오늘 날짜면 어제 우선순위가 비어 있어도 같은 자리에 빈칸 배너를 노출한다 */
-  const showPriority = isToday;
-  const isPriorityEmpty = isToday && !yText;
+  /* PR #87 — 우선순위가 비어 있어도 같은 자리에 빈칸 배너를 노출한다 · PR #88 — 과거 날짜 포함 모든 날짜 */
+  const showPriority = true;
+  const isPriorityEmpty = !yText;
   const yGlyph = STATUS_GLYPH[yStatus] || '○';
   /** PR #87 — 빈칸 배너 문구·접근성 라벨(i18n v49: priorityPlaceholder · priorityPlaceholderAria) */
   const priorityPlaceholderText = t('priorityPlaceholder') || '오늘 우선순위 입력';
   const priorityPlaceholderAria = t('priorityPlaceholderAria') || '오늘 우선순위 입력 — 탭해서 새 목표 적기';
+  /** PR #88 — 과거 날짜의 빈 줄에만 은은하게 보여 주는 작성 힌트(i18n v50: pastLinePlaceholder) */
+  const pastLinePlaceholder = t('pastLinePlaceholder') || '여기에 적어 보세요';
 
   /** PR #53 — 팝업 메뉴 항목 라벨(STATUS_ORDER 순서: done → doing → carry → cancel · `''` 기본은 메뉴에서 제외) · t('...') 리터럴 호출(i18n 스캔 대상) */
   const priorityStatusLabel: Record<Exclude<DiaryStatus, ''>, string> = {
@@ -812,7 +820,8 @@ export default function DiaryView() {
 
   /** PR #53 — 팝업 메뉴에서 상태 1탭 선택. 같은 상태면 메뉴만 닫고 토스트·팡파레·저장 변경 0건.
    *  PR #55 — `× 취소` 를 고르면(이미 × 취소여도 다시 골라도) 저장 직후 새 오늘의 목표 입력 모달을 연다.
-   *  오버라이드(`goalOverride`)가 있으면 상태 키는 `j|오늘|goalOverrideStatus`, 어제 원본·어제 상태는 건드리지 않는다. */
+   *  오버라이드(`goalOverride`)가 있으면 상태 키는 `j|오늘|goalOverrideStatus`, 어제 원본·어제 상태는 건드리지 않는다.
+   *  PR #88 — 기준 날짜는 `activeDateKey`(과거 날짜 포함) · 이월(→) 복사·회수 대상도 `activeDateKey` 의 3번째 줄·등급이다. */
   const applyYesterdayStatus = (next: DiaryStatus) => {
     setPriorityMenuOpen(false);
     if (!showPriority || isPriorityEmpty) return;
@@ -828,47 +837,47 @@ export default function DiaryView() {
       }
       return;
     }
-    // 300ms 디바운스 대기 중인 입력을 먼저 저장해 이월/해제가 최신 오늘 3번째 줄 내용으로 동작하게 한다
+    // 300ms 디바운스 대기 중인 입력을 먼저 저장해 이월/해제가 최신 그 날의 3번째 줄 내용으로 동작하게 한다
     flush();
-    const todayLine3Key = storageKey(today, 3);
+    const dayLine3Key = storageKey(activeDateKey, 3);
     if (hasOverride) {
-      setGoalOverrideStatus(today, next);
+      setGoalOverrideStatus(activeDateKey, next);
       if (next === 'carry') {
-        // → 이월: 오버라이드된 오늘의 목표를 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
-        const curToday = readItem(todayLine3Key) || '';
-        const existing = curToday.trim();
-        let newVal = curToday;
+        // → 이월: 오버라이드된 그 날의 목표를 그 날 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
+        const curDay = readItem(dayLine3Key) || '';
+        const existing = curDay.trim();
+        let newVal = curDay;
         if (!existing) newVal = yText;
         else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
-        if (newVal !== curToday) writeItem(todayLine3Key, newVal);
+        if (newVal !== curDay) writeItem(dayLine3Key, newVal);
       } else if (yStatus === 'carry' && next !== 'done') {
-        // 오버라이드 상태에서 carry 회수 시에도 오늘 3번째 줄의 새 목표 텍스트만 안전 회수 (PR #57: `carry → done` 은 보존)
-        const curToday = readItem(todayLine3Key) || '';
-        const cleaned = removeCarriedText(curToday, yText);
-        if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
+        // 오버라이드 상태에서 carry 회수 시에도 그 날 3번째 줄의 새 목표 텍스트만 안전 회수 (PR #57: `carry → done` 은 보존)
+        const curDay = readItem(dayLine3Key) || '';
+        const cleaned = removeCarriedText(curDay, yText);
+        if (cleaned !== curDay) writeItem(dayLine3Key, cleaned);
       }
     } else {
       setStatusStorage(yKey, next);
       if (next === 'carry') {
-        // → 이월: 오늘 우선순위(전날 3번째 줄) 텍스트와 등급을 오늘 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
-        const curToday = readItem(todayLine3Key) || '';
-        const existing = curToday.trim();
-        let newVal = curToday;
+        // → 이월: 그 날 우선순위(전날 3번째 줄) 텍스트와 등급을 그 날 3번째 줄로 (덮어쓰지 않고 줄바꿈으로 덧붙임)
+        const curDay = readItem(dayLine3Key) || '';
+        const existing = curDay.trim();
+        let newVal = curDay;
         if (!existing) newVal = yText;
         else if (existing.indexOf(yText) === -1) newVal = existing.replace(/\s+$/, '') + '\n' + yText;
-        const todayRankRaw = readItem('j|' + today + '|rank');
-        if (!existing || !todayRankRaw) setRankStorage(today, yRank);
-        if (newVal !== curToday) writeItem(todayLine3Key, newVal);
+        const dayRankRaw = readItem('j|' + activeDateKey + '|rank');
+        if (!existing || !dayRankRaw) setRankStorage(activeDateKey, yRank);
+        if (newVal !== curDay) writeItem(dayLine3Key, newVal);
       } else if (yStatus === 'carry' && next !== 'done') {
-        // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ● 진행중) 시 오늘 3번째 줄에 복사해 둔
+        // PR #30 후속: 이월(→) 해제(× 취소 · ○ 기본 · ● 진행중) 시 그 날 3번째 줄에 복사해 둔
         // 전날 우선순위 텍스트를 안전하게 회수한다 — 사용자가 덧붙여 쓴 다른 문장은 그대로 둔다.
-        // PR #57: `carry → done(✓ 완료)` 전환은 오늘 3번째 줄 텍스트와 등급을 그대로 보존한다.
-        const curToday = readItem(todayLine3Key) || '';
-        const cleaned = removeCarriedText(curToday, yText);
-        if (cleaned !== curToday) writeItem(todayLine3Key, cleaned);
-        // 오늘 3번째 줄이 완전히 비었고 등급이 전날 등급과 같으면 기본값 A로 깔끔하게 되돌린다
-        if (!cleaned.trim() && readItem('j|' + today + '|rank') === yRank) {
-          setRankStorage(today, 'A');
+        // PR #57: `carry → done(✓ 완료)` 전환은 그 날 3번째 줄 텍스트와 등급을 그대로 보존한다.
+        const curDay = readItem(dayLine3Key) || '';
+        const cleaned = removeCarriedText(curDay, yText);
+        if (cleaned !== curDay) writeItem(dayLine3Key, cleaned);
+        // 그 날 3번째 줄이 완전히 비었고 등급이 전날 등급과 같으면 기본값 A로 깔끔하게 되돌린다
+        if (!cleaned.trim() && readItem('j|' + activeDateKey + '|rank') === yRank) {
+          setRankStorage(activeDateKey, 'A');
         }
       }
     }
@@ -969,12 +978,13 @@ export default function DiaryView() {
   };
 
   /* ── PR #55: 새 오늘의 목표 저장 — 어제 원본 `j|어제|3` · 어제 상태는 절대 건드리지 않는다.
-        오늘 전용 `j|오늘|goalOverride` 에 저장하고 `goalOverrideStatus` 는 초기 '' 로 리셋(배너 ○) ── */
+        오늘 전용 `j|오늘|goalOverride` 에 저장하고 `goalOverrideStatus` 는 초기 '' 로 리셋(배너 ○)
+        PR #88: 기준 날짜를 `activeDateKey` 로 — 과거 날짜에서 저장하면 그 날짜의 goalOverride 에만 저장된다 ── */
   const onSaveNewGoal = (v: string) => {
     const clean = String(v || '').replace(/\s+/g, ' ').trim();
     if (!clean) return;
-    setGoalOverride(today, clean);
-    setGoalOverrideStatus(today, '');
+    setGoalOverride(activeDateKey, clean);
+    setGoalOverrideStatus(activeDateKey, '');
     setGoalModalOpen(false);
     diary.reload();
     showToast(resolveText('goalSavedToast', '🎯 새 오늘의 목표를 세웠어요'), { type: 'success' });
@@ -1027,6 +1037,8 @@ export default function DiaryView() {
         data-testid={`diary-line-${n}`}
         rows={1}
         value={lines[n - 1]}
+        /* PR #88 — 과거 날짜의 빈 줄에만 은은한 작성 힌트(오늘 카드는 PR #15 대로 placeholder 없음) */
+        placeholder={!isToday && !hasText ? pastLinePlaceholder : undefined}
         aria-label={title}
         autoComplete="off"
         autoCapitalize="off"
