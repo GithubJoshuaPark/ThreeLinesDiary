@@ -85,11 +85,13 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // 자체 유리·라운드 스타일을 쓰므로 제외한다 (PR #51).
       // 컴팩트 이모지 팔레트의 이모지 버튼·닫기 버튼(.emoji-pal-btn)도 자체 스타일을 쓰므로 제외한다 (PR #52).
       // 오늘의 우선순위 팝업 메뉴 항목(.priority-menu-item)도 자체 유리·라운드 스타일을 쓰므로 제외한다 (PR #53).
+      // PR #92: 오늘의 우선순위 배너 오른쪽 등급 독립 버튼(.priority-rank-btn · #priorityChipRank)도 배너 안쪽 세그먼트라
+      // 자체 스타일을 쓰므로 제외한다(prj-btn 유리 사각형·워터링이 붙으면 한 장의 배너로 보이지 않는다).
       // Lexical 인라인 사진 미리보기 카드의 빼기(×) 버튼(.tld-lexical-inline-x)도 어두운 원형 자체 스타일을 쓰므로 제외한다 (PR #66).
       // PR #72: 타임시트 전용 버튼(.ts-btn — 기표·우선순위 배지 · 날짜 이동 · 심야 토글 · 오늘로)도 자체 스타일을 쓰므로 제외한다.
       // PR #77: 버킷리스트 전용 버튼(.bk-btn — 기표·우선순위 배지 · 칩 · 바 · 시트 버튼)도 자체 스타일을 쓰므로 제외한다.
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(.today-chip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item):not(.tld-lexical-inline-x):not(.ts-btn):not(.bk-btn):not(.bs-btn), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(.today-chip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item):not(.priority-rank-btn):not(.tld-lexical-inline-x):not(.ts-btn):not(.bk-btn):not(.bs-btn), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,

@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 52,
-  "updatedAt": "2026-12-29T00:22:24+09:00",
+  "version": 53,
+  "updatedAt": "2026-12-29T06:20:47+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -865,7 +865,8 @@
       "bscStickerHint": "타임시트 슬롯에 이 스티커를 붙이고 ✓ 완료하면 이 목표의 현재 값에 반영돼요.",
       "bscProgressAria": "{{title}} 진행률",
       "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
-      "tsStickerRowLabel": "🧭 목표 스티커"
+      "tsStickerRowLabel": "🧭 목표 스티커",
+      "priorityChipRankAria": "우선순위 배너 등급 {{rank}} — 탭해서 A → B → C로 바꾸기"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1723,7 +1724,8 @@
       "bscStickerHint": "Attach this sticker to a timesheet slot and mark it ✓ done — it adds to this objective's current value.",
       "bscProgressAria": "{{title}} progress",
       "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
-      "tsStickerRowLabel": "🧭 Goal stickers"
+      "tsStickerRowLabel": "🧭 Goal stickers",
+      "priorityChipRankAria": "Priority banner rank {{rank}} — tap to cycle A → B → C"
     },
     "ja": {
       "appTitle": "三行",
@@ -2581,7 +2583,8 @@
       "bscStickerHint": "タイムシートのスロットにこのステッカーを付けて✓完了にすると、この目標の現在値に反映されます。",
       "bscProgressAria": "{{title}} の進捗",
       "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
-      "tsStickerRowLabel": "🧭 目標ステッカー"
+      "tsStickerRowLabel": "🧭 目標ステッカー",
+      "priorityChipRankAria": "優先順位バナーの等級 {{rank}} — タップして A → B → C に切り替え"
     }
   }
 }

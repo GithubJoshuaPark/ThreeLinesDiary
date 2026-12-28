@@ -24,6 +24,7 @@ import {
   getRank,
   getStatus,
   labelOfDate,
+  nextRank,
   readItem,
   removeCarriedText,
   removeItem,
@@ -62,6 +63,11 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    (전날 `activeDateKey - 1` 의 3번째 줄 또는 그 날의 `goalOverride`)를 보여 주고, 빈칸 배너·`NewGoalModal` 저장·
  *    상태 변경·이월(→) 복사 대상(그 날의 3번째 줄·등급)도 모두 `activeDateKey` 기준으로 저장해 오늘 날짜를 오염시키지 않는다.
  *    과거 날짜(`!isToday`)의 빈 줄에만 `pastLinePlaceholder` 힌트를 은은하게 표시한다(오늘 카드는 PR #15 유지).
+ *  · PR #92: 배너 오른쪽 A/B/C 등급 배지를 `#priorityChip` 안 span 에서 **형제 `<button id="priorityChipRank">`** 로 분리
+ *    (HTML button 중첩 금지) — 외형은 `.priority-row` 하나의 유리 배너(표면은 `.priority-row`), 왼쪽 `#priorityChip`(상태 메뉴)과
+ *    오른쪽 `#priorityChipRank`(1탭 A→B→C→A 순환) 사이에 은은한 세로 구분선 · 각각 44×44px+ 터치 영역. 등급 버튼은 메뉴를 열지 않고
+ *    `hasOverride` 면 그 날의 등급 키(`j|activeDateKey|rank`)·아니면 전날 3번째 줄 등급 키(`j|yKey|rank`)를 저장한다(과거 날짜에서도 today 오염 0).
+ *    빈칸 배너(`isPriorityEmpty`)에서는 `#priorityChipRank` 를 렌더하지 않는다.
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionModal · PR #33 프리미엄 수정 모달) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -908,6 +914,25 @@ export default function DiaryView() {
     }
   };
 
+  /** PR #92 — 배너 오른쪽 등급 배지(`#priorityChipRank`) 1탭 순환: `A → B → C → A`.
+   *  · 배너 본문(`#priorityChip`) 탭과 완전히 독립 — `#priorityMenu` 를 열지 않고(열려 있었으면 닫음) 즉시 저장한다.
+   *  · 저장 키(diaryStorage 기존 규칙): `hasOverride` 면 배너 등급 `yRank` 가 읽는 그 날의 등급 키
+   *    `j|activeDateKey|rank`(`getRank(activeDateKey)` · `#rankBtn` 과 같은 `setRank` 헬퍼 · `j|어제|3` 원본 불변),
+   *    아니면(`yesterday` 출처) 전날 3번째 줄의 등급 키 `j|yKey|rank`.
+   *  · 기준 날짜는 `activeDateKey`/`yKey` — 과거 날짜 카드에서도 `today` 키는 건드리지 않는다(오염 0건).
+   *  · 토스트는 `#rankBtn` 과 같은 톤(A=success · B=info · C=warning). */
+  const cycleBannerRank = () => {
+    setPriorityMenuOpen(false);
+    if (!showPriority || isPriorityEmpty) return;
+    const next = nextRank(yRank);
+    if (hasOverride) setRankStorage(activeDateKey, next);
+    else setRankStorage(yKey, next);
+    diary.reload();
+    if (next === 'A') showToast(t('rankToastA') || '우선순위 등급 · A (오늘 최우선)', { type: 'success' });
+    else if (next === 'B') showToast(t('rankToastB') || '우선순위 등급 · B (중요한 일)', { type: 'info' });
+    else showToast(t('rankToastC') || '우선순위 등급 · C (여유 있을 때)', { type: 'warning' });
+  };
+
   /* ── 이모지 꾸미기 대상 (마지막 포커스 줄 · 없으면 1번 줄) ─────────────── */
   const getEmojiTarget = () => lastFocusedLineRef.current || lineRefs.current[0];
 
@@ -1213,7 +1238,11 @@ export default function DiaryView() {
 
       <div className="today">
         {showPriority ? (
-          <div className={`priority-row${priorityMenuOpen && !isPriorityEmpty ? ' is-menu-open' : ''}`} id="priorityRow" ref={priorityRowRef}>
+          <div
+            className={`priority-row${statusClasses ? ' ' + statusClasses : ''}${isPriorityEmpty ? ' is-empty' : ''}${priorityMenuOpen && !isPriorityEmpty ? ' is-menu-open' : ''}`}
+            id="priorityRow"
+            ref={priorityRowRef}
+          >
             <button
               id="priorityChip"
               ref={priorityChipRef}
@@ -1253,12 +1282,27 @@ export default function DiaryView() {
                   {isPriorityEmpty ? priorityPlaceholderText : yText}
                 </span>
               </span>
-              {isPriorityEmpty ? null : (
-                <span className={`pc-rank is-${yRank.toLowerCase()}`} id="priorityChipRank" aria-hidden="true">
+            </button>
+            {isPriorityEmpty ? null : (
+              /* PR #92 — 배너 오른쪽 A/B/C 등급 독립 버튼(형제 버튼 · button 중첩 금지) — 1탭 순환 A→B→C→A · 메뉴를 열지 않음 */
+              <button
+                type="button"
+                id="priorityChipRank"
+                className="priority-rank-btn"
+                data-testid="priority-chip-rank"
+                data-rank={yRank}
+                aria-label={
+                  t('priorityChipRankAria', { rank: yRank }) ||
+                  `우선순위 배너 등급 ${yRank} — 탭해서 A → B → C로 바꾸기`
+                }
+                title={t('rankTitle') || '우선순위 등급 (A → B → C)'}
+                onClick={cycleBannerRank}
+              >
+                <span className={`pc-rank is-${yRank.toLowerCase()}`} aria-hidden="true">
                   {yRank}
                 </span>
-              )}
-            </button>
+              </button>
+            )}
             {priorityMenuOpen && !isPriorityEmpty ? (
               /* PR #57 — 유리 팝업 메뉴(PR #51 .vis-popover 톤 재사용) · 현재 상태(yStatus)는 목록에서 제외(초기 4 · 선택 후 3) ·
                  role="menuitem" 1탭 선택 · 오른쪽 상태색 원형 선택 유도 표시(›) · 행별 틴트 스타일 · 키보드 ArrowUp/ArrowDown/Home/End/Escape */
