@@ -809,15 +809,23 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   background: rgba(232, 250, 244, .72);}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done {border-color: rgba(62, 201, 174, .46);
   background: rgba(18, 48, 42, .62);}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-check {background: var(--accent);
-  border-color: var(--accent);
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-check {background: #047857;
+  border-color: #047857;
   color: #ffffff;
   transform: scale(1.04);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-check {color: #062a24;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-text {color: var(--accent);
-  text-decoration: line-through;
-  text-decoration-thickness: 1.5px;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: var(--accent);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-check {border-color: #6ee7b7;
+  background: #6ee7b7;
+  color: #062a24;}
+/* PR #87 — 완료(✓) 상태: 취소선 대신 Bold(700) + 라이트/다크 대비가 또렷한 완료 색으로 구분한다.
+ * 라이트 딥그린 `#047857` (밝은 유리 배경 위 대비 4.5:1+) · 다크 빛나는 민트 `#6ee7b7` (어두운 유리 위 대비 4.5:1+).
+ * `× 취소`(is-cancel)의 취소선은 그대로 유지한다(완료만 변경). */
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-text {color: #047857;
+  font-weight: 700;
+  text-decoration: none;
+  opacity: 1;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-text {color: #6ee7b7;}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: #047857;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: #6ee7b7;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: pcPop .42s cubic-bezier(.2, .9, .3, 1.5);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing {border-color: rgba(15, 157, 124, .38);
   background: rgba(235, 251, 246, .66);}
@@ -865,6 +873,23 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   font-size: 13px;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner .pc-text {flex: 1 1 auto;
   min-width: 0;}
+/* PR #87 — 어제 세 줄 미작성(오늘 override 없음) 빈칸 배너: 점선 테두리 + muted 플레이스홀더로 "여기를 눌러 입력"을 표현.
+ * 유리 배너 톤·`--app-font` 상속·`--font-scale`·44px+ 터치 타깃(min-height 44px)은 기존 그대로 유지한다. */
+:is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner.is-empty {border: 1px dashed rgba(11, 143, 122, .46);
+  background: rgba(255, 255, 255, .44);
+  box-shadow: 0 6px 18px rgba(22, 26, 34, .05), inset 0 1px 0 rgba(255, 255, 255, .82);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner.is-empty {border: 1px dashed rgba(120, 220, 198, .42);
+  background: rgba(23, 28, 36, .46);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .06);}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-empty .pc-check {border-style: dashed;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-empty .pc-label {color: var(--soft);}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-empty .pc-text.is-placeholder {color: var(--soft);
+  font-weight: 600;
+  opacity: .72;}
 /* PR #53 — 오늘의 우선순위 배너(#priorityChip) 1탭 상태 선택 유리 팝업 메뉴(#priorityMenu) — PR #51 .vis-popover 톤 재사용.
  * PR #57 — 현재 상태(yStatus)는 목록에서 제외(초기 4항목 · 선택 후 3항목) · 각 행 오른쪽에 상태색 원형 선택 유도 링(›) ·
  * 행별 상태 틴트 배경·은은한 테두리·액센트 텍스트(라이트/다크) · 항목 min-height 48px ·

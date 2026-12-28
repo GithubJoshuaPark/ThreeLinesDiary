@@ -54,6 +54,10 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    같은 상태 재선택은 메뉴만 닫힘(토스트·팡파레·저장 0건) · 상태별 토스트(success/info/error) · 이월 선택 시 오늘 3번째 줄로 복사
  *    (PR #30 후속: 이월(→)에서 다른 상태로 빠져나오면 오늘 3번째 줄에 복사해 둔 전날 우선순위를 안전하게 회수 · 사용자 문장 보존 · 비면 등급 A 복원 ·
  *     PR #57: `carry → done(완료)` 전환은 오늘 3번째 줄 텍스트와 등급을 그대로 보존)
+ *  · PR #87: 어제 세 줄을 쓰지 않았거나 오늘 override 도 없으면(`isPriorityEmpty`) 오늘 카드에서도 같은 자리에
+ *    빈칸 배너(`#priorityChip.is-empty` · `data-empty="true"` · `data-source="empty"` · `＋` · `priorityPlaceholder`)를 보여 주고,
+ *    탭하면 팝업 메뉴 대신 `NewGoalModal`(`setGoalModalOpen(true)`)을 바로 연다 — 저장하면 기존 PR #55 경로
+ *    (`j|오늘|goalOverride` · `goalOverrideStatus`)로 저장되어 일반 `#priorityChip` 배너로 전환된다.
  *  · 상태별 토스트 타입 매핑(PR #13): 등급 A=success · B=info · C=warning / 배너 done=success · doing·carry·open=info · cancel=error
  *  · 달력/월별 통계/연속 기록(CalendarSheet) · 가치관(사명)(MissionModal · PR #33 프리미엄 수정 모달) · 얼굴 바꾸기(FaceSheet)
  *  · 하단에는 `*사용자 기기에만 보관되어요`(.privacy-footer)만 — 지난 일기 · 내보내기 · 긴 글은 `···` 더보기 메뉴(MoreSheet)로,
@@ -678,8 +682,13 @@ export default function DiaryView() {
   const yStatus = hasOverride ? getGoalOverrideStatus(today) : getStatus(yKey);
   const yRank = hasOverride ? getRank(today) : getRank(yKey);
   void revision;
-  const showPriority = isToday && !!yText;
+  /* PR #87 — 오늘 날짜면 어제 우선순위가 비어 있어도 같은 자리에 빈칸 배너를 노출한다 */
+  const showPriority = isToday;
+  const isPriorityEmpty = isToday && !yText;
   const yGlyph = STATUS_GLYPH[yStatus] || '○';
+  /** PR #87 — 빈칸 배너 문구·접근성 라벨(i18n v49: priorityPlaceholder · priorityPlaceholderAria) */
+  const priorityPlaceholderText = t('priorityPlaceholder') || '오늘 우선순위 입력';
+  const priorityPlaceholderAria = t('priorityPlaceholderAria') || '오늘 우선순위 입력 — 탭해서 새 목표 적기';
 
   /** PR #53 — 팝업 메뉴 항목 라벨(STATUS_ORDER 순서: done → doing → carry → cancel · `''` 기본은 메뉴에서 제외) · t('...') 리터럴 호출(i18n 스캔 대상) */
   const priorityStatusLabel: Record<Exclude<DiaryStatus, ''>, string> = {
@@ -719,6 +728,8 @@ export default function DiaryView() {
 
   /** PR #57 — 배너에서 ArrowDown/ArrowUp 을 누르면 메뉴를 열고 첫/마지막 항목으로 포커스를 옮긴다 */
   const onPriorityChipKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    // PR #87 — 빈칸 배너에는 팝업 메뉴가 없다(Enter/Space 는 네이티브 click → NewGoalModal)
+    if (isPriorityEmpty) return;
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
     if (priorityMenuOpen) {
@@ -804,7 +815,7 @@ export default function DiaryView() {
    *  오버라이드(`goalOverride`)가 있으면 상태 키는 `j|오늘|goalOverrideStatus`, 어제 원본·어제 상태는 건드리지 않는다. */
   const applyYesterdayStatus = (next: DiaryStatus) => {
     setPriorityMenuOpen(false);
-    if (!showPriority) return;
+    if (!showPriority || isPriorityEmpty) return;
     if (next === yStatus) {
       if (next === 'cancel') {
         setGoalModalOpen(true);
@@ -967,6 +978,7 @@ export default function DiaryView() {
     setGoalModalOpen(false);
     diary.reload();
     showToast(resolveText('goalSavedToast', '🎯 새 오늘의 목표를 세웠어요'), { type: 'success' });
+    /* PR #87 — 빈칸 배너에서 저장해도 같은 경로다: 방금 저장된 override 로 일반 #priorityChip 배너가 즉시 다시 그려진다 */
     try {
       priorityChipRef.current?.focus({ preventScroll: true });
     } catch {
@@ -982,14 +994,17 @@ export default function DiaryView() {
     setCalendarOpen(true);
   };
 
-  const statusClasses = [
-    yStatus === 'done' ? 'is-done' : '',
-    yStatus === 'doing' ? 'is-doing' : '',
-    yStatus === 'carry' ? 'is-carry' : '',
-    yStatus === 'cancel' ? 'is-cancel' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  /* PR #87 — 빈칸 배너에는 어제 상태 색(is-done/is-doing/…)을 입히지 않는다 */
+  const statusClasses = isPriorityEmpty
+    ? ''
+    : [
+        yStatus === 'done' ? 'is-done' : '',
+        yStatus === 'doing' ? 'is-doing' : '',
+        yStatus === 'carry' ? 'is-carry' : '',
+        yStatus === 'cancel' ? 'is-cancel' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
 
   /* ── 줄 입력 필드 (PR #15 · PR #30) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
         <textarea> 의 placeholder 는 제거해 빈 칸에서 타이틀과 중복되지 않게 한다(aria-label 유지 ·
@@ -1186,40 +1201,53 @@ export default function DiaryView() {
 
       <div className="today">
         {showPriority ? (
-          <div className={`priority-row${priorityMenuOpen ? ' is-menu-open' : ''}`} id="priorityRow" ref={priorityRowRef}>
+          <div className={`priority-row${priorityMenuOpen && !isPriorityEmpty ? ' is-menu-open' : ''}`} id="priorityRow" ref={priorityRowRef}>
             <button
               id="priorityChip"
               ref={priorityChipRef}
-              className={`priority-chip priority-banner ${statusClasses}`}
+              className={`priority-chip priority-banner ${statusClasses}${isPriorityEmpty ? ' is-empty' : ''}`}
               type="button"
-              aria-haspopup="menu"
-              aria-expanded={priorityMenuOpen}
-              aria-controls="priorityMenu"
+              aria-haspopup={isPriorityEmpty ? 'dialog' : 'menu'}
+              aria-expanded={isPriorityEmpty ? undefined : priorityMenuOpen}
+              aria-controls={isPriorityEmpty ? undefined : 'priorityMenu'}
               aria-label={
-                t('priorityChipAria', { glyph: yGlyph }) ||
-                '오늘의 우선순위 상태 바꾸기 — 현재 ' + yGlyph + ' · 탭해서 바꾸기'
+                isPriorityEmpty
+                  ? priorityPlaceholderAria
+                  : t('priorityChipAria', { glyph: yGlyph }) ||
+                    '오늘의 우선순위 상태 바꾸기 — 현재 ' + yGlyph + ' · 탭해서 바꾸기'
               }
               data-date={yKey}
-              data-source={hasOverride ? 'override' : 'yesterday'}
-              data-status={yStatus}
+              data-source={isPriorityEmpty ? 'empty' : hasOverride ? 'override' : 'yesterday'}
+              data-status={isPriorityEmpty ? undefined : yStatus}
+              data-empty={isPriorityEmpty ? 'true' : undefined}
               data-testid="priority-chip"
-              onClick={() => setPriorityMenuOpen((open) => !open)}
+              onClick={() => {
+                // PR #87 — 빈칸 배너: 팝업 메뉴 대신 기존 NewGoalModal 을 즉시 연다
+                if (isPriorityEmpty) {
+                  setPriorityMenuOpen(false);
+                  setGoalModalOpen(true);
+                  return;
+                }
+                setPriorityMenuOpen((open) => !open);
+              }}
               onKeyDown={onPriorityChipKeyDown}
             >
               <span className="pc-check" aria-hidden="true">
-                {yGlyph}
+                {isPriorityEmpty ? '＋' : yGlyph}
               </span>
               <span className="pc-body">
                 <span className="pc-label">{t('yesterdayPriority') || '오늘의 우선순위'}</span>
-                <span className="pc-text" id="priorityChipText">
-                  {yText}
+                <span className={`pc-text${isPriorityEmpty ? ' is-placeholder' : ''}`} id="priorityChipText">
+                  {isPriorityEmpty ? priorityPlaceholderText : yText}
                 </span>
               </span>
-              <span className={`pc-rank is-${yRank.toLowerCase()}`} id="priorityChipRank" aria-hidden="true">
-                {yRank}
-              </span>
+              {isPriorityEmpty ? null : (
+                <span className={`pc-rank is-${yRank.toLowerCase()}`} id="priorityChipRank" aria-hidden="true">
+                  {yRank}
+                </span>
+              )}
             </button>
-            {priorityMenuOpen ? (
+            {priorityMenuOpen && !isPriorityEmpty ? (
               /* PR #57 — 유리 팝업 메뉴(PR #51 .vis-popover 톤 재사용) · 현재 상태(yStatus)는 목록에서 제외(초기 4 · 선택 후 3) ·
                  role="menuitem" 1탭 선택 · 오른쪽 상태색 원형 선택 유도 표시(›) · 행별 틴트 스타일 · 키보드 ArrowUp/ArrowDown/Home/End/Escape */
               <div
