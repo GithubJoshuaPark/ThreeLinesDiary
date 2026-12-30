@@ -18,6 +18,7 @@
     "@lexical/rich-text": "0.54.0",
     "@lexical/selection": "0.54.0",
     "@lexical/utils": "0.54.0",
+    "border-beam": "1.4.1",
     "lexical": "0.54.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

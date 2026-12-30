@@ -1,0 +1,130 @@
+/* PR #97 — 공용 SaveBorderBeam (`border-beam@1.4.1` 래퍼) 테마 · 폴백
+ *
+ *  · 래퍼(`[data-beam]`)는 레이아웃을 만들지 않는다 — 감싼 카드(`.glass`)의 크기·위치 그대로(이동 0px).
+ *  · 라이브러리 기본 `[data-beam] { overflow: hidden }` 을 풀어 `.glass` 의 box-shadow 가 잘리지 않게 한다.
+ *    빔 레이어(`::after` · `::before` · `[data-beam-bloom]`)는 각자 `clip-path: inset(0 round …)` 로
+ *    자기 모서리 안에 머물기 때문에 `overflow: visible` 이어도 카드 밖으로 새지 않는다.
+ *  · 3D 플립: `.glass-stage(perspective) > .glass(rotateY)` 사이에 래퍼가 들어오므로 `preserve-3d` 를 이어 준다.
+ *  · 톤(사용자 방향: "과하지 않게 효과적이고 사용자 경험을 높이는 방향으로"):
+ *    화려한 네온/광택 없이 **얇고 은은하게** — 레이어 opacity 를 낮게 누르고, 파스텔 민트·에메랄드를 중심으로
+ *    인디고·앰버를 아주 옅게 섞는다. 라이트는 유리 카드 위에서 단정하게, 다크는 어두운 유리 위에서 잔잔하게 번진다.
+ *  · `prefers-reduced-motion: reduce`: 애니메이션 OFF + 은은한 정적 포커스 링 폴백.
+ */
+
+/* ── 래퍼 공통 ─────────────────────────────────────────────────────────────── */
+.save-beam[data-beam] {
+  overflow: visible;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  /* 라이브러리 md 프리셋 레이어 opacity 배수(라이트 stroke .12 · inner .26 · bloom .34)를
+   * 낮게 보정해 얇고 은은한 빔으로 다듬는다 (strength .85 와 곱해진다) */
+  --beam-stroke-opacity: 2.2;
+  --beam-inner-opacity: 1;
+  --beam-bloom-opacity: 0.45;
+}
+
+html[data-theme="dark"] .save-beam[data-beam] {
+  --beam-stroke-opacity: 0.95;
+  --beam-inner-opacity: 0.75;
+  --beam-bloom-opacity: 0.55;
+}
+
+/* ── 라이트: 파스텔 민트 → 에메랄드 중심, 인디고·앰버는 아주 옅게 ─────────────── */
+.save-beam[data-beam][data-active]::after,
+.save-beam[data-beam][data-fading]::after {
+  background: conic-gradient(
+    from 0deg,
+    #5eead4 0deg,
+    #34d399 48deg,
+    #10b981 92deg,
+    #6ee7b7 140deg,
+    #a5b4fc 212deg,
+    #fcd34d 300deg,
+    #5eead4 360deg
+  );
+}
+
+.save-beam[data-beam][data-active]::before,
+.save-beam[data-beam][data-fading]::before {
+  background: conic-gradient(
+    from 90deg,
+    rgba(94, 234, 212, .5),
+    rgba(16, 185, 129, .42),
+    rgba(110, 231, 183, .44),
+    rgba(129, 140, 248, .34),
+    rgba(252, 211, 77, .34),
+    rgba(94, 234, 212, .5)
+  );
+}
+
+.save-beam[data-beam][data-active] [data-beam-bloom],
+.save-beam[data-beam][data-fading] [data-beam-bloom] {
+  background: conic-gradient(
+    from 0deg,
+    rgba(94, 234, 212, .55),
+    rgba(52, 211, 153, .5),
+    rgba(16, 185, 129, .5),
+    rgba(110, 231, 183, .48),
+    rgba(165, 180, 252, .44),
+    rgba(252, 211, 77, .42),
+    rgba(94, 234, 212, .55)
+  );
+}
+
+/* ── 다크: 어두운 유리 위에서 잔잔하게 번지는 300 계열 파스텔 ─────────────────── */
+html[data-theme="dark"] .save-beam[data-beam][data-active]::after,
+html[data-theme="dark"] .save-beam[data-beam][data-fading]::after {
+  background: conic-gradient(
+    from 0deg,
+    #99f6e4 0deg,
+    #5eead4 48deg,
+    #34d399 92deg,
+    #6ee7b7 140deg,
+    #a5b4fc 212deg,
+    #fcd34d 300deg,
+    #99f6e4 360deg
+  );
+}
+
+html[data-theme="dark"] .save-beam[data-beam][data-active]::before,
+html[data-theme="dark"] .save-beam[data-beam][data-fading]::before {
+  background: conic-gradient(
+    from 90deg,
+    rgba(153, 246, 228, .5),
+    rgba(52, 211, 153, .42),
+    rgba(110, 231, 183, .46),
+    rgba(165, 180, 252, .36),
+    rgba(252, 211, 77, .34),
+    rgba(153, 246, 228, .5)
+  );
+}
+
+html[data-theme="dark"] .save-beam[data-beam][data-active] [data-beam-bloom],
+html[data-theme="dark"] .save-beam[data-beam][data-fading] [data-beam-bloom] {
+  background: conic-gradient(
+    from 0deg,
+    rgba(153, 246, 228, .55),
+    rgba(94, 234, 212, .48),
+    rgba(52, 211, 153, .48),
+    rgba(110, 231, 183, .46),
+    rgba(165, 180, 252, .42),
+    rgba(252, 211, 77, .42),
+    rgba(153, 246, 228, .55)
+  );
+}
+
+/* ── prefers-reduced-motion: reduce — 정적 포커스 테두리 폴백 ─────────────────── */
+/* 라이브러리 애니메이션은 JS(`beamOn = active && !reduced`)에서 꺼지고,
+ * 여기서는 `data-save-beam="active"` 인 동안 은은한 파스텔 링만 정적으로 켠다. */
+.save-beam[data-reduced-motion="1"][data-save-beam="active"] {
+  box-shadow:
+    0 0 0 1px rgba(45, 212, 191, .5),
+    0 0 10px rgba(16, 185, 129, .18);
+  transition: box-shadow .22s ease;
+}
+
+html[data-theme="dark"] .save-beam[data-reduced-motion="1"][data-save-beam="active"] {
+  box-shadow:
+    0 0 0 1px rgba(94, 234, 212, .48),
+    0 0 12px rgba(94, 234, 212, .16);
+}

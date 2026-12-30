@@ -7,6 +7,7 @@ import MissionModal from '../components/common/MissionModal';
 import NewGoalModal from '../components/common/NewGoalModal';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
+import SaveBorderBeam from '../components/SaveBorderBeam';
 import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
@@ -110,6 +111,10 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    오른쪽 경첩(`transform-origin: right center`) 기준 rotateY(+180deg) 로 넘어가고 HUD 날짜는 ease-out 카운트다운
  *    (activeDateKey → minDateKey · 팝 1.22 → 1.00) · 리플 효과음 · 착지 시 `.is-riffle-landed`. `diffDays === 1` 은
  *    기존 3D 플립 1회(`goToAdjacentDate('prev')`) · `data-riffle-dir="prev"|"next"`. `>> 오늘로`(dir: 'next')는 그대로.
+ *  · PR #97: 메인 `세 줄` 카드(`.glass`)를 공용 `SaveBorderBeam` 으로 감싸 저장 대기 상태를 시각화한다 —
+ *    `useDiaryStore.isSaving`(줄 입력 디바운스 `LINE_SAVE_DEBOUNCE_MS` 대기) 이 `true` 인 동안만
+ *    `border-beam` 파스텔 빔이 카드 테두리를 흐른다(`data-save-beam="active"`). 저장이 끝나면(`idle`) 빔 OFF,
+ *    `prefers-reduced-motion: reduce` 에서는 정적 포커스 링 폴백. 기존 입력·스크롤·✕·타임시트 칩·✨ 버튼은 그대로.
  */
 
 /** PR #24 스와이프 판정 상수 — |dx| >= 56px 이고 |dx| > |dy| * 1.35 인 명확한 수평 스와이프만 인식 */
@@ -185,6 +190,7 @@ export default function DiaryView() {
     lines,
     setLine,
     flush,
+    isSaving,
     rank,
     cycleRank,
     dayMarks,
@@ -1420,6 +1426,8 @@ export default function DiaryView() {
           onPointerUp={onStagePointerUp}
           onPointerCancel={onStagePointerCancel}
         >
+        {/* PR #97 — 공용 SaveBorderBeam: 줄 입력·저장 대기 중(isSaving)에만 테두리 빔이 흐른다 */}
+        <SaveBorderBeam active={isSaving} borderRadius={24} data-testid="save-border-beam">
         <section
           className={`glass${isToday ? '' : ' is-past'}${limitBounce ? ' is-bounce-limit' : ''}${limitBounce === 'prev' ? ' is-bounce-limit-prev' : ''}`}
           aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'}
@@ -1480,6 +1488,7 @@ export default function DiaryView() {
             id="caretFirefly"
           />
         </section>
+        </SaveBorderBeam>
         {riffle ? (
           /* PR #34: 좌르륵(Book Riffle) — 카드 스테이지 위 얇은 반투명 종이 레이어 스택(3~9장) · pointer-events: none */
           <div className="riffle-stack" data-testid="riffle-stack" data-dir={riffle.dir} data-sheets={riffle.sheets} aria-hidden="true">

@@ -67,6 +67,12 @@ export interface UseDiaryStoreResult {
   lines: [string, string, string];
   setLine: (n: DiaryLineIndex, value: string) => void;
   flush: () => void;
+  /**
+   * PR #97 — 줄 저장 디바운스 대기 중 여부. `setLine` 즉시 true, 디바운스 타이머 저장 · `flush()` 로
+   * `pendingRef` 가 비면(`Object.keys(pendingRef.current).length === 0`) false.
+   * `<SaveBorderBeam active={isSaving}>` 입력·저장 대기 시각화의 단일 진실원이다.
+   */
+  isSaving: boolean;
 
   rank: DiaryRank;
   setRank: (rank: DiaryRank) => void;
@@ -127,6 +133,8 @@ export function useDiaryStore(): UseDiaryStoreResult {
   const [revision, setRevision] = useState(0);
   const [searchQuery, setSearchQueryState] = useState('');
   const [pastShown, setPastShown] = useState(PAST_PAGE);
+  /** PR #97 — `pendingRef` 디바운스 큐에 대기 중인 줄 저장이 있는지의 React 상태 미러 */
+  const [isSaving, setIsSaving] = useState(false);
 
   const activeRef = useRef(activeDateKey);
   activeRef.current = activeDateKey;
@@ -174,6 +182,8 @@ export function useDiaryStore(): UseDiaryStoreResult {
       syncIndexDate(dateKeyOfStorageKey(k));
       wrote = true;
     });
+    // PR #97 — flush 는 pendingRef 를 전부 비우므로 대기 중인 저장이 없다 → 빔 OFF
+    if (Object.keys(pending).length === 0 && mountedRef.current) setIsSaving(false);
     if (wrote) bump();
   }, [bump, syncIndexDate]);
 
@@ -204,6 +214,8 @@ export function useDiaryStore(): UseDiaryStoreResult {
         return next;
       });
       pendingRef.current[key] = value;
+      // PR #97 — 입력 즉시 저장 대기 표시(빔 ON) · 마지막 대기 키가 저장되면 빔 OFF
+      setIsSaving(true);
       window.clearTimeout(timersRef.current[key]);
       timersRef.current[key] = window.setTimeout(() => {
         if (Object.prototype.hasOwnProperty.call(pendingRef.current, key)) {
@@ -211,6 +223,8 @@ export function useDiaryStore(): UseDiaryStoreResult {
           delete pendingRef.current[key];
           delete timersRef.current[key];
           syncIndexDate(dk);
+          // 다른 줄의 대기 저장이 남아 있으면 계속 true — 모든 대기가 비었을 때만 false
+          if (Object.keys(pendingRef.current).length === 0 && mountedRef.current) setIsSaving(false);
           bump();
         }
       }, LINE_SAVE_DEBOUNCE_MS);
@@ -384,6 +398,7 @@ export function useDiaryStore(): UseDiaryStoreResult {
     lines,
     setLine,
     flush,
+    isSaving,
     rank,
     setRank,
     cycleRank,
