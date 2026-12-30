@@ -34,6 +34,7 @@
  */
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
+import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
 import type {
   LexicalDecorateTarget,
@@ -631,30 +632,26 @@ export default function BucketEditView() {
               </span>
               <span>{statusLabel(draftStatus)}</span>
             </button>
-            <button
-              type="button"
-              className={`bk-btn bk-cycle-btn bk-cycle-prio${draftPriority ? ' has-prio' : ''}`}
-              data-testid="bucket-edit-priority"
-              data-priority={draftPriority ?? ''}
-              aria-label={
+            {/* PR #101 — 공용 PriorityRankToggle(pill) · data-testid·data-priority·aria·null→A→B→C→null 순환 그대로 */}
+            <PriorityRankToggle
+              variant="pill"
+              className="bk-btn bk-cycle-btn bk-cycle-prio"
+              testId="bucket-edit-priority"
+              rank={draftPriority}
+              allowNone
+              label={
+                draftPriority
+                  ? `${t('bucketPriorityLabel') || '우선순위'} ${draftPriority}`
+                  : t('bucketPriorityNone') || '우선순위 없음'
+              }
+              ariaLabel={
                 draftPriority
                   ? t('bucketPriorityAria', { priority: draftPriority }) ||
                     `우선순위 ${draftPriority} · 탭해서 바꾸기`
                   : t('bucketPriorityNoneAria') || '우선순위 없음 · 탭해서 바꾸기'
               }
-              onClick={() => setDraftPriority((p) => nextTimesheetPriority(p))}
-            >
-              {draftPriority ? null : (
-                <span className="bk-cycle-glyph" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              <span>
-                {draftPriority
-                  ? `${t('bucketPriorityLabel') || '우선순위'} ${draftPriority}`
-                  : t('bucketPriorityNone') || '우선순위 없음'}
-              </span>
-            </button>
+              onCycle={() => setDraftPriority((p) => nextTimesheetPriority(p))}
+            />
           </div>
 
           <div className="bk-field">
