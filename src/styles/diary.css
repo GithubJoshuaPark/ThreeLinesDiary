@@ -808,8 +808,10 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .pc-rank {background: rgba(255, 255, 255, .07);}
 /* 등급 색상 — #rankBtn 과 같은 라이트/다크 색 체계 (PR #12 · 배너에서도 A/B/C 구분)
  * PR #92 — 배너 오른쪽 등급 버튼(#priorityChipRank)의 라이트 C 배지는 유리 배경 위 픽셀 대비 4.5:1+ 를 위해
- * 더 깊은 앰버 `#9a4a08`(기존 `#b45309` 는 4.26:1)을 쓴다. A/B·다크 3종은 기존 색 그대로 대비 4.5:1+ 통과. */
-:is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-a {color: #047857; border-color: rgba(5, 150, 105, .46); background: rgba(16, 185, 129, .16); font-weight: 800;}
+ * 더 깊은 앰버 `#9a4a08`(기존 `#b45309` 는 4.26:1)을 쓴다. A/B·다크 3종은 기존 색 그대로 대비 4.5:1+ 통과.
+ * PR #95 — 라이트 A 배지만 오른쪽 칸 민트 배경이 깔리면서 대비가 4.10:1 로 내려가 에메랄드 한 단계 깊은
+ * `#065f46`(emerald-800 · 실측 5.7:1+)으로 내린다. B/C·다크 3종은 그대로 4.5:1+ 통과. */
+:is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-a {color: #065f46; border-color: rgba(5, 150, 105, .46); background: rgba(16, 185, 129, .16); font-weight: 800;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-a {color: #6ee7b7; border-color: rgba(52, 211, 153, .56); background: rgba(16, 185, 129, .22);}
 :is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-b {color: #4338ca; border-color: rgba(79, 70, 229, .46); background: rgba(99, 102, 241, .16); font-weight: 800;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row .pc-rank.is-b {color: #a5b4fc; border-color: rgba(129, 140, 248, .56); background: rgba(99, 102, 241, .24);}
@@ -895,7 +897,11 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-ro
 :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner:active {transform: scale(.985);
   background: rgba(15, 118, 110, .07);}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.priority-banner:active {background: rgba(255, 255, 255, .06);}
-/* PR #92 — 배너 오른쪽 A/B/C 등급 독립 버튼: 44×44px+ 터치 영역 · 왼쪽과 은은한 세로 구분선 · 눌림 피드백 */
+/* PR #92 — 배너 오른쪽 A/B/C 등급 독립 버튼: 44×44px+ 터치 영역 · 왼쪽과 은은한 세로 구분선 · 눌림 피드백
+ * PR #95 — 오른쪽 칸 자체에 A 민트 · B 라벤더 · C 앰버 파스텔 배경(라이트/다크 별도 튜닝).
+ *   색 계열은 .priority-row .pc-rank 배지(#rankBtn · 하단 토스트 success/info/warning)와 같다.
+ *   배경은 rank 별 CSS 변수(--rank-bg·--rank-bg-hover·--rank-bg-active)로 갈아 끼워 transition 이 부드럽게 이어진다.
+ *   배경은 버튼 자신의 오른쪽 라운드(16px → 부모 1px 테두리 안쪽에 맞춘 15px)로만 클립된다. */
 :is([data-view="diary"],[data-view="past"]) #priorityChipRank {appearance: none;
   -webkit-appearance: none;
   flex: 0 0 auto;
@@ -907,18 +913,47 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   padding: 6px 12px 6px 14px;
   border: 0;
   border-left: 1px solid rgba(15, 118, 110, .18);
-  border-radius: 0 16px 16px 0;
-  background: transparent;
+  border-radius: 0 15px 15px 0;
+  background: var(--rank-bg, transparent);
   color: var(--ink);
   font-family: inherit;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: background .15s ease, transform .1s ease;}
+  transition: background-color 180ms ease, border-left-color 180ms ease, transform .1s ease;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank {border-left-color: rgba(255, 255, 255, .14);}
-:is([data-view="diary"],[data-view="past"]) #priorityChipRank:active {transform: scale(.94);
-  background: rgba(15, 118, 110, .10);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank:active {background: rgba(255, 255, 255, .08);}
+/* PR #95 — 등급별 파스텔 배경(라이트): A 민트(에메랄드) · B 라벤더(인디고) · C 앰버 */
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank="A"] {--rank-bg: rgba(16, 185, 129, .15);
+  --rank-bg-hover: rgba(16, 185, 129, .22);
+  --rank-bg-active: rgba(16, 185, 129, .28);
+  border-left-color: rgba(5, 150, 105, .30);}
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank="B"] {--rank-bg: rgba(99, 102, 241, .14);
+  --rank-bg-hover: rgba(99, 102, 241, .21);
+  --rank-bg-active: rgba(99, 102, 241, .27);
+  border-left-color: rgba(79, 70, 229, .28);}
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank="C"] {--rank-bg: rgba(245, 158, 11, .16);
+  --rank-bg-hover: rgba(245, 158, 11, .23);
+  --rank-bg-active: rgba(245, 158, 11, .29);
+  border-left-color: rgba(217, 119, 6, .30);}
+/* PR #95 — 등급별 파스텔 배경(다크): 어두운 유리 위 눈부심 없는 짙은 파스텔 */
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank="A"] {--rank-bg: rgba(16, 185, 129, .20);
+  --rank-bg-hover: rgba(16, 185, 129, .28);
+  --rank-bg-active: rgba(16, 185, 129, .34);
+  border-left-color: rgba(52, 211, 153, .36);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank="B"] {--rank-bg: rgba(99, 102, 241, .24);
+  --rank-bg-hover: rgba(99, 102, 241, .32);
+  --rank-bg-active: rgba(99, 102, 241, .38);
+  border-left-color: rgba(129, 140, 248, .36);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank="C"] {--rank-bg: rgba(245, 158, 11, .20);
+  --rank-bg-hover: rgba(245, 158, 11, .28);
+  --rank-bg-active: rgba(245, 158, 11, .34);
+  border-left-color: rgba(251, 191, 36, .38);}
+/* hover 는 포인터 기기에서만 — 터치 기기의 눌림 잔상 방지 */
+@media (hover: hover) {
+  :is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank]:hover {background: var(--rank-bg-hover);}
+}
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank:active {transform: scale(.94);}
+:is([data-view="diary"],[data-view="past"]) #priorityChipRank[data-rank]:active {background: var(--rank-bg-active);}
 :is([data-view="diary"],[data-view="past"]) #priorityChip:focus-visible,
 :is([data-view="diary"],[data-view="past"]) #priorityChipRank:focus-visible {outline: 2px solid var(--accent);
   outline-offset: -2px;}
