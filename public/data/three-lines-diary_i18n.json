@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 53,
-  "updatedAt": "2026-12-29T06:20:47+09:00",
+  "version": 54,
+  "updatedAt": "2026-12-30T13:00:58+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -866,7 +866,12 @@
       "bscProgressAria": "{{title}} 진행률",
       "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
       "tsStickerRowLabel": "🧭 목표 스티커",
-      "priorityChipRankAria": "우선순위 배너 등급 {{rank}} — 탭해서 A → B → C로 바꾸기"
+      "priorityChipRankAria": "우선순위 배너 등급 {{rank}} — 탭해서 A → B → C로 바꾸기",
+      "timesheetClearAria": "{{hour}}시 기록 비우기",
+      "timesheetClearedToast": "{{hour}}시 기록을 비웠어요",
+      "timesheetUndo": "되돌리기",
+      "timesheetRestoredToast": "{{hour}}시 기록을 되돌렸어요",
+      "timesheetClearFailedToast": "{{hour}}시 기록을 비우지 못했어요"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1725,7 +1730,12 @@
       "bscProgressAria": "{{title}} progress",
       "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
       "tsStickerRowLabel": "🧭 Goal stickers",
-      "priorityChipRankAria": "Priority banner rank {{rank}} — tap to cycle A → B → C"
+      "priorityChipRankAria": "Priority banner rank {{rank}} — tap to cycle A → B → C",
+      "timesheetClearAria": "Clear {{hour}}:00 entry",
+      "timesheetClearedToast": "{{hour}}:00 entry cleared",
+      "timesheetUndo": "Undo",
+      "timesheetRestoredToast": "{{hour}}:00 entry restored",
+      "timesheetClearFailedToast": "Couldn't clear {{hour}}:00 entry"
     },
     "ja": {
       "appTitle": "三行",
@@ -2584,7 +2594,12 @@
       "bscProgressAria": "{{title}} の進捗",
       "bscProgressText": "{{current}} / {{target}}{{unit}} · {{percent}}%",
       "tsStickerRowLabel": "🧭 目標ステッカー",
-      "priorityChipRankAria": "優先順位バナーの等級 {{rank}} — タップして A → B → C に切り替え"
+      "priorityChipRankAria": "優先順位バナーの等級 {{rank}} — タップして A → B → C に切り替え",
+      "timesheetClearAria": "{{hour}}時の記録を消す",
+      "timesheetClearedToast": "{{hour}}時の記録を消しました",
+      "timesheetUndo": "元に戻す",
+      "timesheetRestoredToast": "{{hour}}時の記録を戻しました",
+      "timesheetClearFailedToast": "{{hour}}時の記録を消せませんでした"
     }
   }
 }

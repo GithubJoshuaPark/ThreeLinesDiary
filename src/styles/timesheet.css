@@ -605,6 +605,215 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   outline-offset: 2px;
 }
 
+/* ── PR #93: 내용 있는 행 오른쪽 끝 미니 ✕(행 비우기) + 4초 되돌리기 토스트 ──
+ *  · 빈 행은 버튼을 렌더하지 않는다 → 기본 4열 그리드 그대로(0px · 여백·레이아웃 무변화).
+ *  · 내용이 있는 행(`.has-clear`)만 5번째 36px 열이 생긴다. 22px 원형 + ::after 36×36px 히트 영역(열 안에 맞게 중앙).
+ *  · 시각 글자는 DiaryView `.line-clear-btn`(PR #30) 과 같은 단정한 회색 × · 라이트/다크 각각 대비 유지. */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row.has-clear {
+  grid-template-columns: 22px 22px 22px minmax(0, 1fr) 36px;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear {
+  position: relative;
+  justify-self: center;
+  align-self: center;
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid rgba(92, 101, 117, .32);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .62);
+  box-shadow: 0 1px 3px rgba(22, 26, 34, .07);
+  color: #4b5565;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transform-origin: center;
+  transition: color .16s ease, border-color .16s ease, background .16s ease, transform .12s ease;
+  animation: tsClearBtnIn .16s ease;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear:active {
+  transform: scale(.88);
+  background: rgba(255, 255, 255, .88);
+  border-color: rgba(92, 101, 117, .48);
+  color: #2b3442;
+}
+
+html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear {
+  background: rgba(255, 255, 255, .07);
+  border-color: rgba(226, 232, 240, .22);
+  color: rgba(226, 232, 240, .88);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .28);
+}
+
+html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear:active {
+  background: rgba(255, 255, 255, .16);
+  border-color: rgba(226, 232, 240, .4);
+  color: #fff;
+}
+
+@keyframes tsClearBtnIn {
+  0% { opacity: 0; transform: scale(.8); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 4초 되돌리기 토스트 — 공용 `.pk-toast` 와 같은 유리 알약 질감 · 하단 고정 · 자동 소멸 */
+:is([data-view="timesheet"]) .ts-undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: translate3d(-50%, 0, 0);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 9px 8px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(11, 143, 122, .32);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .9) 0%, rgba(226, 246, 240, .8) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  backdrop-filter: blur(18px) saturate(185%);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, .92), inset 0 -1px 1px rgba(15, 23, 42, .06),
+    0 12px 32px rgba(15, 23, 42, .2);
+  color: #0c2a26;
+  font-family: var(--app-font, inherit);
+  font-size: calc(13.5px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -.01em;
+  text-align: left;
+  z-index: 10020;
+  animation: tsUndoToastIn .24s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+:is([data-view="timesheet"]) .ts-undo-toast-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(8, 99, 84, .14);
+  color: #086354;
+}
+
+:is([data-view="timesheet"]) .ts-undo-toast-ico svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+:is([data-view="timesheet"]) .ts-undo-toast-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is([data-view="timesheet"]) .ts-undo-toast-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #086354;
+  background: #086354;
+  color: #fff;
+  font-family: inherit;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, background-color .16s ease;
+}
+
+:is([data-view="timesheet"]) .ts-undo-toast-btn:active {
+  transform: scale(.95);
+  background: #06503f;
+}
+
+:is([data-view="timesheet"]) .ts-undo-toast-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] :is([data-view="timesheet"]) .ts-undo-toast {
+  background: linear-gradient(135deg, rgba(22, 44, 40, .92) 0%, rgba(14, 30, 28, .86) 100%);
+  border-color: rgba(62, 201, 174, .38);
+  color: #eaf7f3;
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, .18), inset 0 -1px 1px rgba(0, 0, 0, .34),
+    0 12px 32px rgba(0, 0, 0, .5);
+}
+
+html[data-theme="dark"] :is([data-view="timesheet"]) .ts-undo-toast-ico {
+  background: rgba(79, 214, 186, .16);
+  color: #4fd6ba;
+}
+
+html[data-theme="dark"] :is([data-view="timesheet"]) .ts-undo-toast-btn {
+  border-color: #4fd6ba;
+  background: #4fd6ba;
+  color: #06231f;
+}
+
+html[data-theme="dark"] :is([data-view="timesheet"]) .ts-undo-toast-btn:active {
+  background: #3ec9ae;
+}
+
+@keyframes tsUndoToastIn {
+  0% { opacity: 0; transform: translate3d(-50%, 14px, 0) scale(.97); }
+  100% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear,
+  :is([data-view="timesheet"]) .ts-undo-toast {
+    animation: none;
+  }
+  :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-row-clear,
+  :is([data-view="timesheet"]) .ts-undo-toast-btn {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-list.is-slide-next,
   :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-list.is-slide-prev {
