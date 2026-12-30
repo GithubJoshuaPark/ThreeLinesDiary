@@ -8,6 +8,7 @@ import NewGoalModal from '../components/common/NewGoalModal';
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import SaveBorderBeam from '../components/SaveBorderBeam';
+import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
@@ -1290,24 +1291,21 @@ export default function DiaryView() {
               </span>
             </button>
             {isPriorityEmpty ? null : (
-              /* PR #92 — 배너 오른쪽 A/B/C 등급 독립 버튼(형제 버튼 · button 중첩 금지) — 1탭 순환 A→B→C→A · 메뉴를 열지 않음 */
-              <button
-                type="button"
+              /* PR #92 — 배너 오른쪽 A/B/C 등급 독립 버튼(형제 버튼 · button 중첩 금지) — 1탭 순환 A→B→C→A · 메뉴를 열지 않음
+                 PR #101 — 공용 PriorityRankToggle(banner) 로 이동 · id·data-testid·data-rank·aria·순환 동작 그대로 */
+              <PriorityRankToggle
                 id="priorityChipRank"
+                variant="banner"
                 className="priority-rank-btn"
-                data-testid="priority-chip-rank"
-                data-rank={yRank}
-                aria-label={
+                testId="priority-chip-rank"
+                rank={yRank}
+                ariaLabel={
                   t('priorityChipRankAria', { rank: yRank }) ||
                   `우선순위 배너 등급 ${yRank} — 탭해서 A → B → C로 바꾸기`
                 }
                 title={t('rankTitle') || '우선순위 등급 (A → B → C)'}
-                onClick={cycleBannerRank}
-              >
-                <span className={`pc-rank is-${yRank.toLowerCase()}`} aria-hidden="true">
-                  {yRank}
-                </span>
-              </button>
+                onCycle={() => cycleBannerRank()}
+              />
             )}
             {priorityMenuOpen && !isPriorityEmpty ? (
               /* PR #57 — 유리 팝업 메뉴(PR #51 .vis-popover 톤 재사용) · 현재 상태(yStatus)는 목록에서 제외(초기 4 · 선택 후 3) ·
@@ -1440,23 +1438,22 @@ export default function DiaryView() {
           {renderLine(2)}
           {renderLine(
             3,
-            <button
+            /* PR #101 — 공용 PriorityRankToggle(chip) · id·data-testid·aria·A→B→C 순환·토스트 그대로 */
+            <PriorityRankToggle
               id="rankBtn"
-              type="button"
-              className={rank === 'A' ? 'is-a' : rank === 'B' ? 'is-b' : 'is-c'}
-              aria-label={t('rankAria', { rank }) || `우선순위 등급 ${rank} — 탭해서 바꾸기`}
+              variant="chip"
+              rank={rank}
+              testId="rank-cycle"
+              ariaLabel={t('rankAria', { rank }) || `우선순위 등급 ${rank} — 탭해서 바꾸기`}
               title={t('rankTitle') || '우선순위 등급 (A → B → C)'}
-              data-testid="rank-cycle"
-              onClick={(event) => {
+              onCycle={(_, event) => {
                 event.stopPropagation();
                 const next = cycleRank();
                 if (next === 'A') showToast(t('rankToastA') || '우선순위 등급 · A (오늘 최우선)', { type: 'success' });
                 else if (next === 'B') showToast(t('rankToastB') || '우선순위 등급 · B (중요한 일)', { type: 'info' });
                 else showToast(t('rankToastC') || '우선순위 등급 · C (여유 있을 때)', { type: 'warning' });
               }}
-            >
-              {rank}
-            </button>,
+            />,
           )}
           {/* PR #35: 카드 하단 좌측 ○ 기본 실행 기호 버튼(`status-cycle`) 삭제 — ✨ 버튼만 우측 정렬로 남는다 */}
           <div className="emoji-deco-row">
