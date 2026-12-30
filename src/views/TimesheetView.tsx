@@ -19,7 +19,12 @@ import {
   todayKey,
 } from '../lib/diaryStorage';
 import { celebrateGoalComplete } from '../lib/celebrateFanfare';
-import { getTimesheetDay, listTimesheetDates, saveTimesheetSlot } from '../lib/timesheetStore';
+import {
+  deleteTimesheetSlot,
+  getTimesheetDay,
+  listTimesheetDates,
+  saveTimesheetSlot,
+} from '../lib/timesheetStore';
 import { listActiveStickers, syncBscStickerRollups } from '../lib/bscStickerSync';
 import { playPageFlipSound } from '../lib/typingPulse';
 import { pruneStickerRefsByText, type StickerDefinition, type StickerRef } from '../types/sticker';
@@ -54,12 +59,18 @@ import '../styles/timesheet.css';
  *      `captureDecorateTarget` / `replaceDecorateTarget` 으로 연동한다.
  *  · PR #86: 기표 5종·우선순위 4종 1탭 순환마다 DiaryView ‘오늘의 우선순위’와 같은 공용 토스트(`showToast`)
  *      — ✓ 완료로 새로 전환할 때는 `celebrateGoalComplete()` 팡파레(6음 화음 + 색종이) + `success` 3200ms 토스트.
+ *  · PR #93: 내용이 있는 행 오른쪽 끝 미니 ✕(`ts-row-clear`) — 탭하면 그 시간대 슬롯을 완전히 비운다
+ *      (대기 중인 디바운스 취소 → 로컬 `emptySlot` + Lexical 에디터 key 리셋 → `deleteTimesheetSlot`).
+ *      4초 동안 `되돌리기` 토스트를 띄우고, 탭하면 `plainText`·`lexicalJson`·`status`·`priority`·`stickerRefs`
+ *      스냅샷을 로컬·에디터·`saveTimesheetSlot` 으로 100% 복원한다. 빈 행은 버튼 자체를 렌더하지 않는다(0px).
  */
 
 const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
 const DAY_HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06..23
 const SAVE_DEBOUNCE_MS = 500;
 const COMPACT_MAX_LENGTH = 500;
+/** PR #93: 행 비우기 직후 `되돌리기` 토스트가 머무는 시간(ms) */
+const UNDO_TOAST_MS = 4000;
 
 /** PR #75: 수평 스와이프 판정 — |dx| > 60px 이고 |dx| > |dy| * 1.5 인 명확한 수평 제스처만 날짜를 넘긴다 */
 const SWIPE_MIN_PX = 60;
@@ -117,8 +128,33 @@ function slotIsActive(slot: TimesheetSlot | undefined): boolean {
     slot.plainText.trim().length > 0 ||
     slot.lexicalJson.trim().length > 0 ||
     slot.priority !== null ||
-    slot.status !== 'planned'
+    slot.status !== 'planned' ||
+    (slot.stickerRefs?.length ?? 0) > 0
   );
+}
+
+/** PR #93: 행 비우기 직전 스냅샷 — 되돌리기(또는 실패 복원)에 그대로 쓴다. */
+interface ClearSnapshot {
+  hour: number;
+  dateKey: string;
+  plainText: string;
+  lexicalJson: string;
+  priority: TimesheetPriority;
+  priorityRank?: number;
+  status: TimesheetStatus;
+  stickerRefs?: StickerRef[];
+}
+
+interface UndoClearState {
+  id: number;
+  dateKey: string;
+  hour: number;
+  snapshot: ClearSnapshot;
+}
+
+function cloneStickerRefs(refs: StickerRef[] | undefined): StickerRef[] | undefined {
+  if (!refs || refs.length === 0) return undefined;
+  return refs.map((ref) => ({ ...ref, ownerRef: { ...ref.ownerRef } }));
 }
 
 interface PendingContent {
@@ -192,6 +228,8 @@ export default function TimesheetView() {
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const timersRef = useRef<Map<number, number>>(new Map());
   const pendingRef = useRef<Map<number, PendingContent>>(new Map());
+  /** PR #93: 시간대별 세대 번호 — 행을 비우거나 되돌릴 때마다 +1, 이전 세대의 지연 저장은 큐에서 건너뛴다 */
+  const slotEpochRef = useRef<Map<number, number>>(new Map());
 
   const commitSlots = useCallback(
     (updater: (prev: Record<number, TimesheetSlot>) => Record<number, TimesheetSlot>) => {
@@ -250,12 +288,16 @@ export default function TimesheetView() {
       const pend = pendingRef.current.get(hour);
       if (!pend) return;
       pendingRef.current.delete(hour);
+      const epoch = slotEpochRef.current.get(hour) ?? 0;
       enqueueSave(async () => {
+        /* PR #93: 큐에서 기다리는 사이 행이 비워졌거나 되돌려졌으면 이 저장은 버린다(지연 덮어쓰기 차단) */
+        if ((slotEpochRef.current.get(hour) ?? 0) !== epoch) return;
         try {
           const day = await saveTimesheetSlot(pend.dateKey, hour, {
             plainText: pend.plainText,
             lexicalJson: pend.lexicalJson,
           });
+          if ((slotEpochRef.current.get(hour) ?? 0) !== epoch) return;
           applySavedDay(pend.dateKey, hour, day);
         } catch {
           /* 저장 실패 — 다음 입력·blur 때 다시 시도된다 */
@@ -746,6 +788,198 @@ export default function TimesheetView() {
     [flushHour],
   );
 
+  /* ── PR #93: 행 우측 ✕ 비우기 + 4초 되돌리기 ───────────────────────────── */
+  /** 에디터 재마운트용 세대 — key 에 넣어 Lexical 내용을 그 세대의 `plainText`·`lexicalJson` 으로 다시 채운다 */
+  const [editorEpoch, setEditorEpoch] = useState<Record<number, number>>({});
+  const bumpEditorEpoch = useCallback((hour: number) => {
+    setEditorEpoch((prev) => ({ ...prev, [hour]: (prev[hour] ?? 0) + 1 }));
+  }, []);
+
+  const bumpSlotEpoch = useCallback((hour: number): number => {
+    const next = (slotEpochRef.current.get(hour) ?? 0) + 1;
+    slotEpochRef.current.set(hour, next);
+    return next;
+  }, []);
+
+  const [undoState, setUndoState] = useState<UndoClearState | null>(null);
+  const undoStateRef = useRef<UndoClearState | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+  const undoSeqRef = useRef(0);
+
+  const hideUndoToast = useCallback(() => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    undoStateRef.current = null;
+    setUndoState(null);
+  }, []);
+
+  const showUndoToast = useCallback((dk: string, hour: number, snapshot: ClearSnapshot) => {
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
+    undoSeqRef.current += 1;
+    const next: UndoClearState = { id: undoSeqRef.current, dateKey: dk, hour, snapshot };
+    undoStateRef.current = next;
+    setUndoState(next);
+    undoTimerRef.current = window.setTimeout(() => {
+      undoTimerRef.current = null;
+      if (undoStateRef.current && undoStateRef.current.id === next.id) {
+        undoStateRef.current = null;
+        setUndoState(null);
+      }
+    }, UNDO_TOAST_MS);
+  }, []);
+
+  /* 날짜를 옮다가 되돌리기 상태·타이머 정리 */
+  useEffect(() => {
+    hideUndoToast();
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = null;
+      }
+    };
+  }, [dateKey, hideUndoToast]);
+
+  /** deleteTimesheetSlot 결과를 로컬에 반영 — 슬롯을 지우고 일자 토큰·저장 시각을 맞춘다 */
+  const applyDeletedDay = useCallback(
+    (dk: string, hour: number, day: TimesheetDay | null) => {
+      if (dateKeyRef.current !== dk) return;
+      commitSlots((prev) => {
+        if (!(hour in prev)) return prev;
+        const next = { ...prev };
+        delete next[hour];
+        return next;
+      });
+      setDayTokens(day ? day.dayTokens : []);
+      setSavedAt(formatHHMM(new Date()));
+    },
+    [commitSlots],
+  );
+
+  /** 스냅샷을 로컬 슬롯·Lexical 에디터에 그대로 되돌린다(저장은 호출부에서) */
+  const restoreSnapshotLocal = useCallback(
+    (snap: ClearSnapshot) => {
+      const restored: TimesheetSlot = {
+        hour: snap.hour,
+        plainText: snap.plainText,
+        lexicalJson: snap.lexicalJson,
+        priority: snap.priority,
+        status: snap.status,
+        tokens: [],
+        updatedAt: '',
+      };
+      if (snap.priorityRank !== undefined) restored.priorityRank = snap.priorityRank;
+      const refs = cloneStickerRefs(snap.stickerRefs);
+      if (refs) restored.stickerRefs = refs;
+      commitSlots((prev) => ({ ...prev, [snap.hour]: restored }));
+      bumpEditorEpoch(snap.hour);
+    },
+    [commitSlots, bumpEditorEpoch],
+  );
+
+  /** 행 비우기 — 대기 중 디바운스 취소 → 로컬·에디터 초기화 → deleteTimesheetSlot → 4초 되돌리기 토스트 */
+  const clearRow = useCallback(
+    (hour: number) => {
+      const cur = slotsRef.current[hour];
+      if (!cur || !slotIsActive(cur)) return;
+      const dk = dateKeyRef.current;
+      /* ① 대기 중인 디바운스·대기 내용을 먼저 지운다 — 지연 저장이 비운 행을 다시 덮지 않는다 */
+      const tid = timersRef.current.get(hour);
+      if (tid !== undefined) {
+        window.clearTimeout(tid);
+        timersRef.current.delete(hour);
+      }
+      pendingRef.current.delete(hour);
+      /* ② 지금 큐에 남은 이전 세대 저장은 건너뛰게 한다 */
+      const epoch = bumpSlotEpoch(hour);
+      const snapshot: ClearSnapshot = {
+        hour,
+        dateKey: dk,
+        plainText: cur.plainText,
+        lexicalJson: cur.lexicalJson,
+        priority: cur.priority,
+        status: cur.status,
+        stickerRefs: cloneStickerRefs(cur.stickerRefs),
+      };
+      if (cur.priorityRank !== undefined) snapshot.priorityRank = cur.priorityRank;
+      /* ③ 로컬 슬롯을 emptySlot 으로 · 에디터 key 를 올려 빈 편집기로 재마운트 */
+      commitSlots((prev) => ({ ...prev, [hour]: emptySlot(hour) }));
+      bumpEditorEpoch(hour);
+      setFocusedHour((prev) => (prev === hour ? null : prev));
+      /* ④ 4초 되돌리기 토스트 */
+      showUndoToast(dk, hour, snapshot);
+      /* ⑤ 저장소에서 슬롯 삭제 */
+      enqueueSave(async () => {
+        try {
+          const day = await deleteTimesheetSlot(dk, hour);
+          if ((slotEpochRef.current.get(hour) ?? 0) === epoch) applyDeletedDay(dk, hour, day);
+        } catch {
+          /* 실패 — 직전 스냅샷을 로컬·에디터로 되살리고 에러 토스트 */
+          if ((slotEpochRef.current.get(hour) ?? 0) === epoch) {
+            restoreSnapshotLocal(snapshot);
+            const label = String(hour).padStart(2, '0');
+            showToast(t('timesheetClearFailedToast', { hour: label }) || `${label}시 기록을 비우지 못했어요`, {
+              type: 'error',
+            });
+          }
+        }
+        await syncBscStickerRollups().catch(() => undefined);
+      });
+    },
+    [commitSlots, bumpSlotEpoch, bumpEditorEpoch, showUndoToast, enqueueSave, applyDeletedDay, restoreSnapshotLocal, showToast, t],
+  );
+
+  /** 되돌리기 — 스냅샷을 로컬·에디터·저장소에 100% 복원 */
+  const handleUndoClear = useCallback(() => {
+    const u = undoStateRef.current;
+    if (!u) return;
+    hideUndoToast();
+    if (dateKeyRef.current !== u.dateKey) return;
+    const snap = u.snapshot;
+    const tid = timersRef.current.get(snap.hour);
+    if (tid !== undefined) {
+      window.clearTimeout(tid);
+      timersRef.current.delete(snap.hour);
+    }
+    pendingRef.current.delete(snap.hour);
+    const epoch = bumpSlotEpoch(snap.hour);
+    restoreSnapshotLocal(snap);
+    const label = String(snap.hour).padStart(2, '0');
+    const refs = cloneStickerRefs(snap.stickerRefs);
+    enqueueSave(async () => {
+      if ((slotEpochRef.current.get(snap.hour) ?? 0) !== epoch) return;
+      try {
+        const day = await saveTimesheetSlot(snap.dateKey, snap.hour, {
+          plainText: snap.plainText,
+          lexicalJson: snap.lexicalJson,
+          priority: snap.priority,
+          priorityRank: snap.priorityRank ?? null,
+          status: snap.status,
+          stickerRefs: refs ?? null,
+        });
+        if ((slotEpochRef.current.get(snap.hour) ?? 0) !== epoch) return;
+        applySavedDay(snap.dateKey, snap.hour, day);
+        showToast(t('timesheetRestoredToast', { hour: label }) || `${label}시 기록을 되돌렸어요`, {
+          type: 'success',
+        });
+      } catch {
+        showToast(t('timesheetClearFailedToast', { hour: label }) || `${label}시 기록을 비우지 못했어요`, {
+          type: 'error',
+        });
+      }
+      await syncBscStickerRollups().catch(() => undefined);
+    });
+  }, [
+    hideUndoToast,
+    bumpSlotEpoch,
+    restoreSnapshotLocal,
+    enqueueSave,
+    applySavedDay,
+    showToast,
+    t,
+  ]);
+
   /* ── ✨ 이모지 꾸미기 — Lexical 핸들 연동 ──────────────────────────────── */
   const openDecorate = useCallback((hour: number) => {
     const handle = handleRefs.current[hour];
@@ -802,6 +1036,7 @@ export default function TimesheetView() {
     const slot = slots[hour] ?? emptySlot(hour);
     const isNow = isToday && hour === nowHour;
     const isFocused = focusedHour === hour;
+    const hasClear = slotIsActive(slots[hour]);
     const status = slot.status;
     const meta = TIMESHEET_STATUS_META[status];
     const priority = slot.priority;
@@ -810,10 +1045,11 @@ export default function TimesheetView() {
     const pText = priority
       ? `${t('bucketPriorityLabel') || '우선순위'} ${priority}`
       : t('bucketPriorityNone') || '우선순위 없음';
+    const clearAria = t('timesheetClearAria', { hour: label }) || `${label}시 기록 비우기`;
     return (
       <div
         key={hour}
-        className={`ts-row${isNow ? ' is-now' : ''}${isFocused ? ' is-focused' : ''}`}
+        className={`ts-row${isNow ? ' is-now' : ''}${isFocused ? ' is-focused' : ''}${hasClear ? ' has-clear' : ''}`}
         data-testid={`ts-row-${hour}`}
         data-hour={hour}
         data-now={isNow ? '1' : undefined}
@@ -858,6 +1094,7 @@ export default function TimesheetView() {
         <div className="ts-editor">
           <Suspense fallback={<div className="ts-editor-fallback" aria-hidden="true" />}>
             <LazyLexicalForThreeLines
+              key={`${dateKey}#${hour}#${editorEpoch[hour] ?? 0}`}
               ref={(handle) => {
                 handleRefs.current[hour] = handle;
               }}
@@ -878,6 +1115,28 @@ export default function TimesheetView() {
             />
           </Suspense>
         </div>
+        {hasClear ? (
+          <button
+            type="button"
+            className="ts-btn ts-row-clear"
+            data-testid={`ts-row-clear-${hour}`}
+            aria-label={clearAria}
+            title={clearAria}
+            onPointerDown={(event) => {
+              // 눌러도 편집기 포커스가 버튼으로 옮겨가지 않게 해 모바일 키보드가 내려가지 않게 한다 (PR #30 과 같은 방식)
+              event.preventDefault();
+            }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              clearRow(hour);
+            }}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : null}
       </div>
     );
   };
@@ -1067,6 +1326,42 @@ export default function TimesheetView() {
         onClose={closeDecorate}
         onApply={applyDecorate}
       />
+
+      {/* PR #93: 행 비우기 직후 4초 되돌리기 토스트 — 공용 pk-toast 와 같은 유리 질감 · 자동 소멸 */}
+      {undoState ? (
+        <div
+          key={undoState.id}
+          className="ts-undo-toast"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="ts-undo-toast"
+          data-hour={undoState.hour}
+        >
+          <span className="ts-undo-toast-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 14 4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
+          </span>
+          <span className="ts-undo-toast-msg">
+            {t('timesheetClearedToast', { hour: String(undoState.hour).padStart(2, '0') }) ||
+              `${String(undoState.hour).padStart(2, '0')}시 기록을 비웠어요`}
+          </span>
+          <button
+            type="button"
+            className="ts-btn ts-undo-toast-btn"
+            data-testid="ts-undo-btn"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              handleUndoClear();
+            }}
+          >
+            {t('timesheetUndo') || '되돌리기'}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
