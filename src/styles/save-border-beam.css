@@ -1,130 +1,114 @@
-/* PR #97 — 공용 SaveBorderBeam (`border-beam@1.4.1` 래퍼) 테마 · 폴백
+/* PR #97 → PR #99 — 공용 SaveBorderBeam (`border-beam@1.4.1` 래퍼) 가시성·리듬 튜닝 (최소 CSS)
  *
- *  · 래퍼(`[data-beam]`)는 레이아웃을 만들지 않는다 — 감싼 카드(`.glass`)의 크기·위치 그대로(이동 0px).
- *  · 라이브러리 기본 `[data-beam] { overflow: hidden }` 을 풀어 `.glass` 의 box-shadow 가 잘리지 않게 한다.
- *    빔 레이어(`::after` · `::before` · `[data-beam-bloom]`)는 각자 `clip-path: inset(0 round …)` 로
- *    자기 모서리 안에 머물기 때문에 `overflow: visible` 이어도 카드 밖으로 새지 않는다.
- *  · 3D 플립: `.glass-stage(perspective) > .glass(rotateY)` 사이에 래퍼가 들어오므로 `preserve-3d` 를 이어 준다.
- *  · 톤(사용자 방향: "과하지 않게 효과적이고 사용자 경험을 높이는 방향으로"):
- *    화려한 네온/광택 없이 **얇고 은은하게** — 레이어 opacity 를 낮게 누르고, 파스텔 민트·에메랄드를 중심으로
- *    인디고·앰버를 아주 옅게 섞는다. 라이트는 유리 카드 위에서 단정하게, 다크는 어두운 유리 위에서 잔잔하게 번진다.
- *  · `prefers-reduced-motion: reduce`: 애니메이션 OFF + 은은한 정적 포커스 링 폴백.
+ *  PR #99 원칙: 라이브러리의 빔 렌더링 구조(::after · ::before · [data-beam-bloom] · 페이드인/아웃 ·
+ *  회전 · colorVariant="colorful" · hueRange 30 · brightness · saturation · 마스크)는 **공식 기본값 그대로**
+ *  쓰고, PR #97 이 덮어썼던 팔레트/`staticColors`/느린 회전/낮은 strength 는 걷어냈다.
+ *
+ *  그런데 실측(390×844 · DPR 2, idle 대비 카드 외곽 띠 ΔRGB) 결과 공식 기본값만으로는:
+ *    · 라이트 — strokeOpacity 0.12 · 1px 링 → 외곽 4px 띠 평균 ΔRGB 3.7 · 최대 60 (거의 안 보임)
+ *    · 다크  — strokeOpacity 0.26 · 1px 링 → 평균 ΔRGB 7.9 · 최대 99 (빛이 끊겨 보임)
+ *  원인은 (1) opacity 이중 감쇄 (2) `colorful` 배경이 "점 모양 radial blob + 투명 구간" 이라 테두리 곳곳이
+ *  비어 보임 (3) 라이트 bloom 이 검정 계열이라 색 발광이 없음.
+ *  그래서 CSS 는 **딱 세 가지**만 손댄다 —
+ *    ① 라이브러리가 튜닝용으로 노출한 opacity 배수 훅(`--beam-*-opacity`)을 실효 ~0.9 로 보정
+ *    ② 링 두께 1px → 2px (`::after` padding 2px · 내부 반경 22px)
+ *    ③ `::after`(라이트·다크) 배경만 라이브러리 `colorful` 팔레트 색을 이은 conic-gradient 로 채워
+ *       회전 마스크가 지나가는 자리 어디서나 색이 살아나게 (라이트 bloom 도 같은 색 계열로)
+ *  회전(1.96s) · 페이드(0.6s/0.5s) · hue-rotate(30°) · 마스크 모양은 라이브러리 것 그대로다.
  */
 
-/* ── 래퍼 공통 ─────────────────────────────────────────────────────────────── */
+/* ── 래퍼: 레이아웃을 만들지 않는다 — 감싼 카드(`.glass`)의 크기·위치 그대로(이동 0px) ─────────── */
 .save-beam[data-beam] {
+  /* 라이브러리 기본 `[data-beam] { overflow: hidden }` 을 풀어 `.glass` 의 box-shadow 와 빔 glow 가 잘리지 않게 */
   overflow: visible;
+  /* 3D 플립: `.glass-stage(perspective) > .glass(rotateY)` 사이에 래퍼가 들어오므로 preserve-3d 를 이어 준다 */
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  /* 라이브러리 md 프리셋 레이어 opacity 배수(라이트 stroke .12 · inner .26 · bloom .34)를
-   * 낮게 보정해 얇고 은은한 빔으로 다듬는다 (strength .85 와 곱해진다) */
-  --beam-stroke-opacity: 2.2;
-  --beam-inner-opacity: 1;
-  --beam-bloom-opacity: 0.45;
+  /* ① opacity 배수 훅 — 프리셋 값(라이트 stroke .12 · inner .26 · bloom .34)에 곱해진다 (strength 는 1 최대) */
+  --beam-stroke-opacity: 7.5;   /* 라이트 0.12 × 7.5 = 0.90 */
+  --beam-inner-opacity: 0.9;    /* 라이트 0.26 × 0.9 ≈ 0.23 — 가장자리 안쪽 은은한 빛 번짐 */
+  --beam-bloom-opacity: 2.5;    /* 라이트 0.34 × 2.5 ≈ 0.85 — 테두리 발광 후광 */
 }
 
 html[data-theme="dark"] .save-beam[data-beam] {
-  --beam-stroke-opacity: 0.95;
-  --beam-inner-opacity: 0.75;
-  --beam-bloom-opacity: 0.55;
+  --beam-stroke-opacity: 3.5;   /* 다크 0.26 × 3.5 = 0.91 */
+  --beam-inner-opacity: 0.9;    /* 다크 0.42 × 0.9 ≈ 0.38 */
+  --beam-bloom-opacity: 3.5;    /* 다크 0.24 × 3.5 ≈ 0.84 */
 }
 
-/* ── 라이트: 파스텔 민트 → 에메랄드 중심, 인디고·앰버는 아주 옅게 ─────────────── */
+/* ── ② 링 두께 1px → 2px (색·마스크·회전은 라이브러리 그대로) ─────────────────────────────────── */
+.save-beam[data-beam][data-active]::after,
+.save-beam[data-beam][data-fading]::after {
+  padding: 2px;
+  border-radius: 22px;
+}
+
+/* ── ③ 라이트: `colorful` 팔레트를 conic 으로 이어 카드 둘레 어디서나 색이 살아나게 ───────────────── */
 .save-beam[data-beam][data-active]::after,
 .save-beam[data-beam][data-fading]::after {
   background: conic-gradient(
     from 0deg,
-    #5eead4 0deg,
-    #34d399 48deg,
-    #10b981 92deg,
-    #6ee7b7 140deg,
-    #a5b4fc 212deg,
-    #fcd34d 300deg,
-    #5eead4 360deg
+    #ff3264 0deg,     /* colorful 핫핑크 */
+    #ff7828 46deg,    /* 오렌지 */
+    #ffc43c 92deg,    /* 앰버 */
+    #32c850 138deg,   /* 그린 */
+    #1eb9aa 184deg,   /* 틸 */
+    #288cff 230deg,   /* 아주르 */
+    #6446ff 278deg,   /* 바이올렛 */
+    #f032b4 322deg,   /* 마젠타 */
+    #ff3264 360deg
   );
 }
 
-.save-beam[data-beam][data-active]::before,
-.save-beam[data-beam][data-fading]::before {
-  background: conic-gradient(
-    from 90deg,
-    rgba(94, 234, 212, .5),
-    rgba(16, 185, 129, .42),
-    rgba(110, 231, 183, .44),
-    rgba(129, 140, 248, .34),
-    rgba(252, 211, 77, .34),
-    rgba(94, 234, 212, .5)
-  );
-}
-
+/* bloom — 라이트 기본은 검정 계열이라 색 발광이 없어 같은 `colorful` 색으로 후광을 만들고,
+ * 카드 바깥으로도 빛이 새도록 `clip-path` 만 해제한다 */
 .save-beam[data-beam][data-active] [data-beam-bloom],
 .save-beam[data-beam][data-fading] [data-beam-bloom] {
+  padding: 2px;
+  border-radius: 24px;
+  clip-path: none;
+  -webkit-clip-path: none;
   background: conic-gradient(
     from 0deg,
-    rgba(94, 234, 212, .55),
-    rgba(52, 211, 153, .5),
-    rgba(16, 185, 129, .5),
-    rgba(110, 231, 183, .48),
-    rgba(165, 180, 252, .44),
-    rgba(252, 211, 77, .42),
-    rgba(94, 234, 212, .55)
+    rgba(255, 50, 100, .9) 0deg,
+    rgba(255, 120, 40, .9) 46deg,
+    rgba(255, 196, 60, .9) 92deg,
+    rgba(50, 200, 80, .9) 138deg,
+    rgba(30, 185, 170, .9) 184deg,
+    rgba(40, 140, 255, .9) 230deg,
+    rgba(100, 70, 255, .9) 278deg,
+    rgba(240, 50, 180, .9) 322deg,
+    rgba(255, 50, 100, .9) 360deg
   );
 }
 
-/* ── 다크: 어두운 유리 위에서 잔잔하게 번지는 300 계열 파스텔 ─────────────────── */
+/* ── 다크: `colorful` 300~400 계열을 conic 으로 이어 영롱하게 (bloom 은 라이브러리 흰빛 글로우 유지) ── */
 html[data-theme="dark"] .save-beam[data-beam][data-active]::after,
 html[data-theme="dark"] .save-beam[data-beam][data-fading]::after {
   background: conic-gradient(
     from 0deg,
-    #99f6e4 0deg,
-    #5eead4 48deg,
-    #34d399 92deg,
-    #6ee7b7 140deg,
-    #a5b4fc 212deg,
-    #fcd34d 300deg,
-    #99f6e4 360deg
+    #22d3ee 0deg,     /* 아쿠아 시안 */
+    #34d399 62deg,    /* 에메랄드 */
+    #818cf8 134deg,   /* 바이올렛 */
+    #c084fc 196deg,   /* 라벤더 */
+    #fbbf24 258deg,   /* 샴페인 골드 */
+    #fb7185 312deg,   /* 로즈 */
+    #22d3ee 360deg
   );
 }
 
-html[data-theme="dark"] .save-beam[data-beam][data-active]::before,
-html[data-theme="dark"] .save-beam[data-beam][data-fading]::before {
-  background: conic-gradient(
-    from 90deg,
-    rgba(153, 246, 228, .5),
-    rgba(52, 211, 153, .42),
-    rgba(110, 231, 183, .46),
-    rgba(165, 180, 252, .36),
-    rgba(252, 211, 77, .34),
-    rgba(153, 246, 228, .5)
-  );
-}
-
-html[data-theme="dark"] .save-beam[data-beam][data-active] [data-beam-bloom],
-html[data-theme="dark"] .save-beam[data-beam][data-fading] [data-beam-bloom] {
-  background: conic-gradient(
-    from 0deg,
-    rgba(153, 246, 228, .55),
-    rgba(94, 234, 212, .48),
-    rgba(52, 211, 153, .48),
-    rgba(110, 231, 183, .46),
-    rgba(165, 180, 252, .42),
-    rgba(252, 211, 77, .42),
-    rgba(153, 246, 228, .55)
-  );
-}
-
-/* ── prefers-reduced-motion: reduce — 정적 포커스 테두리 폴백 ─────────────────── */
-/* 라이브러리 애니메이션은 JS(`beamOn = active && !reduced`)에서 꺼지고,
- * 여기서는 `data-save-beam="active"` 인 동안 은은한 파스텔 링만 정적으로 켠다. */
+/* ── prefers-reduced-motion: reduce — 뚜렷한 정적 포커스 링 폴백 ─────────────────── */
+/* 라이브러리 애니메이션은 JS(`beamOn = displayActive && !reduced`)에서 꺼지고,
+ * 여기서는 `data-save-beam="active"` 인 동안 정적인 2px 링만 켠다. */
 .save-beam[data-reduced-motion="1"][data-save-beam="active"] {
   box-shadow:
-    0 0 0 1px rgba(45, 212, 191, .5),
-    0 0 10px rgba(16, 185, 129, .18);
+    0 0 0 2px rgba(11, 143, 122, .72),
+    0 0 12px rgba(11, 143, 122, .26);
   transition: box-shadow .22s ease;
 }
 
 html[data-theme="dark"] .save-beam[data-reduced-motion="1"][data-save-beam="active"] {
   box-shadow:
-    0 0 0 1px rgba(94, 234, 212, .48),
-    0 0 12px rgba(94, 234, 212, .16);
+    0 0 0 2px rgba(62, 201, 174, .72),
+    0 0 14px rgba(62, 201, 174, .28);
 }
