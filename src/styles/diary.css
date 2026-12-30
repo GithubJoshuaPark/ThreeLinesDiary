@@ -901,7 +901,8 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
  * PR #95 — 오른쪽 칸 자체에 A 민트 · B 라벤더 · C 앰버 파스텔 배경(라이트/다크 별도 튜닝).
  *   색 계열은 .priority-row .pc-rank 배지(#rankBtn · 하단 토스트 success/info/warning)와 같다.
  *   배경은 rank 별 CSS 변수(--rank-bg·--rank-bg-hover·--rank-bg-active)로 갈아 끼워 transition 이 부드럽게 이어진다.
- *   배경은 버튼 자신의 오른쪽 라운드(16px → 부모 1px 테두리 안쪽에 맞춘 15px)로만 클립된다. */
+ *   배경은 버튼 자신의 오른쪽 라운드(16px → 부모 1px 테두리 안쪽에 맞춘 15px)로만 클립된다.
+ *   왼쪽 세로 경계선은 피드백대로 대시(`dashed`) — 사용자 피드백 "경계선은 -.-.-. (대쉬) 로". */
 :is([data-view="diary"],[data-view="past"]) #priorityChipRank {appearance: none;
   -webkit-appearance: none;
   flex: 0 0 auto;
@@ -912,7 +913,7 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
   min-height: 44px;
   padding: 6px 12px 6px 14px;
   border: 0;
-  border-left: 1px solid rgba(15, 118, 110, .18);
+  border-left: 1px dashed rgba(15, 118, 110, .18);
   border-radius: 0 15px 15px 0;
   background: var(--rank-bg, transparent);
   color: var(--ink);
