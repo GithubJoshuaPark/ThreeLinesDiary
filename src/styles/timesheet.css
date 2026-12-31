@@ -408,7 +408,9 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   border-color: rgba(255, 155, 143, .42);
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio {
+/* PR #101 — 타임시트 행의 우선순위 배지(.ts-prio)는 공용 PriorityRankToggle(badge)가 A/B/C 파스텔을 소유한다.
+ * 아래 규칙은 타임시트 관리 뷰(읽기 전용 검색 결과 배지)에만 남긴다. */
+[data-view="timesheet-manage"] .ts-prio {
   color: var(--ts-c);
   background: transparent;
   border-color: rgba(92, 101, 117, .30);
@@ -416,40 +418,40 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   font-size: 12px;
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio[data-priority="A"] {
+[data-view="timesheet-manage"] .ts-prio[data-priority="A"] {
   color: var(--ts-a);
   background: var(--press);
   border-style: solid;
   border-color: rgba(11, 143, 122, .44);
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio[data-priority="B"] {
+[data-view="timesheet-manage"] .ts-prio[data-priority="B"] {
   color: var(--ts-b);
   background: var(--ts-progress-bg);
   border-style: solid;
   border-color: rgba(11, 107, 147, .38);
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio[data-priority="C"] {
+[data-view="timesheet-manage"] .ts-prio[data-priority="C"] {
   color: var(--ts-c);
   background: var(--ts-planned-bg);
   border-style: solid;
   border-color: rgba(92, 101, 117, .34);
 }
 
-html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio {
+html[data-theme="dark"] [data-view="timesheet-manage"] .ts-prio {
   border-color: rgba(203, 213, 225, .28);
 }
 
-html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio[data-priority="A"] {
+html[data-theme="dark"] [data-view="timesheet-manage"] .ts-prio[data-priority="A"] {
   border-color: rgba(62, 201, 174, .5);
 }
 
-html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio[data-priority="B"] {
+html[data-theme="dark"] [data-view="timesheet-manage"] .ts-prio[data-priority="B"] {
   border-color: rgba(125, 211, 240, .42);
 }
 
-html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-prio[data-priority="C"] {
+html[data-theme="dark"] [data-view="timesheet-manage"] .ts-prio[data-priority="C"] {
   border-color: rgba(203, 213, 225, .34);
 }
 

@@ -904,50 +904,8 @@ html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk
   border-color: rgba(255, 155, 143, .42);
 }
 
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio {
-  color: var(--bk-c);
-  background: transparent;
-  border-color: rgba(92, 101, 117, .30);
-  border-style: dashed;
-  font-size: 12px;
-}
-
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio[data-priority="A"] {
-  color: var(--bk-a);
-  background: var(--press);
-  border-style: solid;
-  border-color: rgba(11, 143, 122, .44);
-}
-
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio[data-priority="B"] {
-  color: var(--bk-b);
-  background: var(--bk-progress-bg);
-  border-style: solid;
-  border-color: rgba(11, 107, 147, .38);
-}
-
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio[data-priority="C"] {
-  color: var(--bk-c);
-  background: var(--bk-planned-bg);
-  border-style: solid;
-  border-color: rgba(92, 101, 117, .34);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio {
-  border-color: rgba(203, 213, 225, .28);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio[data-priority="A"] {
-  border-color: rgba(62, 201, 174, .5);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio[data-priority="B"] {
-  border-color: rgba(125, 211, 240, .42);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-prio[data-priority="C"] {
-  border-color: rgba(203, 213, 225, .34);
-}
+/* PR #101 — 우선순위 배지(.bk-prio)의 A/B/C 파스텔 색·테두리·점선(없음)은 공용 PriorityRankToggle(badge)
+ * (`src/styles/priority-rank-toggle.css`) 이 소유한다. 여기서는 원형 크기·터치 영역(.bk-badge)만 남긴다. */
 
 :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-row-main {
   display: flex;
@@ -1226,32 +1184,7 @@ html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk
 :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-status[data-status="forwarded"] .bk-cycle-glyph { color: var(--bk-forward); }
 :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-status[data-status="canceled"] .bk-cycle-glyph { color: var(--bk-cancel); }
 
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-prio[data-priority="A"] {
-  border-color: rgba(11, 143, 122, .44);
-  background: var(--press);
-}
-
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-prio[data-priority="B"] {
-  border-color: rgba(11, 107, 147, .38);
-  background: var(--bk-progress-bg);
-}
-
-:is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-prio[data-priority="C"] {
-  border-color: rgba(92, 101, 117, .34);
-  background: var(--bk-planned-bg);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-prio[data-priority="A"] {
-  border-color: rgba(62, 201, 174, .5);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-prio[data-priority="B"] {
-  border-color: rgba(125, 211, 240, .42);
-}
-
-html[data-theme="dark"] :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-cycle-prio[data-priority="C"] {
-  border-color: rgba(203, 213, 225, .34);
-}
+/* PR #101 — 버킷 편집 알약(.bk-cycle-prio)도 공용 PriorityRankToggle(pill) 팔레트를 쓴다 — 여기서는 등급 색을 정의하지 않는다 */
 
 :is([data-view="bucket"], [data-view="bucket-edit"]) .bk-lexical {
   min-width: 0;

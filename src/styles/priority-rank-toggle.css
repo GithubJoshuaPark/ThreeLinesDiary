@@ -1,0 +1,210 @@
+/* PriorityRankToggle — 공용 우선순위 A/B/C 등급 토글 (PR #101)
+ *
+ * PR #95·#96 의 `오늘의 우선순위` 배너 오른쪽 등급 칸 디자인을 앱 전체 우선순위 토글 5곳의 단일 팔레트로 합친다.
+ *  · 등급별 파스텔 팔레트(라이트/다크) — A 민트(에메랄드) · B 라벤더(인디고) · C 앰버
+ *      라이트: A `#065f46` · B `#4338ca` · C `#9a4a08` (모두 파스텔 위 4.5:1+ 고대비 · PR #92·#95 실측값)
+ *      다크  : A `#6ee7b7` · B `#a5b4fc` · C `#fcd34d`
+ *  · '우선순위 없음'은 파스텔 대신 투명 배경 + `1px dashed` 테두리 + `·` 글리프
+ *  · CSS 변수(--prt-fg·--prt-bg·--prt-bg-hover·--prt-bg-active·--prt-border·--prt-dash)가 등급 하나를 표현하고,
+ *    variant(banner·chip·pill·badge)는 같은 변수를 각자 모양으로 소비한다.
+ *  · 선택자에 `[data-variant][data-rank]` 를 함께 걸어(0,3,0) 각 뷰의 기본 배지 규칙(`.bk-badge`·`.ts-badge`·`.bk-cycle-btn`)
+ *    보다 항상 우선하게 한다 — 뷰별 CSS 에서 등급 색 규칙을 지워도 되는 이유.
+ *  · 배너(`banner`)의 위치·크기·오른쪽 라운드 클립은 diary.css `#priorityChipRank` 가 계속 소유한다.
+ *  · `prefers-reduced-motion: reduce` 에서는 transition 만 끈다(색·테두리 피드백은 유지).
+ */
+
+/* ── 등급 변수 기본값 (= 없음) ─────────────────────────────────────────── */
+.prt {
+  --prt-fg: var(--soft, #5c6575);
+  --prt-bg: transparent;
+  --prt-bg-hover: rgba(92, 101, 117, .08);
+  --prt-bg-active: rgba(92, 101, 117, .14);
+  --prt-border: rgba(92, 101, 117, .30);
+  --prt-dash: rgba(92, 101, 117, .30);
+  box-sizing: border-box;
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, transform .12s ease;
+}
+
+/* ── 등급별 파스텔 팔레트 (라이트) — PR #95 배너 칸과 같은 값 ─────────────── */
+.prt[data-rank="A"] {
+  --prt-fg: #065f46;
+  --prt-bg: rgba(16, 185, 129, .15);
+  --prt-bg-hover: rgba(16, 185, 129, .22);
+  --prt-bg-active: rgba(16, 185, 129, .28);
+  --prt-border: rgba(5, 150, 105, .46);
+  --prt-dash: rgba(5, 150, 105, .30);
+}
+.prt[data-rank="B"] {
+  --prt-fg: #4338ca;
+  --prt-bg: rgba(99, 102, 241, .14);
+  --prt-bg-hover: rgba(99, 102, 241, .21);
+  --prt-bg-active: rgba(99, 102, 241, .27);
+  --prt-border: rgba(79, 70, 229, .46);
+  --prt-dash: rgba(79, 70, 229, .28);
+}
+.prt[data-rank="C"] {
+  --prt-fg: #9a4a08;
+  --prt-bg: rgba(245, 158, 11, .16);
+  --prt-bg-hover: rgba(245, 158, 11, .23);
+  --prt-bg-active: rgba(245, 158, 11, .29);
+  --prt-border: rgba(217, 119, 6, .48);
+  --prt-dash: rgba(217, 119, 6, .30);
+}
+
+/* ── 등급별 파스텔 팔레트 (다크) — 어두운 유리 위 눈부심 없는 짙은 파스텔 ── */
+html[data-theme="dark"] .prt[data-rank="A"] {
+  --prt-fg: #6ee7b7;
+  --prt-bg: rgba(16, 185, 129, .20);
+  --prt-bg-hover: rgba(16, 185, 129, .28);
+  --prt-bg-active: rgba(16, 185, 129, .34);
+  --prt-border: rgba(52, 211, 153, .56);
+  --prt-dash: rgba(52, 211, 153, .36);
+}
+html[data-theme="dark"] .prt[data-rank="B"] {
+  --prt-fg: #a5b4fc;
+  --prt-bg: rgba(99, 102, 241, .24);
+  --prt-bg-hover: rgba(99, 102, 241, .32);
+  --prt-bg-active: rgba(99, 102, 241, .38);
+  --prt-border: rgba(129, 140, 248, .56);
+  --prt-dash: rgba(129, 140, 248, .36);
+}
+html[data-theme="dark"] .prt[data-rank="C"] {
+  --prt-fg: #fcd34d;
+  --prt-bg: rgba(245, 158, 11, .20);
+  --prt-bg-hover: rgba(245, 158, 11, .28);
+  --prt-bg-active: rgba(245, 158, 11, .34);
+  --prt-border: rgba(251, 191, 36, .56);
+  --prt-dash: rgba(251, 191, 36, .38);
+}
+
+/* ── 없음(empty) — 투명 배경 + 점선 테두리 ─────────────────────────────── */
+.prt[data-empty="true"] {
+  --prt-fg: var(--soft, #5c6575);
+  --prt-bg: transparent;
+  --prt-bg-hover: rgba(92, 101, 117, .08);
+  --prt-bg-active: rgba(92, 101, 117, .14);
+  --prt-border: rgba(92, 101, 117, .30);
+  --prt-dash: rgba(92, 101, 117, .30);
+}
+html[data-theme="dark"] .prt[data-empty="true"] {
+  --prt-fg: var(--soft, #9aa3b2);
+  --prt-bg: transparent;
+  --prt-bg-hover: rgba(255, 255, 255, .06);
+  --prt-bg-active: rgba(255, 255, 255, .10);
+  --prt-border: rgba(203, 213, 225, .28);
+  --prt-dash: rgba(203, 213, 225, .28);
+}
+
+/* ── 공통 표면 (chip · pill · badge) — 등급 파스텔 배경 + 1px 실선 경계 ──── */
+.prt[data-variant="chip"][data-rank],
+.prt[data-variant="pill"][data-rank],
+.prt[data-variant="badge"][data-rank] {
+  border: 1px solid var(--prt-border);
+  background: var(--prt-bg);
+  color: var(--prt-fg);
+}
+.prt[data-variant="badge"][data-rank][data-empty="true"],
+.prt[data-variant="pill"][data-rank][data-empty="true"],
+.prt[data-variant="chip"][data-rank][data-empty="true"] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--prt-fg);
+}
+.prt[data-readonly="true"] { cursor: default; }
+
+/* ── banner — 오늘의 우선순위 배너 오른쪽 등급 칸 (PR #92·#95·#96) ──────
+ *  왼쪽 1px dashed 세로 구분선 · 배경은 오른쪽 라운드(15px)로만 클립된다(위치·크기·클립은 diary.css). */
+.prt[data-variant="banner"][data-rank] {
+  border: 0;
+  border-left: 1px dashed var(--prt-dash);
+  border-radius: 0 15px 15px 0;
+  background: var(--prt-bg);
+  color: var(--prt-fg);
+  cursor: pointer;
+  transition: background-color 180ms ease, border-left-color 180ms ease, transform .1s ease;
+}
+.prt[data-variant="banner"][data-rank] .prt-glyph,
+.prt[data-variant="banner"][data-rank] .pc-rank {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  padding: 2px 5px;
+  border-radius: 7px;
+  border: 1px solid var(--prt-border);
+  background: var(--prt-bg);
+  color: var(--prt-fg);
+  font-family: var(--app-font, 'Pretendard', -apple-system, sans-serif);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: .02em;
+  text-align: center;
+}
+
+/* ── chip — 3번째 줄 우선순위 등급 원형 칩 (#rankBtn) ─────────────────── */
+.prt[data-variant="chip"][data-rank] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(22, 26, 34, .08), inset 0 1px 0 rgba(255, 255, 255, .60);
+}
+html[data-theme="dark"] .prt[data-variant="chip"][data-rank] {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+.prt[data-variant="chip"][data-rank] .prt-glyph { display: inline-flex; font-weight: 800; line-height: 1; }
+
+/* ── pill — `우선순위 A` 라벨이 함께 있는 알약 (버킷 편집) ─────────────── */
+.prt[data-variant="pill"][data-rank] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.prt[data-variant="pill"][data-rank] .prt-label { line-height: 1; white-space: nowrap; }
+.prt[data-variant="pill"][data-rank] .prt-glyph { display: inline-flex; font-size: 13px; font-weight: 800; line-height: 1; }
+
+/* ── badge — 한 글자(또는 `·`) 원형 배지 (버킷 목록 · 타임시트 행) ────────
+ *  크기·원형·터치 히트 영역(::after)은 각 뷰의 `.bk-badge`·`.ts-badge` 가 계속 소유한다. */
+.prt[data-variant="badge"][data-rank] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  cursor: pointer;
+}
+.prt[data-variant="badge"][data-rank] .prt-glyph { display: inline-flex; align-items: center; justify-content: center; font-weight: 800; line-height: 1; }
+
+/* ── 누름 피드백 — 포인터 기기 hover 는 살짝 진해지고, 누르면 한 단계 더 ── */
+@media (hover: hover) {
+  .prt[data-variant="banner"][data-rank]:not([data-readonly="true"]):hover,
+  .prt[data-variant="chip"][data-rank]:not([data-readonly="true"]):hover,
+  .prt[data-variant="pill"][data-rank]:not([data-readonly="true"]):hover,
+  .prt[data-variant="badge"][data-rank]:not([data-readonly="true"]):hover { background: var(--prt-bg-hover); }
+}
+.prt[data-variant="banner"][data-rank]:not([data-readonly="true"]):active,
+.prt[data-variant="chip"][data-rank]:not([data-readonly="true"]):active,
+.prt[data-variant="pill"][data-rank]:not([data-readonly="true"]):active,
+.prt[data-variant="badge"][data-rank]:not([data-readonly="true"]):active { background: var(--prt-bg-active); }
+.prt[data-variant="banner"][data-rank]:not([data-readonly="true"]):active { transform: scale(.94); }
+
+/* ── 키보드 포커스 ─────────────────────────────────────────────────────── */
+.prt[data-variant][data-rank]:focus-visible {
+  outline: 2px solid var(--accent, #0f766e);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prt { transition: none; }
+}

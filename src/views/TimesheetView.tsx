@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
 import type {
   LexicalDecorateTarget,
@@ -1074,12 +1075,14 @@ export default function TimesheetView() {
         >
           <span aria-hidden="true">{meta.glyph}</span>
         </button>
-        <button
-          type="button"
-          className={`ts-btn ts-badge ts-prio${priority ? ' has-prio' : ''}`}
-          data-priority={priority ?? ''}
-          data-testid={`ts-priority-${hour}`}
-          aria-label={
+        {/* PR #101 — 공용 PriorityRankToggle(badge) · data-priority·data-testid·aria·null→A→B→C→null 순환·토스트 그대로 */}
+        <PriorityRankToggle
+          variant="badge"
+          className="ts-btn ts-badge ts-prio"
+          testId={`ts-priority-${hour}`}
+          rank={priority}
+          allowNone
+          ariaLabel={
             priority
               ? t('timesheetPriorityAria', { hour: label, priority }) ||
                 `${label}시 우선순위 ${priority} · 탭해서 바꾸기`
@@ -1087,10 +1090,8 @@ export default function TimesheetView() {
                 `${label}시 우선순위 없음 · 탭해서 바꾸기`
           }
           title={pText}
-          onClick={() => applyPriority(hour)}
-        >
-          <span aria-hidden="true">{priority ?? '·'}</span>
-        </button>
+          onCycle={() => applyPriority(hour)}
+        />
         <div className="ts-editor">
           <Suspense fallback={<div className="ts-editor-fallback" aria-hidden="true" />}>
             <LazyLexicalForThreeLines

@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import BucketMiniDashboard from '../components/bucket/BucketMiniDashboard';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import {
@@ -491,22 +492,22 @@ export default function BucketView() {
                         >
                           <span aria-hidden="true">{meta.glyph}</span>
                         </button>
-                        <button
-                          type="button"
-                          className={`bk-btn bk-badge bk-prio${item.priority ? ' has-prio' : ''}`}
-                          data-priority={item.priority ?? ''}
-                          data-testid={`bucket-row-prio-${item.id}`}
-                          aria-label={
+                        {/* PR #101 — 공용 PriorityRankToggle(badge) · data-priority·data-testid·aria·null→A→B→C→null 순환 그대로 */}
+                        <PriorityRankToggle
+                          variant="badge"
+                          className="bk-btn bk-badge bk-prio"
+                          testId={`bucket-row-prio-${item.id}`}
+                          rank={item.priority}
+                          allowNone
+                          ariaLabel={
                             item.priority
                               ? t('bucketPriorityAria', { priority: item.priority }) ||
                                 `우선순위 ${item.priority} · 탭해서 바꾸기`
                               : t('bucketPriorityNoneAria') || '우선순위 없음 · 탭해서 바꾸기'
                           }
                           title={item.priority || t('bucketPriorityNone') || '우선순위 없음'}
-                          onClick={() => void cycleRowPriority(item)}
-                        >
-                          <span aria-hidden="true">{item.priority ?? '·'}</span>
-                        </button>
+                          onCycle={() => void cycleRowPriority(item)}
+                        />
                         <button
                           type="button"
                           className="bk-btn bk-row-main"
