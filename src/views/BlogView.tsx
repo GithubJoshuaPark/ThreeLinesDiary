@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import EssayComments from '../components/blog/EssayComments';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import { buildRelated, type RelatedPost } from '../components/blog/related';
 import { useApp } from '../context/AppContext';
@@ -199,8 +198,6 @@ export default function BlogView() {
     goBlogList,
     goDiary,
     openWrite,
-    openMore,
-    isMoreOpen,
     setMoreShare,
     showToast,
     t,
@@ -943,18 +940,6 @@ export default function BlogView() {
               >
                 {t('blogWriteBtn') || '✍️ 글쓰기'}
               </a>
-              <button
-                className="icon-btn more-menu-btn prj-btn"
-                id="moreBtn"
-                type="button"
-                aria-label={t('more') || '더보기'}
-                aria-haspopup="dialog"
-                aria-expanded={isMoreOpen}
-                data-testid="more-btn"
-                onClick={openMore}
-              >
-                <MoreDotsIcon />
-              </button>
             </div>
           </header>
           {listStatus ? (
@@ -1111,18 +1096,6 @@ export default function BlogView() {
           <header className="head">
             <button className="icon-btn prj-btn" id="backBtn" type="button" aria-label={t('blogBackToListAria') || '목록으로 돌아가기'} onClick={() => goBlogList()}>
               ←
-            </button>
-            <button
-              className="icon-btn more-menu-btn prj-btn"
-              id="moreBtnPost"
-              type="button"
-              aria-label={t('more') || '더보기'}
-              aria-haspopup="dialog"
-              aria-expanded={isMoreOpen}
-              data-testid="more-btn"
-              onClick={openMore}
-            >
-              <MoreDotsIcon />
             </button>
           </header>
           <div className="post-inner">

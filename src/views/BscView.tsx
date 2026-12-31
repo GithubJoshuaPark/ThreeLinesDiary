@@ -19,7 +19,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import SaveBorderBeam from '../components/SaveBorderBeam';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -211,7 +210,7 @@ function MetricValueInput({
 }
 
 export default function BscView() {
-  const { goDiary, openMore, isMoreOpen, openAuth, authForced, showToast, t } = useApp();
+  const { goDiary, openAuth, authForced, showToast, t } = useApp();
   const auth = useAuthContext();
   const uid = auth.user?.uid || null;
 
@@ -835,17 +834,6 @@ export default function BscView() {
               <option value={NEW_YEAR_OPTION}>{tr('bscNewYearOption', '+ 새 연도')}</option>
             </select>
           ) : null}
-          <button
-            type="button"
-            className="more-menu-btn prj-btn"
-            data-testid="more-btn"
-            aria-label={t('more') || '더보기'}
-            aria-haspopup="dialog"
-            aria-expanded={isMoreOpen}
-            onClick={openMore}
-          >
-            <MoreDotsIcon />
-          </button>
         </div>
         {phase === 'ready' ? (
           <div className="bs-head-sub">

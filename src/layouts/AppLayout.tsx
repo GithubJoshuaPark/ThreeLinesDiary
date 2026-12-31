@@ -1,10 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import AnnualReviewSheet from '../components/diary/AnnualReviewSheet';
+import { useEffect, type ReactNode } from 'react';
 import AuthModal from '../components/common/AuthModal';
 import BottomTabBar, { shouldShowBottomNav } from '../components/common/BottomTabBar';
 import FontSelectModal from '../components/common/FontSelectModal';
-import FontSizeToggle, { FontSizeBadge } from '../components/common/FontSizeToggle';
-import MoreSheet from '../components/common/MoreSheet';
+import { FontSizeBadge } from '../components/common/FontSizeToggle';
 import PwaInstallSheet from '../components/common/PwaInstallSheet';
 import PwaSplash from '../components/common/PwaSplash';
 import Toast from '../components/common/Toast';
@@ -12,7 +10,6 @@ import ExportSheet from '../components/diary/ExportSheet';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
-import { fontNameOf } from '../hooks/useFontSelect';
 import PrjBtnStyle from '../lib/prjBtnStyle';
 import { installAudioUnlock } from '../lib/audioGate';
 
@@ -22,14 +19,13 @@ import { installAudioUnlock } from '../lib/audioGate';
  *  · 루트 `.app-shell[data-view]` — 뷰별 스코프 CSS(`[data-view="diary|blog|write"]`)의 키
  *  · 앱 내 2단 스플래시(`PwaSplash` — #pwaSplash, 680ms 페이드아웃 · 380ms 제거 · 2500ms 폴백)
  *  · 배경 빛망울(`.bg` · `.orb`) + `<main class="app-main">` 본문
- *  · 공통 슬롯 1벌: MoreSheet(··· 더보기 — 📖 지난 일기 · 📦 내보내기 · ✍️ 긴 글(PR #16) ·
- *                   Step 4 글씨체 · 글자 크기 슬롯 · 테마 · UI 언어 ·
- *                   월간 비교·연간 회고(diary·past) · 캐시 초기화 · 계정 · 공유) ·
- *                   ExportSheet(📦 내보내기 — AppContext isExportOpen/closeExport 로 어느 뷰에서든 열림 · PR #16) ·
+ *  · 공통 슬롯 1벌: ExportSheet(📦 내보내기 — AppContext isExportOpen/closeExport 로 어느 뷰에서도 열림 · PR #16) ·
  *                   PwaInstallSheet(📲 앱 설치 안내 — isPwaInstallOpen/openPwaInstall/closePwaInstall · beforeinstallprompt 원클릭 설치 · PR #19) ·
  *                   FontSelectModal(글씨체 7종 — 4개 뷰가 같은 모달 1벌) · FontSizeBadge ·
- *                   AnnualReviewSheet(월간 비교·연간 회고) · AuthModal(로그인 — forced 가드 포함) · Toast
- *  · 글씨체·글자 크기는 FontContext 1벌(`tld_font` · `tld_font_size_step` 공유) — MoreSheet 의 step4Slot 으로 연결
+ *                   AuthModal(로그인 — forced 가드 포함) · Toast
+ *  · PR #109 — 더보기(MoreSheet 바텀 시트)는 독립 페이지(`?view=more` · MorePageView)로 옮겼다.
+ *    글씨체 고르기·글자 크기 행과 월간·연간 회고 시트는 MorePageView 안에서 더보기 페이지와 함께 산다.
+ *  · 글씨체·글자 크기는 FontContext 1벌(`tld_font` · `tld_font_size_step` 공유)
  *  · PrjBtnStyle 초기화(`.prj-btn` 물 수제비 · 솔 눌림음) — MutationObserver 로 새 버튼에도 적용
  *  · PR #40 공용 오디오 게이트(`installAudioUnlock`) — 단일 AudioContext 잠금 해제·복귀 복구를 전역에서 유지
  *  · 테마 색 meta 동기화(라이트 #f5fbf8 / 다크 #0f1218)
@@ -45,7 +41,6 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const {
     view,
     theme,
-    closeMore,
     t,
     lang,
     isExportOpen,
@@ -58,8 +53,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   } = useApp();
   const diary = useDiaryContext();
   const font = useFontContext();
-  const [annualOpen, setAnnualOpen] = useState(false);
-  // 하단 5탭 바: 보이는 뷰(diary·past·timesheet·timesheet-manage·blog·bucket·bsc)에서만
+  // 하단 5탭 바: 보이는 뷰(diary·past·timesheet·timesheet-manage·blog·bucket·bsc·more)에서만
   // `.app-shell` 에 data-bottom-nav="on" · has-bottom-nav 를 달아 `.app-main` 하단 여백을 확보한다.
   // 몰입 편집(write · bucket-edit)에서는 바·여백 모두 0.
   const bottomNavVisible = shouldShowBottomNav(view);
@@ -106,45 +100,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
     });
   }, []);
 
-  // 뷰를 떠나면 열려 있던 회고 시트·내보내기 시트를 닫는다 (diary · past 뷰 전용 슬롯)
+  // 뷰를 떠나면 열려 있던 내보내기 시트를 닫는다 (diary · past · more 뷰 전용 슬롯)
   useEffect(() => {
-    setAnnualOpen(false);
     closeExport();
   }, [view, closeExport]);
-
-  const onOpenFontSelect = () => {
-    closeMore();
-    font.openFontPicker();
-  };
-
-  const step4Slot = (
-    <>
-      <button
-        type="button"
-        className="app-more-item"
-        id="fontSelectBtn"
-        data-testid="more-font"
-        onClick={onOpenFontSelect}
-      >
-        <span className="app-more-label">{t('moreFont') || '글씨체 고르기'}</span>
-        <span className="app-more-state" data-testid="more-font-state">
-          {fontNameOf(font.currentFont, t)}
-        </span>
-        <span className="app-more-chev" aria-hidden="true">
-          ›
-        </span>
-      </button>
-      <div className="app-more-row" data-testid="more-fontsize-row">
-        <span className="app-more-label">
-          {t('moreFontSize') || '글자 크기'}
-          <span className="app-more-fs-val" data-testid="more-fontsize-val" data-delta={font.delta}>
-            {' '}· +{font.delta}
-          </span>
-        </span>
-        <FontSizeToggle step={font.step} label={font.label} onCycle={font.cycleFontSize} />
-      </div>
-    </>
-  );
 
   return (
     <div
@@ -167,11 +126,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       {/* 하단 5탭 바 — 단일 SPA 셸에서 1회 마운트 · write/bucket-edit 에서는 자체 숨김 */}
       <BottomTabBar />
 
-      {/* 공통 슬롯 1벌 — 모든 뷰가 같은 시트/모달/토스트를 쓴다 */}
-      <MoreSheet
-        step4Slot={step4Slot}
-        onOpenAnnualReview={view === 'diary' || view === 'past' ? () => setAnnualOpen(true) : null}
-      />
+      {/* 공통 슬롯 1벌 — 모든 뷰가 같은 시트/모달/토스트를 쓴다 (더보기는 PR #109 부터 독립 페이지 `?view=more`) */}
       <ExportSheet
         open={isExportOpen}
         onClose={closeExport}
@@ -188,7 +143,6 @@ export default function AppLayout({ children }: AppLayoutProps) {
         onClose={font.closeFontPicker}
       />
       <FontSizeBadge badge={font.badge} />
-      <AnnualReviewSheet open={annualOpen} onClose={() => setAnnualOpen(false)} />
       <PwaInstallSheet
         open={isPwaInstallOpen}
         onClose={closePwaInstall}
