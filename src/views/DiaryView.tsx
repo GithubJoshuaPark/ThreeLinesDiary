@@ -1224,20 +1224,6 @@ export default function DiaryView() {
               </svg>
             </button>
             <h1 className="title">{t('appTitle') || '세 줄'}</h1>
-            <button
-              type="button"
-              className={`mission-sub mission-trigger${diary.mission ? '' : ' is-default'}`}
-              id="missionSub"
-              data-testid="mission-trigger"
-              aria-label={missionTriggerAria || `사명 선언문 고치기 — ${missionDisplay} · 탭해서 수정`}
-              title={missionDisplay}
-              onClick={() => setMissionOpen(true)}
-            >
-              <span className="mission-trigger-ico" aria-hidden="true">
-                🧭
-              </span>
-              <span className="mission-trigger-txt">{missionDisplay}</span>
-            </button>
           </div>
         </div>
 
@@ -1309,6 +1295,26 @@ export default function DiaryView() {
           </div>
         ) : null}
       </header>
+
+      {/* PR #121: 사명 선언문 트리거 — 헤더 안 좁은 칸(2칩 표시 시 ~128px)에서 심하게 잘리던 것을
+          헤더 바로 아래 독립 전폭 1줄 행(.mission-row)으로 옮겨 긴 사명도 한 줄로 길게 보여 준다.
+          id·data-testid·aria-label·title·onClick·is-default·🧭 아이콘 모두 그대로다. */}
+      <div className="mission-row">
+        <button
+          type="button"
+          className={`mission-sub mission-trigger${diary.mission ? '' : ' is-default'}`}
+          id="missionSub"
+          data-testid="mission-trigger"
+          aria-label={missionTriggerAria || `사명 선언문 고치기 — ${missionDisplay} · 탭해서 수정`}
+          title={missionDisplay}
+          onClick={() => setMissionOpen(true)}
+        >
+          <span className="mission-trigger-ico" aria-hidden="true">
+            🧭
+          </span>
+          <span className="mission-trigger-txt">{missionDisplay}</span>
+        </button>
+      </div>
 
       <div className="today">
         {showPriority ? (
