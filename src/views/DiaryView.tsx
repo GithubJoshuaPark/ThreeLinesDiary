@@ -105,9 +105,12 @@ import type { DiaryLineIndex, DiaryStatus } from '../types/diary';
  *    연속 리플 효과음은 `playRiffleSound(sheets, durationMs)` (typingFxEnabled ON 일 때만 · default/broom 합성 3~7타 ·
  *    book 은 실제 `flip-book.mp3` AudioBuffer 를 1.35~1.75x 구간 슬라이스로 겹쳐 재생). 착지 시 오늘 카드는
  *    `.is-riffle-landed` settle 스케일, 리플 중복 클릭은 `isRifflingRef` 가드로 막고 `prefers-reduced-motion` 은 즉시 이동한다.
- *  · `처음으로` 버튼 + 역방향 좌르륵(PR #68) — 오늘·중간 날짜 카드 위 칩 행(`.date-jump-chips`, gap 8px) 왼쪽에
+ *  · `처음으로` 버튼 + 역방향 좌르륵(PR #68) — 오늘·중간 날짜 카드 위 칩 행(`.date-jump-chips`) 왼쪽에
  *    `#backFirstChip`(`.today-chip.first-chip` · ChevronsLeft 13×13 SVG + `backFirst` i18n v38) 를 두고, 누르면
- *    `goBackToFirst()` 가 하한 날짜(`resolveMinSwipeDateKey`)까지 `dir: 'prev'` 리플로 되감는다 — 가상 종이 레이어가
+ *  · PR #111: 날짜 점프 칩(`<< 처음으로` · `>> 오늘로`)을 카드 위 행에서 `<header className="head">` 우측 상단(옛 `⋯` 자리)으로
+ *    옮겼다 — 우측 정렬 세로 스택(`flex-direction: column; align-items: flex-end; gap: 6px`) · 헤더 높이 안에서 세로 중앙 ·
+ *    비워진 카드 위 행(~43px)만큼 `세 줄` 카드가 위로 당겨진다(`오늘의 우선순위` 배너 아래 10px 리듬 유지).
+ *    누르면 `goBackToFirst()` 가 하한 날짜(`resolveMinSwipeDateKey`)까지 `dir: 'prev'` 리플로 되감는다 — 가상 종이 레이어가
  *    오른쪽 경첩(`transform-origin: right center`) 기준 rotateY(+180deg) 로 넘어가고 HUD 날짜는 ease-out 카운트다운
  *    (activeDateKey → minDateKey · 팝 1.22 → 1.00) · 리플 효과음 · 착지 시 `.is-riffle-landed`. `diffDays === 1` 은
  *    기존 3D 플립 1회(`goToAdjacentDate('prev')`) · `data-riffle-dir="prev"|"next"`. `>> 오늘로`(dir: 'next')는 그대로.
@@ -1223,6 +1226,74 @@ export default function DiaryView() {
             </button>
           </div>
         </div>
+
+        {showFirstChip || showTodayChip ? (
+          /* PR #111: 날짜 점프 칩 — 헤더 우측 상단(옛 ⋯ 자리) · 우측 정렬 세로 스택(2칩 동시 표시 시 위아래, 1칩이면 우측 중앙) · `<< 처음으로` + `>> 오늘로` */
+          <div className="date-jump-chips" data-testid="date-jump-chips">
+            {showFirstChip ? (
+              /* PR #68: `처음으로` — 하한 날짜까지 역방향 좌르륵 · ChevronsLeft 인라인 SVG */
+              <button
+                id="backFirstChip"
+                className="today-chip first-chip"
+                type="button"
+                data-testid="back-first"
+                aria-label={backFirstText}
+                title={backFirstText}
+                disabled={!!riffle}
+                onClick={goBackToFirst}
+              >
+                <svg
+                  className="today-chip-ico"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M19 6l-6 6 6 6" />
+                  <path d="M11.5 6l-6 6 6 6" />
+                </svg>
+                <span className="today-chip-txt">{backFirstText}</span>
+              </button>
+            ) : null}
+            {showTodayChip ? (
+              /* PR #34: `오늘로` 버튼 리디자인 — 투박한 초록 `↩` 이모지 제거, 미니멀 글래스 필 + 인라인 SVG 화살표 */
+              <button
+                id="backTodayChip"
+                className="today-chip"
+                type="button"
+                data-testid="back-today"
+                aria-label={backTodayText}
+                title={backTodayText}
+                disabled={!!riffle}
+                onClick={goBackToToday}
+              >
+                <svg
+                  className="today-chip-ico"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M5 6l6 6-6 6" />
+                  <path d="M12.5 6l6 6-6 6" />
+                </svg>
+                <span className="today-chip-txt">{backTodayText}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       <div className="today">
@@ -1319,74 +1390,6 @@ export default function DiaryView() {
                   </button>
                 ))}
               </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {showFirstChip || showTodayChip ? (
-          /* PR #68: 날짜 점프 칩 행 — 카드 바로 위 좌상단 자리(오늘의 우선순위 아래) · `<< 처음으로` + `>> 오늘로` 나란히(gap 8px) */
-          <div className="date-jump-chips" data-testid="date-jump-chips">
-            {showFirstChip ? (
-              /* PR #68: `처음으로` — 하한 날짜까지 역방향 좌르륵 · ChevronsLeft 인라인 SVG */
-              <button
-                id="backFirstChip"
-                className="today-chip first-chip"
-                type="button"
-                data-testid="back-first"
-                aria-label={backFirstText}
-                title={backFirstText}
-                disabled={!!riffle}
-                onClick={goBackToFirst}
-              >
-                <svg
-                  className="today-chip-ico"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M19 6l-6 6 6 6" />
-                  <path d="M11.5 6l-6 6 6 6" />
-                </svg>
-                <span className="today-chip-txt">{backFirstText}</span>
-              </button>
-            ) : null}
-            {showTodayChip ? (
-              /* PR #34: `오늘로` 버튼 리디자인 — 투박한 초록 `↩` 이모지 제거, 미니멀 글래스 필 + 인라인 SVG 화살표 */
-              <button
-                id="backTodayChip"
-                className="today-chip"
-                type="button"
-                data-testid="back-today"
-                aria-label={backTodayText}
-                title={backTodayText}
-                disabled={!!riffle}
-                onClick={goBackToToday}
-              >
-                <svg
-                  className="today-chip-ico"
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M5 6l6 6-6 6" />
-                  <path d="M12.5 6l6 6-6 6" />
-                </svg>
-                <span className="today-chip-txt">{backTodayText}</span>
-              </button>
             ) : null}
           </div>
         ) : null}

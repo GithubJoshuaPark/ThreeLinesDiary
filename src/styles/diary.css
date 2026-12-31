@@ -1103,15 +1103,21 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .tld-toast {
 @media (prefers-reduced-motion: reduce) {
   :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: none;}
 }
-/* PR #68: 날짜 점프 칩 행 — 카드 바로 위 같은 자리에 `<< 처음으로` · `>> 오늘로` 를 나란히(gap 8px · 줄바꿈 없음)
- * 기존 `오늘로` 칩과 같은 하단 10px 마진. PR #69: 가운데 정렬(center). */
-:is([data-view="diary"],[data-view="past"]) .date-jump-chips {display: flex;
-  align-items: center;
+/* PR #68: 날짜 점프 칩 행 — `<< 처음으로` · `>> 오늘로`
+ * PR #111: 카드 위 행에서 `<header className="head">` 우측 상단(옛 `⋯` 자리)으로 이동 — 우측 정렬 세로 스택
+ *   · `flex-direction: column; align-items: flex-end; gap: 6px` (390px에서 2칩 동시 표시도 타이틀·날짜 알약·사명 선언문과
+ *     겹침 0 · 줄바꿈 0 · 가로 넘침 0) · `align-self: center` 로 헤더 높이 안에서 세로 중앙(1칩만 보이는 오늘도 우측 중앙)
+ *   · `flex: 0 0 auto` 로 줄어들지 않고, 왼쪽 `.head-left` 가 남는 폭을 쓴다. */
+:is([data-view="diary"],[data-view="past"]) .head .date-jump-chips {display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   justify-content: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-  width: 100%;
-  margin: 0 0 10px;}
+  gap: 6px;
+  flex: 0 0 auto;
+  align-self: center;
+  width: auto;
+  margin: 0;
+  white-space: nowrap;}
 /* PR #34: `오늘로` 버튼 리디자인 — 투박한 초록 `↩` 이모지 제거 · 미니멀 글래스 필(999px)
  * 은은한 민트/에메랄드 틴트 유리 · 헤어라인 테두리 · 상단 하이라이트 · hover/active 스프링 피드백
  * PR #68: `처음으로`(#backFirstChip.first-chip)도 같은 `.today-chip` 스타일을 공유한다 */
