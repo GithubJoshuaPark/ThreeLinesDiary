@@ -361,13 +361,33 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-stac
   -webkit-appearance: none;
   transition: border-color .2s ease;}
 :is([data-view="diary"],[data-view="past"]) .line-field + .line-field {margin-top: 12px;}
-/* PR #30: 각 줄 라벨 행 — 왼쪽 작은 회색 타이틀 + 오른쪽 끝 입력 중 Reset(×) 버튼(.line-clear-btn) */
-:is([data-view="diary"],[data-view="past"]) .line-title-row {display: flex;
+/* PR #117 — 각 줄 헤더(.line-title-row)를 상단 `오늘의 우선순위` 배너(머리)와 한 벌로 코디되는
+ * 상태 연동 유리 리본으로. 톤 변수(--rib-*)는 카드(.glass)가 배너 상태·등급 전략(`src/lib/bannerThemeStrategy.ts`
+ * · resolveBannerTheme 의 cssVars)으로 정해 style 로 내려 주고, 줄 헤더는 자기 상태(빈 줄 점선 / 작성 민트)로 소비한다.
+ * 3번째 줄은 자기 data-rank(A/B/C)가 우선한다. 기본 폴백 = 민트(배너 없음·빈 상태·등급 A 결). */
+:is([data-view="diary"],[data-view="past"]) .line-title-row {position: relative;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 22px;
-  margin: 0 0 3px 2px;}
+  min-height: 34px;
+  margin: 0 0 6px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background-color: transparent;
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;}
+:is([data-view="diary"],[data-view="past"]) .line-title-row.is-empty {border-style: dashed;
+  border-color: var(--rib-dash, rgba(11, 143, 122, .38));
+  background-color: var(--rib-empty-bg, rgba(11, 143, 122, .03));
+  background-image: none;}
+:is([data-view="diary"],[data-view="past"]) .line-title-row.is-filled {border-style: solid;
+  border-color: var(--rib-border, rgba(11, 143, 122, .22));
+  background-color: transparent;
+  background-image: linear-gradient(90deg, var(--rib-bg-a, rgba(11, 143, 122, .10)), var(--rib-bg-b, rgba(11, 143, 122, .04)));}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-view="diary"],[data-view="past"]) .line-title-row {transition: none;}
+}
 :is([data-view="diary"],[data-view="past"]) .line-title {display: block;
   font-size: calc(11.5px * var(--font-scale, 1));
   font-weight: 500;
@@ -378,8 +398,63 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-stac
   cursor: text;
   user-select: none;
   -webkit-user-select: none;}
-:is([data-view="diary"],[data-view="past"]) .line-title-row .line-title {margin: 0;
-  min-width: 0;}
+:is([data-view="diary"],[data-view="past"]) .line-title-row .line-title {flex: 0 1 auto;
+  margin: 0;
+  min-width: 0;
+  color: var(--soft);}
+:is([data-view="diary"],[data-view="past"]) .line-title-row.is-filled .line-title {color: var(--rib-fg, #047857);
+  font-weight: 700;}
+/* ── PR #117 — 배너 톤(--rib-*)의 정본은 `src/lib/bannerThemeStrategy.ts` 전략 레지스트리 ───────
+ * DiaryView 가 resolveBannerTheme(...) 의 cssVars 를 카드(.glass) style 에 펼쳐 넣는다(라이트/다크 모드별 값).
+ * 여기 CSS 는 그 변수를 소비하는 리본 모양·상태(빈 줄 점선 / 작성 유리)만 소유하고, 변수가 없을 때만 민트로 폴백한다.
+ * ※ 아래 data-rank 규칙은 3번째 줄 고유 등급이 배너 톤보다 우선하는 요소-레벨 오버라이드다. */
+/* 3번째 줄 고유 등급(data-rank) — 배너 톤보다 우선. PR #96 · priority-rank-toggle.css 파스텔과 같은 색값 */
+:is([data-view="diary"],[data-view="past"]) .line-title-row[data-rank="A"] {
+  --rib-fg: #065f46;
+  --rib-border: rgba(5, 150, 105, .34);
+  --rib-bg-a: rgba(16, 185, 129, .13);
+  --rib-bg-b: rgba(16, 185, 129, .05);
+  --rib-dash: rgba(5, 150, 105, .34);
+  --rib-empty-bg: rgba(16, 185, 129, .03);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .line-title-row[data-rank="A"] {
+  --rib-fg: #6ee7b7;
+  --rib-border: rgba(52, 211, 153, .40);
+  --rib-bg-a: rgba(16, 185, 129, .22);
+  --rib-bg-b: rgba(16, 185, 129, .08);
+  --rib-dash: rgba(52, 211, 153, .36);
+  --rib-empty-bg: rgba(16, 185, 129, .05);}
+:is([data-view="diary"],[data-view="past"]) .line-title-row[data-rank="B"] {
+  --rib-fg: #4338ca;
+  --rib-border: rgba(79, 70, 229, .34);
+  --rib-bg-a: rgba(99, 102, 241, .14);
+  --rib-bg-b: rgba(99, 102, 241, .05);
+  --rib-dash: rgba(79, 70, 229, .32);
+  --rib-empty-bg: rgba(99, 102, 241, .03);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .line-title-row[data-rank="B"] {
+  --rib-fg: #a5b4fc;
+  --rib-border: rgba(129, 140, 248, .42);
+  --rib-bg-a: rgba(99, 102, 241, .26);
+  --rib-bg-b: rgba(99, 102, 241, .09);
+  --rib-dash: rgba(129, 140, 248, .36);
+  --rib-empty-bg: rgba(99, 102, 241, .06);}
+:is([data-view="diary"],[data-view="past"]) .line-title-row[data-rank="C"] {
+  --rib-fg: #9a4a08;
+  --rib-border: rgba(217, 119, 6, .36);
+  --rib-bg-a: rgba(245, 158, 11, .15);
+  --rib-bg-b: rgba(245, 158, 11, .05);
+  --rib-dash: rgba(217, 119, 6, .34);
+  --rib-empty-bg: rgba(245, 158, 11, .04);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .line-title-row[data-rank="C"] {
+  --rib-fg: #fcd34d;
+  --rib-border: rgba(251, 191, 36, .42);
+  --rib-bg-a: rgba(245, 158, 11, .24);
+  --rib-bg-b: rgba(245, 158, 11, .08);
+  --rib-dash: rgba(251, 191, 36, .36);
+  --rib-empty-bg: rgba(245, 158, 11, .06);}
+/* 리본 안의 라벨·타임시트 칩·× 버튼은 세로 중앙 정렬 — 겹침·줄바꿈 0 */
+:is([data-view="diary"],[data-view="past"]) .line-title-row .line-title-lead {align-items: center;
+  flex: 0 1 auto;}
+:is([data-view="diary"],[data-view="past"]) .line-title-row .timesheet-entry-chip {align-self: center;}
 /* PR #72 — 라벨 행 왼쪽 리드 그룹(라벨 + 타임시트 진입 칩) · 오른쪽 Reset(×) 버튼과 flex 로 분리되어 겹침 0 */
 :is([data-view="diary"],[data-view="past"]) .line-title-lead {display: flex;
   align-items: center;
@@ -458,8 +533,9 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .timesheet-e
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 36px;
-  height: 36px;
+  /* PR #117 — 리본 헤더(34px+) 안에서도 손가락 터치 영역 44×44px 유지 */
+  width: 44px;
+  height: 44px;
   transform: translate(-50%, -50%);
   border-radius: 999px;}
 :is([data-view="diary"],[data-view="past"]) .line-clear-btn svg {display: block;
