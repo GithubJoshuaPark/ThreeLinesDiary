@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import SaveBorderBeam from '../components/SaveBorderBeam';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
@@ -172,8 +171,6 @@ export default function TimesheetView() {
     route,
     navigate,
     goDiary,
-    openMore,
-    isMoreOpen,
     openAuth,
     authForced,
     lang,
@@ -1205,17 +1202,6 @@ export default function TimesheetView() {
           <span className="ts-head-title" data-testid="timesheet-title" title={titleText}>
             {titleText}
           </span>
-          <button
-            type="button"
-            className="more-menu-btn prj-btn"
-            data-testid="more-btn"
-            aria-label={t('more') || '더보기'}
-            aria-haspopup="dialog"
-            aria-expanded={isMoreOpen}
-            onClick={openMore}
-          >
-            <MoreDotsIcon />
-          </button>
         </div>
         <div className="ts-date-nav">
           <button

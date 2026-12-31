@@ -1,0 +1,69 @@
+/* 세 줄 일기 — src/styles/more-page.css (PR #109)
+ *
+ * 더보기 독립 페이지(`?view=more` · MorePageView)의 페이지 레이아웃만 담당한다.
+ *  · 카드 · 행 · 그룹 스타일은 기존 `.app-more-*`(src/styles/app.css)를 그대로 재사용한다.
+ *  · 시트 전용 요소(백드롭 #moreBackdrop · 그랩 핸들 · 닫기 버튼)는 페이지에 없다.
+ *  · 상단 타이틀(`더보기`) + safe-area-inset-top 은 다른 탭 페이지와 같은 main 여백 패턴을 따른다.
+ *  · PR #39 의 더보기 Bold(700) 규칙을 페이지 안쪽에도 그대로 적용한다.
+ */
+
+[data-view="more"] main {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: max(env(safe-area-inset-top, 0px), 18px) 22px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+[data-view="more"] .more-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-view="more"] .more-page-head {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 2px 0;
+  gap: 10px;
+}
+
+[data-view="more"] .more-page-title {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--app-font, 'Pretendard', sans-serif);
+  font-size: calc(23px * var(--font-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: .04em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* PR #39 — 더보기 안쪽 글자는 고른 글씨체 그대로 Bold(700) (기존 시트와 동일) */
+[data-view="more"] .app-more-list {
+  font-synthesis: weight;
+  font-synthesis-weight: auto;
+  padding-bottom: 4px;
+}
+
+[data-view="more"] .app-more-list,
+[data-view="more"] .app-more-list *:not(img) {
+  font-weight: 700;
+}
+
+/* 접근성 — 키보드 포커스 링이 카드 밖으로 잘리지 않게 (그룹 overflow: hidden 안쪽이라 inset 링) */
+[data-view="more"] .app-more-item:focus-visible,
+[data-view="more"] .app-more-logout:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-view="more"] .app-more-item {
+    transition: none;
+  }
+}

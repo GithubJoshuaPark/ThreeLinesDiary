@@ -15,7 +15,6 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import BucketMiniDashboard from '../components/bucket/BucketMiniDashboard';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -55,7 +54,7 @@ function targetTextOf(item: BucketItem): string {
 }
 
 export default function BucketView() {
-  const { goDiary, goBucketEdit, openMore, isMoreOpen, openAuth, authForced, showToast, t } = useApp();
+  const { goDiary, goBucketEdit, openAuth, authForced, showToast, t } = useApp();
   const auth = useAuthContext();
   const user = auth.user;
   const uid = user?.uid || null;
@@ -272,17 +271,6 @@ export default function BucketView() {
             onClick={() => goBucketEdit()}
           >
             {t('bucketAddBtn') || '+ 추가'}
-          </button>
-          <button
-            type="button"
-            className="more-menu-btn prj-btn"
-            data-testid="more-btn"
-            aria-label={t('more') || '더보기'}
-            aria-haspopup="dialog"
-            aria-expanded={isMoreOpen}
-            onClick={openMore}
-          >
-            <MoreDotsIcon />
           </button>
         </div>
       </header>

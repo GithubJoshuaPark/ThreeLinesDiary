@@ -13,6 +13,7 @@
  *   - `?view=bucket-edit` · `?view=bucket-edit&id={id}` · pathname 끝 `/bucket-edit.html` → bucket-edit 뷰(독립 편집 페이지 · PR #78)
  *     · 수정 id 는 `?id={id}` (또는 `?bucketId={id}`) — write 뷰의 `?edit=` 와 섞이지 않는다
  *   - `?view=bsc` · pathname 끝 `/bsc.html` → bsc 뷰(Personal BSC 독립 UI · PR #90)
+ *   - `?view=more`                            → more 뷰(더보기 독립 페이지 · PR #109)
  *   - 그 밖(diary 기본)                       → diary 뷰
  *
  *  뷰 전환 시 URL 은 깔끔하게 다시 쓴다(react-router navigate → pushState / replaceState):
@@ -25,6 +26,7 @@
  *   - bucket : `?view=bucket`
  *   - bucket-edit : `?view=bucket-edit` (새 항목) · `?view=bucket-edit&id={id}` (수정)
  *   - bsc : `?view=bsc` (Personal BSC · PR #90)
+ *   - more : `?view=more` (더보기 독립 페이지 · PR #109)
  *   - 해시(`#/…`) 없이 query 만 남긴다. `_cb` 같은 무관한 쿼리는 보존한다.
  */
 import type { AppRoute, AppView } from '../types/diary';
@@ -47,7 +49,8 @@ function viewOfParam(v: string | null): AppView | null {
     v === 'timesheet-manage' ||
     v === 'bucket' ||
     v === 'bucket-edit' ||
-    v === 'bsc'
+    v === 'bsc' ||
+    v === 'more'
   )
     return v;
   return null;
@@ -206,6 +209,8 @@ export function buildRouteUrl(
     if (route.bucketId) params.set('id', route.bucketId);
   } else if (route.view === 'bsc') {
     params.set('view', 'bsc');
+  } else if (route.view === 'more') {
+    params.set('view', 'more');
   } else if (route.view === 'diary' && route.dateKey) {
     /* PR #75: 타임시트에서 `← 세 줄` 로 날짜를 들고 오는 동안에만 `?date=` 를 남긴다 — DiaryView 가 소비한 뒤 지운다 */
     params.set('date', route.dateKey);

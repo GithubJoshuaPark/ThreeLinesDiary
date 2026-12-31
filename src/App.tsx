@@ -9,6 +9,7 @@ import { FontProvider } from './context/FontContext';
 import AppLayout from './layouts/AppLayout';
 import BlogView from './views/BlogView';
 import DiaryView from './views/DiaryView';
+import MorePageView from './views/MorePageView';
 import PastView from './views/PastView';
 import WriteView from './views/WriteView';
 
@@ -52,6 +53,8 @@ function AppViewSwitch() {
   if (view === 'past') return <PastView />;
   if (view === 'blog') return <BlogView />;
   if (view === 'write') return <WriteView />;
+  /* PR #109 — 더보기 독립 페이지(`?view=more`) — 시트 오버레이가 아니라 페이지다 */
+  if (view === 'more') return <MorePageView />;
   if (view === 'timesheet-manage') {
     return (
       <Suspense
@@ -130,7 +133,7 @@ function AppViewSwitch() {
  *            └ EssayProvider(Firestore essays · Storage · IndexedDB 이미지 캐시 · WebP 압축)
  *               └ EmojiProvider(PickleEmojiDecorator 1,579 키워드)
  *                  └ FontProvider(글씨체 7종 tld_font · 글자 크기 4단계 tld_font_size_step)
- *                     └ AppLayout(공통 셸 1벌: PwaSplash · MoreSheet · ExportSheet · FontSelectModal · AnnualReviewSheet · AuthModal · Toast)
+ *                     └ AppLayout(공통 셸 1벌: PwaSplash · ExportSheet · FontSelectModal · PwaInstallSheet · AuthModal · Toast · BottomTabBar)
  *                        └ Routes → Route → AppViewSwitch(현재 라우트의 뷰)
  */
 export default function App() {
