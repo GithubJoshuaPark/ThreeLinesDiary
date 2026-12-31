@@ -272,8 +272,8 @@ export function resolveBannerThemeState(isEmpty: boolean, status?: string | null
   return 'default';
 }
 
-/** 톤 한 벌 → `--rib-*` CSS 변수 맵 */
-function toneToCssVars(tone: BannerTone): Record<string, string> {
+/** 톤 한 벌 → `--rib-*` CSS 변수 맵 (PR #119 — `bannerThemeState.ts` 상태 객체도 같은 변환을 쓴다) */
+export function toneToCssVars(tone: BannerTone): Record<string, string> {
   return {
     [RIBS.fg]: tone.fg,
     [RIBS.border]: tone.border,

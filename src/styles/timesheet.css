@@ -837,3 +837,79 @@ html[data-theme="dark"] :is([data-view="timesheet"]) .ts-undo-toast-btn:active {
     transition: none;
   }
 }
+
+/* ══ PR #119 — 타임시트 코디: 그날 배너(머리)의 상태·등급을 따라간다 ═══════════
+ * 타임시트 루트(section.ts-view)가 공용 `useDayBannerTheme(dateKey)` 의 결과를 인라인으로 받는다 —
+ * data-banner-state · data-banner-rank · --rib-*(fg · border · bg-a · bg-b · dash · empty-bg).
+ * 상단 헤더/날짜 영역과 우선순위(핵심) 표시 영역만 세련된 서포트 톤으로 소비한다(레이아웃·입력·저장은 무변경).
+ * 톤의 정본은 `src/lib/bannerThemeState.ts`(상태 객체) → `bannerThemeStrategy.ts`(전략 토큰 레지스트리)이고,
+ * 아래 CSS 는 변수가 없을 때만 기존 민트 폴백을 쓴다. 타임시트 관리 뷰(`timesheet-manage`)에는 적용하지 않는다. */
+[data-view="timesheet"] .ts-view .ts-head {
+  margin: 2px 0 8px;
+  padding: 8px 10px 7px;
+  border: 1px solid var(--rib-border, rgba(11, 143, 122, .22));
+  border-radius: 16px;
+  background-image: linear-gradient(120deg, var(--rib-bg-a, rgba(11, 143, 122, .10)) 0%, var(--rib-bg-b, rgba(11, 143, 122, .04)) 100%);
+  transition: background-color .22s ease, border-color .22s ease;
+}
+
+/* 빈 배너(empty) — 일기 줄 헤더 리본(PR #117)과 같은 점선 서포트 톤 */
+[data-view="timesheet"] .ts-view[data-banner-state="empty"] .ts-head {
+  border-style: dashed;
+  border-color: var(--rib-dash, rgba(11, 143, 122, .38));
+  background-image: none;
+  background-color: var(--rib-empty-bg, rgba(11, 143, 122, .03));
+}
+
+[data-view="timesheet"] .ts-view .ts-back {
+  border-color: var(--rib-border, var(--btn-border));
+  background: var(--rib-bg-a, var(--btn-bg));
+  color: var(--rib-fg, var(--ink));
+}
+
+[data-view="timesheet"] .ts-view .ts-head-title {
+  color: var(--rib-fg, var(--soft));
+}
+
+[data-view="timesheet"] .ts-view .ts-date-label {
+  color: var(--rib-fg, var(--ink));
+}
+
+[data-view="timesheet"] .ts-view .ts-today-chip,
+[data-view="timesheet"] .ts-view .ts-first-chip {
+  border-color: var(--rib-border, rgba(11, 143, 122, .30));
+  background: var(--rib-bg-a, var(--press));
+  color: var(--rib-fg, var(--ts-accent-ink));
+}
+
+[data-view="timesheet"] .ts-view .ts-list {
+  border-top-color: var(--rib-border, var(--line));
+}
+
+/* 우선순위(핵심) 표시 영역 — 우선순위가 붙은 시간대의 시각(hh)이 배너 톤을 따르고,
+ * 우선순위 없음(`·`) 배지의 점선 테두리도 배너 톤으로 물든다(등급 A/B/C 배지 색은 PRT 자체 팔레트 유지). */
+[data-view="timesheet"] .ts-view .ts-row.has-prio .ts-hour {
+  color: var(--rib-fg, var(--ts-accent-ink));
+}
+
+[data-view="timesheet"] .ts-view .ts-prio[data-empty="true"] {
+  --prt-border: var(--rib-dash, rgba(92, 101, 117, .30));
+  --prt-dash: var(--rib-dash, rgba(92, 101, 117, .30));
+}
+
+/* 현재 시각 행(오늘의 핵심 표시) — 민트 고정 대신 그날 배너의 톤으로 글로우·왼쪽 액센트 */
+[data-view="timesheet"] .ts-view .ts-row.is-now {
+  background: linear-gradient(90deg, var(--rib-bg-a, var(--ts-now-glow)) 0%, transparent 78%);
+  box-shadow: inset 2px 0 0 var(--rib-fg, var(--accent));
+}
+
+[data-view="timesheet"] .ts-view .ts-row.is-now .ts-hour {
+  color: var(--rib-fg, var(--ts-accent-ink));
+  text-shadow: 0 0 9px var(--rib-border, rgba(62, 201, 174, .55));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-view="timesheet"] .ts-view .ts-head {
+    transition: none;
+  }
+}

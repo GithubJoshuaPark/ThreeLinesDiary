@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import SaveBorderBeam from '../components/SaveBorderBeam';
@@ -10,6 +10,7 @@ import type {
 } from '../components/editor/LexicalForThreeLines';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
+import { useDayBannerTheme } from '../hooks/useDayBannerTheme';
 import {
   addDaysKey,
   dateFromKey,
@@ -203,6 +204,12 @@ export default function TimesheetView() {
   const today = keyOfDate(now);
   const nowHour = now.getHours();
   const isToday = dateKey === today;
+
+  /* ── PR #119 — 그날의 타임시트도 배너(머리)의 코디를 따라간다: DiaryView 와 같은 공용 훅
+   * `useDayBannerTheme(dateKey)` 가 전날 우선순위/오버라이드·색 모드를 읽어 돌려준 State+Strategy 결과를
+   * 타임시트 루트(`section.ts-view`)에 data-banner-state·data-banner-rank·--rib-* 로 펼친다.
+   * 같은 날짜라면 세 줄 화면과 한 벌의 토큰으로 align 된다(입력·저장·레이아웃 로직은 그대로). ── */
+  const bannerTheme = useDayBannerTheme(dateKey);
 
   const [phase, setPhase] = useState<Phase>('checking');
   const phaseRef = useRef(phase);
@@ -1062,6 +1069,7 @@ export default function TimesheetView() {
     const status = slot.status;
     const meta = TIMESHEET_STATUS_META[status];
     const priority = slot.priority;
+    const hasPrio = priority !== null;
     const label = String(hour).padStart(2, '0');
     const sText = statusLabel(status);
     const pText = priority
@@ -1071,7 +1079,7 @@ export default function TimesheetView() {
     return (
       <div
         key={hour}
-        className={`ts-row${isNow ? ' is-now' : ''}${isFocused ? ' is-focused' : ''}${hasClear ? ' has-clear' : ''}`}
+        className={`ts-row${isNow ? ' is-now' : ''}${isFocused ? ' is-focused' : ''}${hasClear ? ' has-clear' : ''}${hasPrio ? ' has-prio' : ''}`}
         data-testid={`ts-row-${hour}`}
         data-hour={hour}
         data-now={isNow ? '1' : undefined}
@@ -1183,7 +1191,14 @@ export default function TimesheetView() {
   const listClass = `ts-list${slideDir ? ` is-slide-${slideDir}` : ''}`;
 
   return (
-    <section className="ts-view" data-testid="timesheet-view" data-phase={phase} aria-label={t('timesheetTitle') || '프랭클린 타임시트'}>
+    <section
+      className={`ts-view${bannerTheme.className ? ` ${bannerTheme.className}` : ''}`}
+      data-testid="timesheet-view"
+      data-phase={phase}
+      aria-label={t('timesheetTitle') || '프랭클린 타임시트'}
+      {...bannerTheme.dataAttrs}
+      style={bannerTheme.cssVars as CSSProperties}
+    >
       <header className="ts-head">
         <div className="ts-head-top">
           <a
