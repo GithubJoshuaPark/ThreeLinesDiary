@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import SaveBorderBeam from '../components/SaveBorderBeam';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import {
@@ -243,6 +244,10 @@ export default function BscView() {
   const [syncState, setSyncState] = useState<BscSyncResult | null>(null);
 
   const [objModal, setObjModal] = useState<ObjectiveDraftState | null>(null);
+  /** PR #107 — 목표 모듈 열 때의 초안 지문 — 달라졌으면(입력 중) 라이트링 ON */
+  const objModalInitialRef = useRef<string>('');
+  /** PR #107 — 저장(로컬 → Firestore push) 진행 중 — `<SaveBorderBeam>` 의 단일 진실원 */
+  const [saving, setSaving] = useState(false);
   const [objError, setObjError] = useState('');
   const [perspModal, setPerspModal] = useState(false);
   const [perspTitle, setPerspTitle] = useState('');
@@ -446,6 +451,7 @@ export default function BscView() {
   const saveThemeLine = useCallback(async () => {
     if (!activeKey || !activeContainer) return;
     const next = themeDraft.trim().slice(0, THEME_LINE_MAX);
+    setSaving(true);
     try {
       const saved = await putContainer({ periodKey: activeKey, themeLine: next });
       setContainers((prev) => prev.map((c) => (c.periodKey === saved.periodKey ? saved : c)));
@@ -454,6 +460,8 @@ export default function BscView() {
       showToast(tr('bscThemeLineSavedToast', '한 줄 전략을 저장했어요'), { type: 'success' });
     } catch {
       showToast(tr('bscThemeLineSaveFailedToast', '저장하지 못했어요'), { type: 'error' });
+    } finally {
+      setSaving(false);
     }
   }, [activeKey, activeContainer, themeDraft, uid, showToast, tr]);
 
@@ -501,7 +509,7 @@ export default function BscView() {
   /* ── 목표 추가/수정 모달 ── */
   const openAddObjective = (perspectiveKey: string) => {
     setObjError('');
-    setObjModal({
+    const next: ObjectiveDraftState = {
       perspectiveKey,
       title: '',
       measureType: 'signal',
@@ -515,12 +523,14 @@ export default function BscView() {
       stickerLabel: '',
       stickerStepValue: '1',
       stickerCapWindow: 'day',
-    });
+    };
+    objModalInitialRef.current = JSON.stringify(next);
+    setObjModal(next);
   };
   const openEditObjective = (obj: BscObjective) => {
     setObjError('');
     const st = obj.sticker;
-    setObjModal({
+    const next: ObjectiveDraftState = {
       id: obj.id,
       perspectiveKey: obj.perspectiveKey,
       title: obj.title,
@@ -538,7 +548,9 @@ export default function BscView() {
       stickerLabel: st?.label || '',
       stickerStepValue: st ? String(st.rule.stepValue) : '1',
       stickerCapWindow: st?.rule.capWindow ?? 'day',
-    });
+    };
+    objModalInitialRef.current = JSON.stringify(next);
+    setObjModal(next);
   };
   const toggleBucketLink = (bucketId: string) => {
     setObjModal((prev) => {
@@ -624,6 +636,7 @@ export default function BscView() {
       }
     }
     try {
+      setSaving(true);
       const saved = await putObjective({
         id: objectiveId,
         periodKey: activeKey,
@@ -643,6 +656,8 @@ export default function BscView() {
       showToast(tr('bscObjectiveSavedToast', '목표를 저장했어요'), { type: 'success' });
     } catch {
       showToast(tr('bscObjectiveSaveFailedToast', '목표를 저장하지 못했어요'), { type: 'error' });
+    } finally {
+      setSaving(false);
     }
   }, [objModal, activeKey, objectives, uid, showToast, tr]);
 
@@ -709,6 +724,7 @@ export default function BscView() {
 
   const saveReflection = useCallback(async () => {
     if (!activeKey) return;
+    setSaving(true);
     try {
       const text = reflectionDraft.slice(0, REFLECTION_MAX);
       const saved = await putReview({ reviewKey: reviewKeyNow, reflection: text });
@@ -719,6 +735,8 @@ export default function BscView() {
       showToast(tr('bscReflectionSavedToast', '분기 회고를 저장했어요'), { type: 'success' });
     } catch {
       showToast(tr('bscReflectionSaveFailedToast', '회고를 저장하지 못했어요'), { type: 'error' });
+    } finally {
+      setSaving(false);
     }
   }, [activeKey, reflectionDraft, reviewKeyNow, uid, showToast, tr]);
 
@@ -772,6 +790,10 @@ export default function BscView() {
 
   const showBody = phase === 'ready' && !!uid && loaded;
   const perspectiveDefs = activeContainer?.perspectiveDefs ?? [];
+  /* PR #107 — 입력 중(초안이 저장값과 다름) · 저장 중(saving) → `<SaveBorderBeam>` 라이트링의 단일 진실원 */
+  const themeDirty = themeDraft !== (activeContainer?.themeLine ?? '');
+  const reflectionDirty = reflectionDraft !== (activeReview?.reflection ?? '');
+  const objModalDirty = !!objModal && JSON.stringify(objModal) !== objModalInitialRef.current;
 
   return (
     <section
@@ -954,6 +976,13 @@ export default function BscView() {
           ) : (
             <>
               {/* ── 그 해의 한 줄 전략 ── */}
+              {/* PR #107 — 공용 SaveBorderBeam: 한 줄 전략 입력 중 · 저장 중에만 테두리 라이트링 */}
+              <SaveBorderBeam
+                active={themeDirty || saving}
+                borderRadius={16}
+                className="bs-beam-theme"
+                data-testid="bsc-theme-save-beam"
+              >
               <div className="bs-card bs-theme-card">
                 <label className="bs-field">
                   <span className="bs-field-label">{tr('bscThemeLineLabel', '한 해의 한 줄 전략')}</span>
@@ -987,6 +1016,7 @@ export default function BscView() {
                   </div>
                 </label>
               </div>
+              </SaveBorderBeam>
 
               {/* ── 관점 카드 ── */}
               <div
@@ -1309,6 +1339,13 @@ export default function BscView() {
                       )}
                     </span>
                   </span>
+                  {/* PR #107 — 공용 SaveBorderBeam: 분기 회고 입력 중 · 저장 중에만 테두리 라이트링 */}
+                  <SaveBorderBeam
+                    active={reflectionDirty || saving}
+                    borderRadius={12}
+                    className="bs-beam-reflection"
+                    data-testid="bsc-reflection-save-beam"
+                  >
                   <textarea
                     className="bs-textarea bs-reflection-input"
                     data-testid="bsc-reflection-input"
@@ -1321,6 +1358,7 @@ export default function BscView() {
                     )}
                     onChange={(event) => setReflectionDraft(event.target.value)}
                   />
+                  </SaveBorderBeam>
                 </label>
                 <div className="bs-reflection-actions">
                   <button
@@ -1347,6 +1385,13 @@ export default function BscView() {
             if (event.target === event.currentTarget) setObjModal(null);
           }}
         >
+          {/* PR #107 — 공용 SaveBorderBeam: 목표 초안이 바뀌었거나(입력 중) 저장 중일 때 모달 테두리 라이트링 */}
+          <SaveBorderBeam
+            active={objModalDirty || saving}
+            borderRadius={22}
+            className="bs-beam-modal"
+            data-testid="bsc-objective-save-beam"
+          >
           <section
             className="bs-modal"
             role="dialog"
@@ -1650,6 +1695,7 @@ export default function BscView() {
               </button>
             </div>
           </section>
+          </SaveBorderBeam>
         </div>
       ) : null}
 

@@ -3,6 +3,7 @@ import { LANG_LABEL, UI_LANGS, useApp } from '../../context/AppContext';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDiaryContext } from '../../context/DiaryContext';
 import { CLEAR_CACHE_TOAST, clearScreenCache } from '../../lib/clearCache';
+import { useBorderBeamSetting } from '../../hooks/useBorderBeamSetting';
 import { cycleFlipSound, FLIP_SOUND_KINDS, getFlipSound, playPageFlipSound, preloadBookFlipAudio, type FlipSoundKind } from '../../lib/typingPulse';
 import FlipSoundRow from './FlipSoundRow';
 
@@ -17,7 +18,9 @@ import FlipSoundRow from './FlipSoundRow';
  *                    📊 월간 · 연간 회고(`onOpenAnnualReview` 있을 때) — 보이는 항목이 하나도 없으면 그룹 자체를 숨긴다
  *   2) 공유 · 백업 — 📤 공유하기(`moreShare` 있을 때) · 📦 내보내기
  *   3) 화면 · 감각 — step4Slot(글씨체 고르기 · 글자 크기) · 테마 전환 · 효과음 · 리액션 ·
- *                    카드 넘김 소리(공용 `FlipSoundRow`, `typingFxEnabled` 일 때만 바로 아래) · UI 언어
+ *                    카드 넘김 소리(공용 `FlipSoundRow`, `typingFxEnabled` 일 때만 바로 아래) ·
+ *                    테두리 라이트링(PR #107 — 공용 `<SaveBorderBeam>` 전역 ON/OFF · `tld_border_beam_enabled`) ·
+ *                    UI 언어
  *                    (PR #38 — 이 그룹 6행 왼쪽 아이콘/이모지 제거 · 오른쪽 상태 배지 `🌙 다크`/`☀️ 라이트`는 유지)
  *   4) 앱 · 계정   — 📲 앱 설치 안내 · 🧹 로컬캐시 초기화 · 👤 계정(로그인/로그아웃)
  *
@@ -60,6 +63,8 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
   } = useApp();
   const auth = useAuthContext();
   const diary = useDiaryContext();
+  /* PR #107 — 테두리 라이트링 전역 ON/OFF (`tld_border_beam_enabled` · 모든 `<SaveBorderBeam>` 즉시 반영) */
+  const borderBeam = useBorderBeamSetting();
   const isDark = theme === 'dark';
   const user = auth.user;
   const signedIn = !!user;
@@ -343,6 +348,21 @@ export default function MoreSheet({ step4Slot, onOpenAnnualReview }: MoreSheetPr
                 onCycle={onCycleFlipSound}
                 showIcon={false}
               />
+
+              {/* PR #107 — ✨ 테두리 라이트링(저장 대기 `SaveBorderBeam` 빔) 전역 ON/OFF 토글 — 효과음 · 리액션과 같은 행 패턴 */}
+              <button
+                type="button"
+                className="app-more-item"
+                data-testid="more-border-beam"
+                aria-pressed={borderBeam.enabled}
+                aria-label={t('borderBeamAria') || '테두리 라이트링 켜기/끄기'}
+                onClick={() => borderBeam.toggle()}
+              >
+                <span className="app-more-label">{t('borderBeamLabel') || '테두리 라이트링'}</span>
+                <span className="app-more-state" data-testid="more-border-beam-state">
+                  {borderBeam.enabled ? t('borderBeamOn') || '켜짐' : t('borderBeamOff') || '꺼짐'}
+                </span>
+              </button>
 
               <button
                 type="button"

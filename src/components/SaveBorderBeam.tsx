@@ -27,9 +27,16 @@
  *  · `data-save-beam={displayActive ? 'active' : 'idle'}` · `data-save-pending={active ? '1' : '0'}` ·
  *    `data-reduced-motion` 속성을 래퍼에 노출(검증·디버깅용)
  *  · `idle` 에서는 잔상 0
+ *  · PR #107 — 전역 「테두리 라이트링」 ON/OFF(`useBorderBeamSetting` · `tld_border_beam_enabled`) 연동:
+ *    꺼짐이면 `BorderBeam` 을 아예 마운트하지 않고 같은 클래스의 빈 `div` 래퍼만 그린다
+ *    (스타일 태그 · bloom DOM · 애니메이션 · IntersectionObserver 0 → 평소 정적 카드와 픽셀 동일 · 레이아웃 이동 0px).
+ *    `data-save-beam="idle"` · `data-save-beam-enabled="0"` 로 노출. 꺼짐 → 켜짐은 즉시 반영된다.
+ *    `borderRadius` 는 CSS 변수 `--beam-ring-radius`(ring) · `--beam-bloom-radius`(bloom)로 내려
+ *    카드마다 다른 모서리 반경(12·16·22·24…)에서도 링이 카드 모서리에 맞는다.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { BorderBeam, type BorderBeamProps, type BorderBeamSize } from 'border-beam';
+import { useBorderBeamEnabled } from '../hooks/useBorderBeamSetting';
 import '../styles/save-border-beam.css';
 
 export type SaveBorderBeamTheme = 'light' | 'dark';
@@ -89,22 +96,29 @@ export default function SaveBorderBeam({
   strength = 1,
   glowSize = 1.4,
   holdMs = 1200,
+  style,
   ...rest
 }: SaveBorderBeamProps) {
+  const beamEnabled = useBorderBeamEnabled();
   const [domTheme, setDomTheme] = useState<SaveBorderBeamTheme>(readDomTheme);
   const [reduced, setReduced] = useState<boolean>(readReducedMotion);
   /** 최소 표시 시간(holdMs)을 반영한 실제 표시 상태 — 라이브러리 `active` 와 CSS `data-save-beam` 의 단일 진실원 */
   const [displayActive, setDisplayActive] = useState<boolean>(active);
 
   // active 가 켜지면 즉시 표시, 꺼지면 holdMs 뒤에 내린다 — 그 사이 다시 켜지면 타이머가 취소·리셋된다
+  // PR #107: 전역 스위치가 꺼져 있으면 표시 상태를 내리고(잔상 0) 타이머도 돌리지 않는다
   useEffect(() => {
+    if (!beamEnabled) {
+      setDisplayActive(false);
+      return undefined;
+    }
     if (active) {
       setDisplayActive(true);
       return undefined;
     }
     const timer = window.setTimeout(() => setDisplayActive(false), Math.max(0, holdMs));
     return () => window.clearTimeout(timer);
-  }, [active, holdMs]);
+  }, [active, holdMs, beamEnabled]);
 
   // 앱 테마(`html[data-theme]`) 변경을 따라간다 — 더보기 시트에서 ☀️↔🌙 를 바꾸면 빔 팔레트도 즉시 바뀐다
   useEffect(() => {
@@ -127,13 +141,39 @@ export default function SaveBorderBeam({
   }, []);
 
   const resolvedTheme: SaveBorderBeamTheme = theme ?? domTheme;
+  const wrapperClass = `save-beam${className ? ` ${className}` : ''}`;
+
+  /* PR #107 — 전역 스위치 OFF: BorderBeam 을 마운트하지 않는다(스타일 태그 · bloom DOM · 애니메이션 0).
+   * 같은 클래스의 평범한 div 라 여닫을 때 레이아웃 이동 0px · 자식 컴포넌트 재마운트 0. */
+  if (!beamEnabled) {
+    return (
+      <div
+        {...rest}
+        style={style}
+        className={wrapperClass}
+        data-save-beam="idle"
+        data-save-pending={active ? '1' : '0'}
+        data-save-beam-enabled="0"
+      >
+        {children}
+      </div>
+    );
+  }
+
   /** reduced motion 에서는 라이브러리 회전 애니메이션을 끄고 CSS 정적 포커스 테두리로 폴백한다 */
   const beamOn = displayActive && !reduced;
+  /** 모서리 반경별 ring/bloom 반경 — save-border-beam.css 가 기본 22/24px 대신 이 값을 쓴다 */
+  const beamStyle = {
+    ...(style || {}),
+    '--beam-ring-radius': `${Math.max(0, borderRadius - 2)}px`,
+    '--beam-bloom-radius': `${borderRadius}px`,
+  } as CSSProperties;
 
   return (
     <BorderBeam
       {...rest}
-      className={`save-beam${className ? ` ${className}` : ''}`}
+      style={beamStyle}
+      className={wrapperClass}
       active={beamOn}
       theme={resolvedTheme}
       size={size}
@@ -143,6 +183,7 @@ export default function SaveBorderBeam({
       glowSize={glowSize}
       data-save-beam={displayActive ? 'active' : 'idle'}
       data-save-pending={active ? '1' : '0'}
+      data-save-beam-enabled="1"
       data-reduced-motion={reduced ? '1' : undefined}
     >
       {children}

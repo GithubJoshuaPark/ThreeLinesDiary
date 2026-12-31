@@ -17,6 +17,7 @@ import EmojiPalette, {
 import EmojiPopup from '../components/common/EmojiPopup';
 import FireflyCursor from '../components/common/FireflyCursor';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
+import SaveBorderBeam from '../components/SaveBorderBeam';
 import type { FireflyContextMenuItem, FireflyContextSnapshot, FireflyCursorHandle } from '../components/common/FireflyCursor';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -310,6 +311,8 @@ export default function WriteView() {
   const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
   const [compressing, setCompressing] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** PR #107 — 초안 자동저장(800ms 디바운스) 대기 중 — `<SaveBorderBeam>` 의 단일 진실원 */
+  const [draftSaving, setDraftSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -839,14 +842,26 @@ export default function WriteView() {
 
   /* ── PR #49: 입력 변경 800ms 디바운스 자동저장 — 전부 비면 삭제 (PR #64: 서식만 바뀌어도 저장) ── */
   useEffect(() => {
-    if (!uid || viewMode !== 'form' || draftGate !== 'ready' || savedRef.current) return undefined;
+    if (!uid || viewMode !== 'form' || draftGate !== 'ready' || savedRef.current) {
+      setDraftSaving(false);
+      return undefined;
+    }
     const sig = draftSignature(title, body, author, vis, pendingImages, bodyFormat, bodyLexical);
-    if (sig === draftLastSavedSigRef.current) return undefined;
+    if (sig === draftLastSavedSigRef.current) {
+      setDraftSaving(false);
+      return undefined;
+    }
     if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    /* PR #107 — 초안 자동저장 디바운스 대기 중(draftSaving) → `<SaveBorderBeam>` 라이트링 ON (실제 초안 저장 타이머)
+     * 내용이 비었을 때는 초안 삭제만 하므로 빈 글쓰기 화면이 열리자마자 번쩍이지 않는다 */
+    setDraftSaving(draftHasContent(title, body, pendingImages, bodyFormat, bodyLexical));
     draftTimerRef.current = window.setTimeout(() => {
       draftTimerRef.current = null;
       const cur = draftStateRef.current;
-      if (cur.gate !== 'ready' || savedRef.current) return;
+      if (cur.gate !== 'ready' || savedRef.current) {
+        setDraftSaving(false);
+        return;
+      }
       persistDraftSnapshot(cur);
       draftLastSavedSigRef.current = draftSignature(
         cur.title,
@@ -857,6 +872,7 @@ export default function WriteView() {
         cur.bodyFormat,
         cur.bodyLexical,
       );
+      setDraftSaving(false);
     }, 800);
     return () => {
       if (draftTimerRef.current !== null) {
@@ -1837,6 +1853,13 @@ export default function WriteView() {
       {/* ✍️ 글 쓰기 / 글 고치기 */}
       {viewMode === 'form' && signedIn ? (
         <form id="writeForm" noValidate onSubmit={submitSave} data-testid="write-form" data-editor-mode={lexicalMode ? 'lexical' : 'plain'}>
+          {/* PR #107 — 공용 SaveBorderBeam: 초안 자동저장 대기(draftSaving) · 발행/수정 저장(saving) 중에만 테두리 라이트링 */}
+          <SaveBorderBeam
+            active={saving || draftSaving}
+            borderRadius={24}
+            className="fw-beam"
+            data-testid="write-save-beam"
+          >
           <div
             className="fw-card"
             ref={writeCardRef}
@@ -2104,6 +2127,7 @@ export default function WriteView() {
               contextMenuAriaLabel={t('fireflyMenuAria') || '반딧불이 메뉴 열기'}
             />
           </div>
+          </SaveBorderBeam>
 
           <div className="fw-row">
             <label className="fw-field" htmlFor="authorInput">

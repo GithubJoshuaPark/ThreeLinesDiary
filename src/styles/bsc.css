@@ -900,6 +900,17 @@ html[data-theme="dark"] [data-view="bsc"] .bs-add-chip {
   backdrop-filter: blur(3px);
 }
 
+/* PR #107 — 공용 SaveBorderBeam 래퍼(`.bs-beam-modal`)가 목표 모달의 flex 아이템(배경 센터 정렬)을 그대로 쥐는다
+ * — 배경(`bs-modal-backdrop`)의 flex 폭·정렬을 유지하고 모달은 100% 폭을 그대로 쓴다 */
+[data-view="bsc"] .bs-beam-modal {
+  width: 100%;
+  max-width: 520px;
+  min-width: 0;
+}
+[data-view="bsc"] .bs-beam-modal > .bs-modal {
+  width: 100%;
+}
+
 [data-view="bsc"] .bs-modal {
   display: flex;
   flex-direction: column;
