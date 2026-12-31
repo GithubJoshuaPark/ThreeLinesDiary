@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import AnnualReviewSheet from '../components/diary/AnnualReviewSheet';
 import AuthModal from '../components/common/AuthModal';
+import BottomTabBar, { shouldShowBottomNav } from '../components/common/BottomTabBar';
 import FontSelectModal from '../components/common/FontSelectModal';
 import FontSizeToggle, { FontSizeBadge } from '../components/common/FontSizeToggle';
 import MoreSheet from '../components/common/MoreSheet';
@@ -58,6 +59,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const diary = useDiaryContext();
   const font = useFontContext();
   const [annualOpen, setAnnualOpen] = useState(false);
+  // 하단 5탭 바: 보이는 뷰(diary·past·timesheet·timesheet-manage·blog·bucket·bsc)에서만
+  // `.app-shell` 에 data-bottom-nav="on" · has-bottom-nav 를 달아 `.app-main` 하단 여백을 확보한다.
+  // 몰입 편집(write · bucket-edit)에서는 바·여백 모두 0.
+  const bottomNavVisible = shouldShowBottomNav(view);
 
   // 테마 색 meta — 기존 index/blog/write 가 함께 쓰던 색과 동일
   useEffect(() => {
@@ -92,8 +97,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       // PR #77: 버킷리스트 전용 버튼(.bk-btn — 기표·우선순위 배지 · 칩 · 바 · 시트 버튼)도 자체 스타일을 쓰므로 제외한다.
       // PR #101: 공용 우선순위 등급 토글(.prt — PriorityRankToggle: 배너 등급 칸·#rankBtn·버킷·타임시트)도
       // 자체 파스텔·경계 스타일을 쓰므로 제외한다(prj-btn 유리 그라디언트·워터링이 덮지 않는다).
+      // 하단 상시 5탭 바 버튼(.btb-btn)도 자체 스타일을 쓰므로 제외한다(prj-btn 유리 그라디언트·워터링이 덮지 않는다).
       selector:
-        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(.today-chip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item):not(.priority-rank-btn):not(.prt):not(.tld-lexical-inline-x):not(.ts-btn):not(.bk-btn):not(.bs-btn), a.prj-btn',
+        'button:not(.app-more-item):not(.app-more-close):not(.app-more-logout):not(.pwa-close):not(.pwa-tab):not(.pwa-native-btn):not(.pwa-copy-btn):not(.cf-btn):not(.firefly-context-item):not(.line-clear-btn):not(.mission-trigger):not(.mm-close):not(.mm-reset):not(.mm-cancel):not(.mm-save):not(.today-chip):not(.vis-badge-btn):not(.vis-pop-item):not(.emoji-pal-btn):not(.priority-menu-item):not(.priority-rank-btn):not(.prt):not(.tld-lexical-inline-x):not(.ts-btn):not(.bk-btn):not(.bs-btn):not(.btb-btn), a.prj-btn',
       primarySelector: '.prj-btn-primary, .sc-btn-primary, .share-btn',
       iconSelector: '.sc-close, .icon-btn, .more-menu-btn, .btn-theme',
       soundEnabled: () => true,
@@ -141,7 +147,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
   );
 
   return (
-    <div className="app-shell" data-view={view}>
+    <div
+      className={`app-shell${bottomNavVisible ? ' has-bottom-nav' : ''}`}
+      data-view={view}
+      data-bottom-nav={bottomNavVisible ? 'on' : undefined}
+    >
       <PwaSplash />
 
       <div className="bg" aria-hidden="true">
@@ -153,6 +163,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       <main className="app-main" id="appMain">
         {children}
       </main>
+
+      {/* 하단 5탭 바 — 단일 SPA 셸에서 1회 마운트 · write/bucket-edit 에서는 자체 숨김 */}
+      <BottomTabBar />
 
       {/* 공통 슬롯 1벌 — 모든 뷰가 같은 시트/모달/토스트를 쓴다 */}
       <MoreSheet
