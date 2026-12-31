@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 54,
-  "updatedAt": "2026-12-30T13:00:58+09:00",
+  "version": 55,
+  "updatedAt": "2026-12-31T12:00:00+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -871,7 +871,13 @@
       "timesheetClearedToast": "{{hour}}시 기록을 비웠어요",
       "timesheetUndo": "되돌리기",
       "timesheetRestoredToast": "{{hour}}시 기록을 되돌렸어요",
-      "timesheetClearFailedToast": "{{hour}}시 기록을 비우지 못했어요"
+      "timesheetClearFailedToast": "{{hour}}시 기록을 비우지 못했어요",
+      "navBottomLabel": "주요 탐색 메뉴",
+      "tabDiary": "세 줄",
+      "tabTimesheet": "타임시트",
+      "tabBlog": "긴 글",
+      "tabBucket": "버킷",
+      "tabMore": "더보기"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1735,7 +1741,13 @@
       "timesheetClearedToast": "{{hour}}:00 entry cleared",
       "timesheetUndo": "Undo",
       "timesheetRestoredToast": "{{hour}}:00 entry restored",
-      "timesheetClearFailedToast": "Couldn't clear {{hour}}:00 entry"
+      "timesheetClearFailedToast": "Couldn't clear {{hour}}:00 entry",
+      "navBottomLabel": "Main navigation",
+      "tabDiary": "Diary",
+      "tabTimesheet": "Timesheet",
+      "tabBlog": "Long writing",
+      "tabBucket": "Bucket",
+      "tabMore": "More"
     },
     "ja": {
       "appTitle": "三行",
@@ -2599,7 +2611,13 @@
       "timesheetClearedToast": "{{hour}}時の記録を消しました",
       "timesheetUndo": "元に戻す",
       "timesheetRestoredToast": "{{hour}}時の記録を戻しました",
-      "timesheetClearFailedToast": "{{hour}}時の記録を消せませんでした"
+      "timesheetClearFailedToast": "{{hour}}時の記録を消せませんでした",
+      "navBottomLabel": "メインナビゲーション",
+      "tabDiary": "三行",
+      "tabTimesheet": "タイムシート",
+      "tabBlog": "長い文章",
+      "tabBucket": "バケット",
+      "tabMore": "その他"
     }
   }
 }
