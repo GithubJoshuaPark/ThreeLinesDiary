@@ -1,0 +1,243 @@
+/* 세 줄 일기 — src/styles/bottom-tab-bar.css
+ *
+ * 전역 하단 상시 5탭 내비게이션 바 (BottomTabBar · DailyBibleTouch60 BottomTabBar 차용)
+ *  · 공통 `src/styles/app.css`(특히 `.app-more-*`)는 건드리지 않는 전용 파일.
+ *  · 모바일(< 768px): 하단 고정 풀폭 5열 그리드 · 프로스트 글래스 · safe-area-inset-bottom 대응.
+ *  · 데스크톱(>= 768px): 하단 중앙 플로팅 알약 도크(bottom 16px · min 460px · max 540px · radius 9999px).
+ *  · z-index 40 — MoreSheet(10003) · AuthModal(10007) · Toast(10020) · 모달/시트류(9998+) 아래에 깔린다.
+ *  · 활성 표시: 상단 20×2px 인디케이터 바(에메랄드/민트 그라디언트) + 민트 틴트 배경 + Bold 700 라벨.
+ *  · `data-bottom-nav="on"` 이 보이는 뷰에서만 `.app-main` 하단 여백을 확보한다(숨긴 화면 여백 0).
+ */
+
+.btb {
+  /* 라이트 토큰 — 화이트 기본 */
+  --btb-bg: rgba(255, 255, 255, .88);
+  --btb-border: rgba(22, 26, 34, .10);
+  --btb-ink: #4f5868;
+  --btb-ink-active: #066b5b;
+  --btb-active-bg: rgba(11, 143, 122, .12);
+  --btb-hover-bg: rgba(11, 143, 122, .07);
+  --btb-ind-a: #0b8f7a;
+  --btb-ind-b: #35c99a;
+  --btb-ripple: rgba(11, 143, 122, .10);
+  --btb-shadow: 0 -6px 28px rgba(22, 26, 34, .08);
+  --btb-dock-ring: rgba(11, 143, 122, .10);
+
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--btb-bg);
+  border-top: 1px solid var(--btb-border);
+  box-shadow: var(--btb-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(165%);
+  color: var(--btb-ink);
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+html[data-theme="dark"] .btb {
+  --btb-bg: rgba(15, 18, 24, .88);
+  --btb-border: rgba(255, 255, 255, .12);
+  --btb-ink: #a7b0c0;
+  --btb-ink-active: #8ff5df;
+  --btb-active-bg: rgba(62, 201, 174, .16);
+  --btb-hover-bg: rgba(62, 201, 174, .08);
+  --btb-ind-a: #2fa58f;
+  --btb-ind-b: #8ff5df;
+  --btb-ripple: rgba(62, 201, 174, .12);
+  --btb-shadow: 0 -6px 28px rgba(0, 0, 0, .36);
+  --btb-dock-ring: rgba(62, 201, 174, .14);
+}
+
+.btb-inner {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 4px 6px;
+}
+
+.btb-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 50px;
+  margin: 0;
+  padding: 3px 2px 4px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--btb-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .15s ease, background-color .15s ease, transform .15s ease;
+}
+
+.btb-btn:active {
+  transform: scale(.97);
+}
+
+.btb-btn[aria-current="page"],
+.btb-btn[aria-expanded="true"] {
+  color: var(--btb-ink-active);
+  background: var(--btb-active-bg);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .btb-btn:not([aria-current="page"]):not([aria-expanded="true"]):hover {
+    color: var(--ink, #161a22);
+    background: var(--btb-hover-bg);
+  }
+  html[data-theme="dark"] .btb-btn:not([aria-current="page"]):not([aria-expanded="true"]):hover {
+    color: var(--ink, #eef1f6);
+  }
+}
+
+.btb-btn:focus-visible {
+  outline: 2px solid var(--btb-ind-a);
+  outline-offset: -2px;
+}
+
+/* 상단 활성 인디케이터 — 색상 단독 의존 방지(WCAG 1.4.1) */
+.btb-ind {
+  display: block;
+  width: 20px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--btb-ind-a) 0%, var(--btb-ind-b) 100%);
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+
+.btb-btn[aria-current="page"] .btb-ind,
+.btb-btn[aria-expanded="true"] .btb-ind {
+  opacity: 1;
+}
+
+.btb-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.btb-ico-svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  transition: transform .15s ease, stroke-width .15s ease;
+}
+
+.btb-btn[aria-current="page"] .btb-ico-svg,
+.btb-btn[aria-expanded="true"] .btb-ico-svg {
+  transform: scale(1.06);
+  stroke-width: 2.2;
+}
+
+.btb-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── 보이는 뷰에서만 .app-main 하단 여백 확보 (모바일: 바 59px + 여유) ── */
+.app-shell[data-bottom-nav="on"] .app-main {
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 토스트·글자 크기 배지는 하단 바 위로 띄운다 — 바와 겹치지 않게 */
+.app-shell[data-bottom-nav="on"] .pk-toast,
+.app-shell[data-bottom-nav="on"] .pkl-fs-badge {
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ── 데스크톱(>= 768px): 하단 중앙 플로팅 알약 도크 ── */
+@media (min-width: 768px) {
+  .btb {
+    left: 50%;
+    right: auto;
+    bottom: 16px;
+    width: auto;
+    min-width: 460px;
+    max-width: 540px;
+    padding-bottom: 6px;
+    border: 1px solid var(--btb-border);
+    border-radius: 9999px;
+    box-shadow:
+      0 18px 44px rgba(22, 26, 34, .16),
+      0 2px 8px rgba(22, 26, 34, .06),
+      0 0 0 1px var(--btb-dock-ring);
+    transform: translateX(-50%);
+  }
+
+  html[data-theme="dark"] .btb {
+    box-shadow:
+      0 18px 44px rgba(0, 0, 0, .46),
+      0 2px 8px rgba(0, 0, 0, .30),
+      0 0 0 1px var(--btb-dock-ring);
+  }
+
+  .btb-inner {
+    max-width: none;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .btb-btn {
+    min-height: 46px;
+    padding: 3px 10px 4px;
+    border-radius: 9999px;
+  }
+
+  .app-shell[data-bottom-nav="on"] .app-main {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell[data-bottom-nav="on"] .pk-toast,
+  .app-shell[data-bottom-nav="on"] .pkl-fs-badge {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btb,
+  .btb-btn,
+  .btb-ind,
+  .btb-ico-svg {
+    transition: none;
+  }
+  .btb-btn:active {
+    transform: none;
+  }
+}
