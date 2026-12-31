@@ -118,9 +118,23 @@ function MoreIcon() {
 }
 
 export default function BottomTabBar() {
-  const { view, goMore, goDiary, goTimesheet, goBlogList, goBucket, t } = useApp();
+  const { view, activeDiaryDateKey, goMore, goDiary, goTimesheet, goBlogList, goBucket, t } = useApp();
 
   if (!shouldShowBottomNav(view)) return null;
+
+  /* ── PR #115: `타임시트` 탭 날짜 연동 ──
+   *  · `세 줄`(view === 'diary')에서는 지금 보고 있는 날짜(activeDiaryDateKey)로 그 날짜의 타임시트를 연다.
+   *    (날짜가 없거나 형식이 틀리면 기존처럼 기본값 — 오늘)
+   *  · 이미 `타임시트`(view === 'timesheet')면 현재 화면·날짜를 그대로 둔다(오늘로 튕기지 않게 no-op).
+   *  · 그 외(긴 글 · 버킷 · 더보기 · past · bsc · timesheet-manage)에서는 기존처럼 기본값(오늘) 타임시트. */
+  const openTimesheetTab = () => {
+    if (view === 'timesheet') return;
+    if (view === 'diary' && activeDiaryDateKey && /^\d{4}-\d{2}-\d{2}$/.test(activeDiaryDateKey)) {
+      goTimesheet(activeDiaryDateKey);
+      return;
+    }
+    goTimesheet();
+  };
 
   /* 구버전 기기 캐시(i18n v54 등 키 미등록)에서도 키 문자열 대신 기본 라벨이 보이게 한다 */
   const labelOf = (key: string, fallback: string): string => {
@@ -161,7 +175,7 @@ export default function BottomTabBar() {
       label: labelOf('tabTimesheet', '타임시트'),
       icon: <TimesheetIcon />,
       active: activeKey === 'timesheet',
-      onClick: () => goTimesheet(),
+      onClick: openTimesheetTab,
     },
     {
       key: 'blog',

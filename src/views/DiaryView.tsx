@@ -178,6 +178,7 @@ export default function DiaryView() {
     setMoreShare,
     typingFxEnabled,
     goTimesheet,
+    setActiveDiaryDateKey,
     route,
     navigate,
   } = useApp();
@@ -208,6 +209,13 @@ export default function DiaryView() {
     setActiveDate(routeDateKey);
     navigate({ view: 'diary', postId: null, editId: null }, { replace: true });
   }, [routeDateKey, setActiveDate, navigate]);
+
+  /* ── PR #115: 지금 보고 있는 날짜(activeDateKey)를 AppContext 로 동기화한다.
+   *  하단 `타임시트` 탭이 그 날짜로 열리도록 — 과거 날짜로 이동할 때마다 갱신하고, 언마운트 후에는
+   *  BottomTabBar 가 `view === 'diary'` 일 때만 읽으므로 굳이 지우지 않는다. ── */
+  useEffect(() => {
+    setActiveDiaryDateKey(activeDateKey);
+  }, [activeDateKey, setActiveDiaryDateKey]);
 
   const [faceSrc, setFaceSrc] = useState<string>(() => readItem(FACE_KEY) || DEFAULT_FACE);
   const [calendarOpen, setCalendarOpen] = useState(false);
