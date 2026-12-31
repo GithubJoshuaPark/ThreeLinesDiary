@@ -15,7 +15,8 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
-import { resolveBannerTheme } from '../lib/bannerThemeStrategy';
+import { getBannerStateObject } from '../lib/bannerThemeState';
+import { useDayBannerTheme } from '../hooks/useDayBannerTheme';
 import { celebrateGoalComplete } from '../lib/celebrateFanfare';
 import { disposeFaceReaction, playMissionSavedTone, playPageFlipSound, playRiffleSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
@@ -175,7 +176,6 @@ export default function DiaryView() {
   const {
     t,
     lang,
-    theme,
     showToast,
     setMoreShare,
     typingFxEnabled,
@@ -200,6 +200,12 @@ export default function DiaryView() {
     dayMarks,
     revision,
   } = diary;
+
+  /* ── PR #119 — 그날 배너(머리)의 코디: 공용 `useDayBannerTheme` 이 전날 우선순위/오버라이드 데이터와
+   * 현재 색 모드(html[data-theme])를 구독해 State+Strategy(`bannerThemeState.ts`) 결과를 돌려준다.
+   * DiaryView 와 TimesheetView 가 같은 훅 하나를 쓴다 — 같은 날짜면 한 벌의 `--rib-*` 토큰으로 align. ── */
+  const bannerTheme = useDayBannerTheme(activeDateKey);
+  const bannerState = getBannerStateObject(bannerTheme.state);
 
   /* ── PR #75: 타임시트 `← 세 줄` 이 넘기는 `?date=YYYY-MM-DD` — 그 날짜 카드로 열고 URL 을 깨끗이 되돌린다 ──
    *  · 유효한 날짜면 `setActiveDate` 로 그 날짜를 열고 `navigate(replace)` 로 쿼리의 `date` 를 지운다.
@@ -1046,16 +1052,9 @@ export default function DiaryView() {
     setCalendarOpen(true);
   };
 
-  /* PR #117 — 배너(머리) 테마 전략: 상태(is-empty/is-done/is-doing/is-carry/is-cancel)·등급(A/B/C)이
-   * 그날 카드의 한 벌 코디 토큰(--rib-*)을 정한다 (`src/lib/bannerThemeStrategy.ts` · 순수 TS · 새 상태는 레지스트리 1엔트리 추가).
-   * PR #87 — 빈칸 배너에는 어제 상태 색(is-done/is-doing/…)을 입히지 않는다(전략의 empty 가 '' 를 돌려준다). */
-  const bannerTheme = resolveBannerTheme({
-    isEmpty: isPriorityEmpty,
-    status: yStatus,
-    rank: yRank,
-    mode: theme === 'dark' ? 'dark' : 'light',
-  });
-  const statusClasses = bannerTheme.bannerClassName;
+  /* PR #117 → #119 — 배너(머리) 상태 클래스는 위 State 객체(`bannerState`)가 소유한다.
+   * PR #87 — 빈칸 배너에는 어제 상태 색(is-done/is-doing/…)을 입히지 않는다(empty 상태 객체가 '' 를 돌려준다). */
+  const statusClasses = bannerState.bannerClassName;
 
   /* ── 줄 입력 필드 (PR #15 · PR #30) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
         <textarea> 의 placeholder 는 제거해 빈 칸에서 타이틀과 중복되지 않게 한다(aria-label 유지 ·
@@ -1101,7 +1100,7 @@ export default function DiaryView() {
         {/* PR #117 — 각 줄 헤더를 상단 배너(머리)와 한 벌로 코디되는 유리 리본으로: 빈 줄 점선 / 작성된 줄 상태 틴트,
             3번째 줄은 현재 등급(rank)을 data-rank 로 노출해 A 민트 · B 라벤더 · C 앰버 파스텔을 입힌다. */}
         <div
-          className={`line-title-row ${hasText ? 'is-filled' : 'is-empty'}`}
+          className={`line-title-row ${bannerState.getLineSurfaceClass(hasText)}`}
           data-line={n}
           data-rank={n === 3 && rank ? rank : undefined}
         >
