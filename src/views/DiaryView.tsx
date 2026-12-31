@@ -15,6 +15,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { useFontContext } from '../context/FontContext';
 import ShareCard from '../lib/shareCard';
+import { resolveBannerTheme } from '../lib/bannerThemeStrategy';
 import { celebrateGoalComplete } from '../lib/celebrateFanfare';
 import { disposeFaceReaction, playMissionSavedTone, playPageFlipSound, playRiffleSound, preloadBookFlipAudio, triggerTypingPulse } from '../lib/typingPulse';
 import {
@@ -174,6 +175,7 @@ export default function DiaryView() {
   const {
     t,
     lang,
+    theme,
     showToast,
     setMoreShare,
     typingFxEnabled,
@@ -1044,17 +1046,16 @@ export default function DiaryView() {
     setCalendarOpen(true);
   };
 
-  /* PR #87 — 빈칸 배너에는 어제 상태 색(is-done/is-doing/…)을 입히지 않는다 */
-  const statusClasses = isPriorityEmpty
-    ? ''
-    : [
-        yStatus === 'done' ? 'is-done' : '',
-        yStatus === 'doing' ? 'is-doing' : '',
-        yStatus === 'carry' ? 'is-carry' : '',
-        yStatus === 'cancel' ? 'is-cancel' : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
+  /* PR #117 — 배너(머리) 테마 전략: 상태(is-empty/is-done/is-doing/is-carry/is-cancel)·등급(A/B/C)이
+   * 그날 카드의 한 벌 코디 토큰(--rib-*)을 정한다 (`src/lib/bannerThemeStrategy.ts` · 순수 TS · 새 상태는 레지스트리 1엔트리 추가).
+   * PR #87 — 빈칸 배너에는 어제 상태 색(is-done/is-doing/…)을 입히지 않는다(전략의 empty 가 '' 를 돌려준다). */
+  const bannerTheme = resolveBannerTheme({
+    isEmpty: isPriorityEmpty,
+    status: yStatus,
+    rank: yRank,
+    mode: theme === 'dark' ? 'dark' : 'light',
+  });
+  const statusClasses = bannerTheme.bannerClassName;
 
   /* ── 줄 입력 필드 (PR #15 · PR #30) — 각 줄 위에 작은 회색 타이틀(.line-title)을 상시 표시하고,
         <textarea> 의 placeholder 는 제거해 빈 칸에서 타이틀과 중복되지 않게 한다(aria-label 유지 ·
@@ -1097,7 +1098,13 @@ export default function DiaryView() {
     );
     return (
       <div className="line-field" key={n}>
-        <div className="line-title-row">
+        {/* PR #117 — 각 줄 헤더를 상단 배너(머리)와 한 벌로 코디되는 유리 리본으로: 빈 줄 점선 / 작성된 줄 상태 틴트,
+            3번째 줄은 현재 등급(rank)을 data-rank 로 노출해 A 민트 · B 라벤더 · C 앰버 파스텔을 입힌다. */}
+        <div
+          className={`line-title-row ${hasText ? 'is-filled' : 'is-empty'}`}
+          data-line={n}
+          data-rank={n === 3 && rank ? rank : undefined}
+        >
           <div className="line-title-lead">
             <label className="line-title" htmlFor={`diaryLine${n}`}>
               {title}
@@ -1420,11 +1427,13 @@ export default function DiaryView() {
         {/* PR #97 — 공용 SaveBorderBeam: 줄 입력·저장 대기 중(isSaving)에만 테두리 빔이 흐른다 */}
         <SaveBorderBeam active={isSaving} borderRadius={24} data-testid="save-border-beam">
         <section
-          className={`glass${isToday ? '' : ' is-past'}${limitBounce ? ' is-bounce-limit' : ''}${limitBounce === 'prev' ? ' is-bounce-limit-prev' : ''}`}
+          className={`glass${isToday ? '' : ' is-past'}${limitBounce ? ' is-bounce-limit' : ''}${limitBounce === 'prev' ? ' is-bounce-limit-prev' : ''} ${bannerTheme.className}`}
           aria-label={t('todayDiaryAria') || '오늘의 세 줄 일기'}
           data-date={activeDateKey}
           data-min-date={minDateKey}
           data-past={isToday ? undefined : '1'}
+          {...bannerTheme.dataAttrs}
+          style={bannerTheme.cssVars as CSSProperties}
           ref={glassRef}
         >
           {renderLine(1)}
