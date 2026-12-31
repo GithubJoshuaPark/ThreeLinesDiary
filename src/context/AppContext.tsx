@@ -127,6 +127,10 @@ export interface AppContextValue {
   goPast: () => void;
   /** PR #72: 타임시트 뷰로 이동 (`?view=timesheet&date=YYYY-MM-DD&h=HH`) */
   goTimesheet: (dateKey?: string | null, hour?: number | null) => void;
+  /** PR #115: `세 줄` 뷰가 지금 보고 있는 날짜 키(`YYYY-MM-DD`) — DiaryView 가 동기화하고, 하단 `타임시트` 탭이 그 날짜로 연다(기본 null) */
+  activeDiaryDateKey: string | null;
+  /** PR #115: `세 줄` 표시 날짜 동기화 — `YYYY-MM-DD` 정규식(실제 날짜)이 아니면 null 로 정규화한다 */
+  setActiveDiaryDateKey: (dateKey: string | null) => void;
   /** PR #73: 타임시트 관리 뷰로 이동 (`?view=timesheet-manage`) */
   goTimesheetManage: () => void;
   /** PR #77: 버킷리스트 목록 뷰로 이동 (`?view=bucket`) */
@@ -290,6 +294,12 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const [authReason, setAuthReason] = useState<AuthReason>('write');
   const [authInitialMode, setAuthInitialMode] = useState<AuthModalMode>('login');
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  /* PR #115 — `세 줄` 뷰가 지금 보고 있는 날짜 키(하단 `타임시트` 탭 날짜 연동용). DiaryView 가 activeDateKey 를 동기화한다. */
+  const [activeDiaryDateKey, setActiveDiaryDateKeyState] = useState<string | null>(null);
+  const setActiveDiaryDateKey = useCallback((dateKey: string | null) => {
+    const valid = typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : null;
+    setActiveDiaryDateKeyState((prev) => (prev === valid ? prev : valid));
+  }, []);
 
   // ✨ 타이핑 리액션 on/off — 기본 켜짐, localStorage '0' 일 때만 꺼짐 (PR #17)
   const [typingFxEnabled, setTypingFxEnabled] = useState<boolean>(() => {
@@ -454,7 +464,9 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
               : null;
       }
       if (view === 'timesheet') {
-        /* PR #72: 타임시트 날짜·시각 — 날짜를 바꿀 때 시각 힌트(hour)는 기본 초기화 */
+        /* PR #72: 타임시트 날짜·시각 — 날짜를 바꿀 때 시각 힌트(hour)는 기본 초기화
+         * PR #115: partial.dateKey 가 명시되면 그 값을 그대로 쓰고(하단 탭의 세 줄 날짜 연동),
+         *          같은 타임시트 뷰에서 dateKey 가 생략(undefined)되면 현재 타임시트 날짜를 유지한다. */
         if (partial.dateKey !== undefined) {
           next.dateKey = partial.dateKey ?? null;
           next.hour = partial.hour !== undefined ? partial.hour ?? null : null;
@@ -613,6 +625,8 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goDiary,
       goPast,
       goTimesheet,
+      activeDiaryDateKey,
+      setActiveDiaryDateKey,
       goTimesheetManage,
       goBucket,
       goBucketEdit,
@@ -665,6 +679,8 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goDiary,
       goPast,
       goTimesheet,
+      activeDiaryDateKey,
+      setActiveDiaryDateKey,
       goTimesheetManage,
       goBucket,
       goBucketEdit,
