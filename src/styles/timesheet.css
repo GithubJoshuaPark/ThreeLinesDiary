@@ -460,6 +460,11 @@ html[data-theme="dark"] [data-view="timesheet-manage"] .ts-prio[data-priority="C
   min-width: 0;
 }
 
+/* PR #107 — 공용 SaveBorderBeam 래퍼가 ts-row 그리드의 4번째 칸(본문 입력)을 차지한다. min-width:0 으로 가로 넘침 0 */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-editor-beam {
+  min-width: 0;
+}
+
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-editor-fallback {
   min-height: 34px;
   border-radius: 10px;

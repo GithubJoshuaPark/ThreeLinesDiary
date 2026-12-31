@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 55,
-  "updatedAt": "2026-12-31T12:00:00+09:00",
+  "version": 56,
+  "updatedAt": "2026-12-31T12:30:00+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -877,7 +877,11 @@
       "tabTimesheet": "타임시트",
       "tabBlog": "긴 글",
       "tabBucket": "버킷",
-      "tabMore": "더보기"
+      "tabMore": "더보기",
+      "borderBeamLabel": "테두리 라이트링",
+      "borderBeamAria": "테두리 라이트링 켜기/끄기",
+      "borderBeamOn": "켜짐",
+      "borderBeamOff": "꺼짐"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1747,7 +1751,11 @@
       "tabTimesheet": "Timesheet",
       "tabBlog": "Long writing",
       "tabBucket": "Bucket",
-      "tabMore": "More"
+      "tabMore": "More",
+      "borderBeamLabel": "Border light ring",
+      "borderBeamAria": "Toggle border light ring",
+      "borderBeamOn": "On",
+      "borderBeamOff": "Off"
     },
     "ja": {
       "appTitle": "三行",
@@ -2617,7 +2625,11 @@
       "tabTimesheet": "タイムシート",
       "tabBlog": "長い文章",
       "tabBucket": "バケット",
-      "tabMore": "その他"
+      "tabMore": "その他",
+      "borderBeamLabel": "枠のライトリング",
+      "borderBeamAria": "枠のライトリングの切替",
+      "borderBeamOn": "オン",
+      "borderBeamOff": "オフ"
     }
   }
 }

@@ -81,6 +81,9 @@
   backdrop-filter: blur(20px) saturate(140%);
   transition: border-color .18s ease;}
 [data-view="write"] .fw-card:focus-within {border-color: var(--accent);}
+/* PR #107 — SaveBorderBeam 래퍼(.fw-beam)가 입력 카드의 위 여백 22px 을 대신 가진다(여닫기 레이아웃 이동 0px) */
+[data-view="write"] .fw-beam {margin-top: 22px;}
+[data-view="write"] .fw-beam > .fw-card {margin-top: 0;}
 [data-view="write"] .sr-label {position: absolute;
   width: 1px;
   height: 1px;

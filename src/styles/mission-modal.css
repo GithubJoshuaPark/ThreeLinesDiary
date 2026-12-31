@@ -319,6 +319,15 @@ html[data-theme="dark"] .mm-eyebrow-en {
   transition: border-color 0.24s ease, box-shadow 0.28s ease;
 }
 
+/* PR #107 — 공용 SaveBorderBeam 래퍼(.mm-beam · MissionModal · NewGoalModal)가 입력 카드의 위 여백 16px 을 대신 가진다
+ * (여닫기 레이아웃 이동 0px · 링이 .mm-quote-card 모서리 22px 에 맞는다) */
+.mm-card > .mm-beam {
+  margin-top: 16px;
+}
+.mm-card > .mm-beam > .mm-quote-card {
+  margin-top: 0;
+}
+
 .mm-quote-card:focus-within {
   border-color: rgba(196, 142, 44, 0.72);
   box-shadow: 0 0 0 3px rgba(240, 194, 98, 0.18), 0 14px 34px rgba(170, 130, 46, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
