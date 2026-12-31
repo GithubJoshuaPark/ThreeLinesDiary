@@ -37,10 +37,13 @@ html[data-theme="dark"] .save-beam[data-beam] {
 }
 
 /* ── ② 링 두께 1px → 2px (색·마스크·회전은 라이브러리 그대로) ─────────────────────────────────── */
+/* PR #107: 모서리 반경은 컴포넌트가 내려 주는 `--beam-ring-radius`(borderRadius − 2) · `--beam-bloom-radius`(borderRadius)를
+ * 쓴다 — 기본값 22px/24px 는 DiaryView `.glass`(borderRadius 24) 그대로다. 타임시트 행(12) · 모달(22) · 카드(16)처럼
+ * 다른 반경에서도 링이 카드 모서리에 맞는다. */
 .save-beam[data-beam][data-active]::after,
 .save-beam[data-beam][data-fading]::after {
   padding: 2px;
-  border-radius: 22px;
+  border-radius: var(--beam-ring-radius, 22px);
 }
 
 /* ── ③ 라이트: `colorful` 팔레트를 conic 으로 이어 카드 둘레 어디서나 색이 살아나게 ───────────────── */
@@ -65,7 +68,7 @@ html[data-theme="dark"] .save-beam[data-beam] {
 .save-beam[data-beam][data-active] [data-beam-bloom],
 .save-beam[data-beam][data-fading] [data-beam-bloom] {
   padding: 2px;
-  border-radius: 24px;
+  border-radius: var(--beam-bloom-radius, 24px);
   clip-path: none;
   -webkit-clip-path: none;
   background: conic-gradient(

@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useApp } from '../../context/AppContext';
+import SaveBorderBeam from '../SaveBorderBeam';
 import {
   commentErrorCode,
   useEssayComments,
@@ -116,6 +117,8 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [armedId, setArmedId] = useState<string | null>(null);
+  /** PR #107 — 저창 중인 입력칸(댓글 등록 | 댓글 수정) — `<SaveBorderBeam>` 의 단일 진실원 */
+  const [submitting, setSubmitting] = useState<'compose' | 'edit' | null>(null);
   const [, setTick] = useState(0);
 
   const composeRef = useRef<HTMLTextAreaElement | null>(null);
@@ -149,6 +152,7 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
     setEditingId(null);
     setEditDraft('');
     setArmedId(null);
+    setSubmitting(null);
   }, [essay.id]);
 
   /* 삭제 확인(두 번 눌러 확인) 3초 뒤 해제 */
@@ -188,13 +192,15 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
 
   const onSubmit = useCallback(() => {
     if (busy || !trimmed) return;
+    setSubmitting('compose');
     addComment(draft)
       .then(() => {
         setDraft('');
         setFocused(false);
         if (composeRef.current) composeRef.current.style.height = 'auto';
       })
-      .catch((err: unknown) => toastError(err));
+      .catch((err: unknown) => toastError(err))
+      .finally(() => setSubmitting((cur) => (cur === 'compose' ? null : cur)));
   }, [addComment, busy, draft, toastError, trimmed]);
 
   const onCancelCompose = useCallback(() => {
@@ -217,12 +223,14 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
   const saveEdit = useCallback(
     (comment: EssayComment) => {
       if (busy || !editDraft.trim()) return;
+      setSubmitting('edit');
       updateComment(comment.id, editDraft)
         .then(() => {
           setEditingId(null);
           setEditDraft('');
         })
-        .catch((err: unknown) => toastError(err));
+        .catch((err: unknown) => toastError(err))
+        .finally(() => setSubmitting((cur) => (cur === 'edit' ? null : cur)));
     },
     [busy, editDraft, toastError, updateComment],
   );
@@ -277,6 +285,13 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
         <div className="cm-compose" data-testid="comment-compose">
           <Avatar name={authorName || t('commentsAnon')} seed={uid || authorName} />
           <div className="cm-compose-main">
+            {/* PR #107 — 공용 SaveBorderBeam: 댓글을 쓰는 중(draft 있음) · 등록 저장 중(submitting) 테두리 라이트링 */}
+            <SaveBorderBeam
+              active={draft.trim().length > 0 || submitting === 'compose'}
+              borderRadius={16}
+              className="cm-beam"
+              data-testid="comment-compose-beam"
+            >
             <textarea
               ref={composeRef}
               className="cm-input"
@@ -307,6 +322,7 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
                 }, 160);
               }}
             />
+            </SaveBorderBeam>
             {showActions ? (
               <div className="cm-compose-actions" data-testid="comment-compose-actions">
                 <span className="cm-counter" data-testid="comment-counter">
@@ -392,6 +408,13 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
 
                   {editing ? (
                     <div className="cm-edit">
+                      {/* PR #107 — 공용 SaveBorderBeam: 댓글 수정 중 — 원문과 달라졌거나 저장 중일 때 라이트링 */}
+                      <SaveBorderBeam
+                        active={(editDraft.trim().length > 0 && editDraft !== comment.body) || submitting === 'edit'}
+                        borderRadius={16}
+                        className="cm-beam"
+                        data-testid="comment-edit-beam"
+                      >
                       <textarea
                         ref={editRef}
                         className="cm-input"
@@ -412,6 +435,7 @@ export default function EssayComments({ essay }: EssayCommentsProps) {
                           }
                         }}
                       />
+                      </SaveBorderBeam>
                       <div className="cm-compose-actions" data-testid="comment-edit-actions">
                         <span className="cm-counter" data-testid="comment-edit-counter">
                           {editDraft.length} / {COMMENT_BODY_MAX.toLocaleString('en-US')}

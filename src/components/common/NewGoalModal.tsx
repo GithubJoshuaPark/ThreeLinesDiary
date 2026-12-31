@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import SaveBorderBeam from '../SaveBorderBeam';
 
 /**
  * 🎯 새 오늘의 목표 입력 모달 (PR #55)
@@ -37,6 +38,15 @@ export default function NewGoalModal({ open, onClose, onSave }: NewGoalModalProp
 
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
+  /** PR #107 — 모달이 열리는 순간 빈 초안으로 같은 렌더에서 초기화 — 지난번 초안이 한 프레임도 남아 라이트링이 번쩍이지 않는다 */
+  const [openSynced, setOpenSynced] = useState(false);
+  if (open !== openSynced) {
+    setOpenSynced(open);
+    if (open) {
+      setDraft('');
+      setError('');
+    }
+  }
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const restoreRef = useRef<Element | null>(null);
   const titleId = useId();
@@ -118,6 +128,9 @@ export default function NewGoalModal({ open, onClose, onSave }: NewGoalModalProp
 
   if (!open) return null;
 
+  /** PR #107 — 입력 중 상태: 목표 글을 한 글자라도 쓰면 라이트링(초안이 비면 OFF) */
+  const goalDirty = draft.trim().length > 0;
+
   return (
     <div
       className="mm-backdrop"
@@ -167,6 +180,12 @@ export default function NewGoalModal({ open, onClose, onSave }: NewGoalModalProp
           </h2>
         </div>
 
+        <SaveBorderBeam
+          active={goalDirty}
+          borderRadius={22}
+          className="mm-beam"
+          data-testid="goal-save-beam"
+        >
         <div className={`mm-quote-card${error ? ' is-invalid' : ''}`}>
           <span className="mm-quote-mark mm-quote-open" aria-hidden="true" data-fs-lock>
             “
@@ -197,6 +216,7 @@ export default function NewGoalModal({ open, onClose, onSave }: NewGoalModalProp
             {draft.length} / {GOAL_MAX_LENGTH}
           </div>
         </div>
+        </SaveBorderBeam>
 
         {error ? (
           <p className="mm-error" id={errorId} data-testid="goal-error" role="alert">

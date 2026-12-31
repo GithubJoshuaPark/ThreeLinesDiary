@@ -35,6 +35,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import EmojiPopup from '../components/common/EmojiPopup';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
+import SaveBorderBeam from '../components/SaveBorderBeam';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
 import type {
   LexicalDecorateTarget,
@@ -579,6 +580,13 @@ export default function BucketEditView() {
       ) : null}
 
       {showForm ? (
+        /* PR #107 — 공용 SaveBorderBeam: 저장/삭제가 진행 중(saving)인 동안 편집 본문 테두리에 라이트링 */
+        <SaveBorderBeam
+          active={saving}
+          borderRadius={16}
+          className="bk-edit-beam"
+          data-testid="bucket-edit-save-beam"
+        >
         <div className="bk-edit-body" data-testid="bucket-edit-body">
           <label className="bk-field">
             <span className="bk-field-label">{t('bucketTitleInputLabel') || '제목'}</span>
@@ -793,6 +801,7 @@ export default function BucketEditView() {
             </div>
           ) : null}
         </div>
+        </SaveBorderBeam>
       ) : null}
 
       {phase === 'ready' && !notFound && !formReady ? (

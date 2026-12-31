@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import SaveBorderBeam from '../SaveBorderBeam';
 
 /**
  * 🧭 사명 선언문 프리미엄 수정 모달 (PR #33)
@@ -36,6 +37,14 @@ export default function MissionModal({ open, mission, onClose, onSave }: Mission
   const eyebrow = resolve('missionEyebrow', '나의 사명 선언문');
 
   const [draft, setDraft] = useState(mission);
+  /** PR #107 — 모달이 열리는 순간의 초기화를 같은 렌더에서 끝낸다 — 초안이 한 프레임도 어긋난 채로
+   *  라이트링(`dirty = draft !== initialText`)이 번쩍이지 않게 한다(열사람 직후 idle). */
+  const [openSynced, setOpenSynced] = useState(false);
+  const initialText = mission || defaultText;
+  if (open !== openSynced) {
+    setOpenSynced(open);
+    if (open) setDraft(initialText);
+  }
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const restoreRef = useRef<Element | null>(null);
   const titleId = useId();
@@ -98,6 +107,8 @@ export default function MissionModal({ open, mission, onClose, onSave }: Mission
 
   const cleanDraft = draft.replace(/\s+/g, ' ').trim();
   const isDefault = cleanDraft === defaultText;
+  /** PR #107 — 입력 중 상태: 한 글자라도 바뀌면(초기 문구 대면) 라이트링 — 가짜 타이머 없이 초안과 초기값을 직접 비교 */
+  const dirty = draft !== initialText;
 
   const commit = () => {
     onSave(cleanDraft);
@@ -171,6 +182,12 @@ export default function MissionModal({ open, mission, onClose, onSave }: Mission
           </h2>
         </div>
 
+        <SaveBorderBeam
+          active={dirty}
+          borderRadius={22}
+          className="mm-beam"
+          data-testid="mission-save-beam"
+        >
         <div className="mm-quote-card">
           <span className="mm-quote-mark mm-quote-open" aria-hidden="true" data-fs-lock>
             “
@@ -196,6 +213,7 @@ export default function MissionModal({ open, mission, onClose, onSave }: Mission
             {draft.length} / {MISSION_MAX_LENGTH}
           </div>
         </div>
+        </SaveBorderBeam>
 
         <p className="mm-hint">{resolve('missionHint', '하루를 시작할 때 떠올릴 한 문장 · 이 기기에만 보관돼요')}</p>
 

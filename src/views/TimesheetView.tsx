@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent }
 import EmojiPopup from '../components/common/EmojiPopup';
 import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
+import SaveBorderBeam from '../components/SaveBorderBeam';
 import { LazyLexicalForThreeLines } from '../components/editor/lazyLexicalForThreeLines';
 import type {
   LexicalDecorateTarget,
@@ -215,6 +216,18 @@ export default function TimesheetView() {
   const [savedAt, setSavedAt] = useState<string>('');
   const [nightOpen, setNightOpen] = useState<boolean>(false);
   const [focusedHour, setFocusedHour] = useState<number | null>(null);
+  /** PR #107 — 시간대별 저장 대기 표시(디바운스 대기 또는 직렬 저장 큐 진행 중) — `<SaveBorderBeam>` 의 단일 진실원 */
+  const [savingHours, setSavingHours] = useState<Record<number, boolean>>({});
+  const markHourSaving = useCallback((hour: number, on: boolean) => {
+    setSavingHours((prev) => {
+      const cur = !!prev[hour];
+      if (cur === on) return prev;
+      const next = { ...prev };
+      if (on) next[hour] = true;
+      else delete next[hour];
+      return next;
+    });
+  }, []);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [decorateHour, setDecorateHour] = useState<number | null>(null);
   /** PR #91 — 활성 PBSC 목표 스티커 정의(팔레트 상단 `🧭 목표 스티커` 줄) */
@@ -291,9 +304,9 @@ export default function TimesheetView() {
       pendingRef.current.delete(hour);
       const epoch = slotEpochRef.current.get(hour) ?? 0;
       enqueueSave(async () => {
-        /* PR #93: 큐에서 기다리는 사이 행이 비워졌거나 되돌려졌으면 이 저장은 버린다(지연 덮어쓰기 차단) */
-        if ((slotEpochRef.current.get(hour) ?? 0) !== epoch) return;
         try {
+          /* PR #93: 큐에서 기다리는 사이 행이 비워졌거나 되돌려졌으면 이 저장은 버린다(지연 덮어쓰기 차단) */
+          if ((slotEpochRef.current.get(hour) ?? 0) !== epoch) return;
           const day = await saveTimesheetSlot(pend.dateKey, hour, {
             plainText: pend.plainText,
             lexicalJson: pend.lexicalJson,
@@ -302,10 +315,13 @@ export default function TimesheetView() {
           applySavedDay(pend.dateKey, hour, day);
         } catch {
           /* 저장 실패 — 다음 입력·blur 때 다시 시도된다 */
+        } finally {
+          /* PR #107 — 이 시간대의 대기 저장·디바운스가 모두 비었으면 라이트링 OFF */
+          if (!pendingRef.current.has(hour) && !timersRef.current.has(hour)) markHourSaving(hour, false);
         }
       });
     },
-    [enqueueSave, applySavedDay],
+    [enqueueSave, applySavedDay, markHourSaving],
   );
 
   const flushAllPending = useCallback(() => {
@@ -764,6 +780,8 @@ export default function TimesheetView() {
         });
       }
       pendingRef.current.set(hour, { dateKey: dk, plainText: plain, lexicalJson: json });
+      /* PR #107 — 입력 즉시 그 시간대 라이트링 ON (디바운스·저장이 끝나면 flushHour 가 OFF) */
+      markHourSaving(hour, true);
       const existing = timersRef.current.get(hour);
       if (existing !== undefined) window.clearTimeout(existing);
       timersRef.current.set(
@@ -774,7 +792,7 @@ export default function TimesheetView() {
         }, SAVE_DEBOUNCE_MS),
       );
     },
-    [commitSlots, flushHour, enqueueSave, applySavedDay],
+    [commitSlots, flushHour, enqueueSave, applySavedDay, markHourSaving],
   );
 
   const handleRowFocus = useCallback(
@@ -892,6 +910,8 @@ export default function TimesheetView() {
         timersRef.current.delete(hour);
       }
       pendingRef.current.delete(hour);
+      /* PR #107 — 비운 행은 저장 대기 없음 → 라이트링 OFF */
+      markHourSaving(hour, false);
       /* ② 지금 큐에 남은 이전 세대 저장은 건너뛰게 한다 */
       const epoch = bumpSlotEpoch(hour);
       const snapshot: ClearSnapshot = {
@@ -928,7 +948,7 @@ export default function TimesheetView() {
         await syncBscStickerRollups().catch(() => undefined);
       });
     },
-    [commitSlots, bumpSlotEpoch, bumpEditorEpoch, showUndoToast, enqueueSave, applyDeletedDay, restoreSnapshotLocal, showToast, t],
+    [commitSlots, bumpSlotEpoch, bumpEditorEpoch, showUndoToast, enqueueSave, applyDeletedDay, restoreSnapshotLocal, showToast, t, markHourSaving],
   );
 
   /** 되돌리기 — 스냅샷을 로컬·에디터·저장소에 100% 복원 */
@@ -948,9 +968,10 @@ export default function TimesheetView() {
     restoreSnapshotLocal(snap);
     const label = String(snap.hour).padStart(2, '0');
     const refs = cloneStickerRefs(snap.stickerRefs);
+    markHourSaving(snap.hour, true);
     enqueueSave(async () => {
-      if ((slotEpochRef.current.get(snap.hour) ?? 0) !== epoch) return;
       try {
+        if ((slotEpochRef.current.get(snap.hour) ?? 0) !== epoch) return;
         const day = await saveTimesheetSlot(snap.dateKey, snap.hour, {
           plainText: snap.plainText,
           lexicalJson: snap.lexicalJson,
@@ -968,6 +989,8 @@ export default function TimesheetView() {
         showToast(t('timesheetClearFailedToast', { hour: label }) || `${label}시 기록을 비우지 못했어요`, {
           type: 'error',
         });
+      } finally {
+        if (!pendingRef.current.has(snap.hour) && !timersRef.current.has(snap.hour)) markHourSaving(snap.hour, false);
       }
       await syncBscStickerRollups().catch(() => undefined);
     });
@@ -979,6 +1002,7 @@ export default function TimesheetView() {
     applySavedDay,
     showToast,
     t,
+    markHourSaving,
   ]);
 
   /* ── ✨ 이모지 꾸미기 — Lexical 핸들 연동 ──────────────────────────────── */
@@ -1092,6 +1116,13 @@ export default function TimesheetView() {
           title={pText}
           onCycle={() => applyPriority(hour)}
         />
+        {/* PR #107 — 공용 SaveBorderBeam: 이 시간대 입력이 저장 대기(500ms 디바운스) · 저장 중일 때만 라이트링 */}
+        <SaveBorderBeam
+          active={!!savingHours[hour]}
+          borderRadius={12}
+          className="ts-editor-beam"
+          data-testid={`ts-save-beam-${hour}`}
+        >
         <div className="ts-editor">
           <Suspense fallback={<div className="ts-editor-fallback" aria-hidden="true" />}>
             <LazyLexicalForThreeLines
@@ -1116,6 +1147,7 @@ export default function TimesheetView() {
             />
           </Suspense>
         </div>
+        </SaveBorderBeam>
         {hasClear ? (
           <button
             type="button"
