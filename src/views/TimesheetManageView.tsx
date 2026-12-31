@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { dateFromKey, labelOfDate, pad2, todayKey } from '../lib/diaryStorage';
@@ -63,8 +62,6 @@ export default function TimesheetManageView() {
   const {
     goDiary,
     goTimesheet,
-    openMore,
-    isMoreOpen,
     openAuth,
     authForced,
     lang,
@@ -251,17 +248,6 @@ export default function TimesheetManageView() {
           >
             {t('timesheetManageTodaySheet') || '오늘 시트'}
           </a>
-          <button
-            type="button"
-            className="more-menu-btn prj-btn"
-            data-testid="more-btn"
-            aria-label={t('more') || '더보기'}
-            aria-haspopup="dialog"
-            aria-expanded={isMoreOpen}
-            onClick={openMore}
-          >
-            <MoreDotsIcon />
-          </button>
         </div>
       </header>
 

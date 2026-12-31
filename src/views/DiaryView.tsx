@@ -10,7 +10,6 @@ import FireflyCursor from '../components/common/FireflyCursor';
 import SaveBorderBeam from '../components/SaveBorderBeam';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import type { FireflyContextMenuItem, FireflyContextSnapshot } from '../components/common/FireflyCursor';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { useDiaryContext } from '../context/DiaryContext';
@@ -173,8 +172,6 @@ export default function DiaryView() {
     t,
     lang,
     showToast,
-    openMore,
-    isMoreOpen,
     setMoreShare,
     typingFxEnabled,
     goTimesheet,
@@ -685,9 +682,9 @@ export default function DiaryView() {
     ShareCard?.init({ lang, t });
     setMoreShare(() => {
       void ShareCard?.open();
-    });
+    }, activeDateKey);
     return () => setMoreShare(null);
-  }, [setMoreShare, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [setMoreShare, lang, activeDateKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 오늘의 우선순위 배너 (모든 날짜 — 그 날의 전날 3번째 줄에서 이어짐) ──
    *  PR #55: `× 취소` 뒤 새 오늘의 목표를 적으면 어제 원본(`j|어제|3`)은 그대로 두고
@@ -1225,21 +1222,6 @@ export default function DiaryView() {
               <span className="mission-trigger-txt">{missionDisplay}</span>
             </button>
           </div>
-        </div>
-        <div className="head-actions">
-          <button
-            className="btn-theme more-menu-btn prj-btn"
-            id="moreMenuBtn"
-            type="button"
-            aria-label={t('more') || '더보기'}
-            title={t('more') || '더보기'}
-            aria-haspopup="dialog"
-            aria-expanded={isMoreOpen}
-            data-testid="more-btn"
-            onClick={openMore}
-          >
-            <MoreDotsIcon />
-          </button>
         </div>
       </header>
 

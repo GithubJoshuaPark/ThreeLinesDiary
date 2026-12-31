@@ -6,16 +6,16 @@ import '../../styles/bottom-tab-bar.css';
  * BottomTabBar — 전역 하단 상시 5탭 내비게이션 바 (DailyBibleTouch60 BottomTabBar 차용)
  *
  *  · AppLayout 1곳에서 단 한 번 마운트되는 단일 SPA 셸 — 뷰 전환도 react-router 기반
- *    AppContext 이동 헬퍼(goDiary · goTimesheet · goBlogList · goBucket · openMore)를 그대로 쓴다.
+ *    AppContext 이동 헬퍼(goDiary · goTimesheet · goBlogList · goBucket · goMore)를 그대로 쓴다.
  *  · 5탭 순서(고정): 세 줄(diary · past) · 타임시트(timesheet · timesheet-manage) · 긴 글(blog) ·
- *    버킷(bucket) · 더보기(더보기 시트 openMore · isMoreOpen 일 때 활성 표시).
+ *    버킷(bucket) · 더보기(PR #109 부터 독립 페이지 `?view=more` · view === 'more' 일 때 활성).
  *  · 모바일(< 768px): 하단 고정 5열 그리드 바 · 프로스트 글래스 · safe-area-inset-bottom 대응.
  *  · 데스크톱(>= 768px): 하단 중앙 플로팅 알약 도크(min-width 460px · max-width 540px · radius 9999px).
  *  · 몰입 편집 화면(`write` · `bucket-edit`)에서는 숨긴다 — shouldShowBottomNav(view).
  *    보이는 동안에만 AppLayout 이 `.app-shell` 에 `data-bottom-nav="on"` · `has-bottom-nav` 를 달아
  *    `.app-main` 하단 여백을 넓히고, 숨긴 화면에는 빈 여백을 남기지 않는다.
  *  · 스타일은 `src/styles/bottom-tab-bar.css` 전용 파일(공통 `app.css` · `.app-more-*` 무수정).
- *  · 접근성: nav aria-label · 활성 탭 aria-current="page" · 더보기 aria-expanded · 상단 인디케이터
+ *  · 접근성: nav aria-label · 활성 탭 aria-current="page" · 상단 인디케이터
  *    바(색상 단독 의존 방지) · 최소 터치 높이 50px(모바일)/46px(데스크톱) · focus-visible 링 ·
  *    prefers-reduced-motion 존중 · data-fs-lock 으로 글자 크기 +0~+6px 에서도 줄바꿈/넘침 없음.
  */
@@ -29,7 +29,8 @@ export function shouldShowBottomNav(view: AppView): boolean {
     view === 'timesheet-manage' ||
     view === 'blog' ||
     view === 'bucket' ||
-    view === 'bsc'
+    view === 'bsc' ||
+    view === 'more'
   );
 }
 
@@ -117,7 +118,7 @@ function MoreIcon() {
 }
 
 export default function BottomTabBar() {
-  const { view, isMoreOpen, openMore, goDiary, goTimesheet, goBlogList, goBucket, t } = useApp();
+  const { view, goMore, goDiary, goTimesheet, goBlogList, goBucket, t } = useApp();
 
   if (!shouldShowBottomNav(view)) return null;
 
@@ -127,18 +128,19 @@ export default function BottomTabBar() {
     return raw && raw !== key ? raw : fallback;
   };
 
-  // 더보기 시트가 열려 있으면 더보기 탭만 활성 표시(단일 aria-current 유지)
-  const activeKey: TabKey | null = isMoreOpen
-    ? 'more'
-    : view === 'diary' || view === 'past'
-      ? 'diary'
-      : view === 'timesheet' || view === 'timesheet-manage'
-        ? 'timesheet'
-        : view === 'blog'
-          ? 'blog'
-          : view === 'bucket'
-            ? 'bucket'
-            : null;
+  // 활성 탭은 현재 뷰 하나 — 더보기는 `?view=more` 독립 페이지(PR #109)
+  const activeKey: TabKey | null =
+    view === 'more'
+      ? 'more'
+      : view === 'diary' || view === 'past'
+        ? 'diary'
+        : view === 'timesheet' || view === 'timesheet-manage'
+          ? 'timesheet'
+          : view === 'blog'
+            ? 'blog'
+            : view === 'bucket'
+              ? 'bucket'
+              : null;
 
   const tabs: Array<{
     key: TabKey;
@@ -146,9 +148,6 @@ export default function BottomTabBar() {
     icon: ReactNode;
     active: boolean;
     onClick: () => void;
-    ariaExpanded?: boolean;
-    ariaControls?: string;
-    ariaHasPopup?: 'dialog';
   }> = [
     {
       key: 'diary',
@@ -183,10 +182,7 @@ export default function BottomTabBar() {
       label: labelOf('tabMore', '더보기'),
       icon: <MoreIcon />,
       active: activeKey === 'more',
-      onClick: openMore,
-      ariaExpanded: isMoreOpen,
-      ariaControls: 'moreBackdrop',
-      ariaHasPopup: 'dialog',
+      onClick: goMore,
     },
   ];
 
@@ -208,9 +204,6 @@ export default function BottomTabBar() {
             data-testid={`tab-${tab.key}`}
             data-active={tab.active ? '1' : '0'}
             aria-current={tab.active ? 'page' : undefined}
-            aria-expanded={tab.ariaExpanded}
-            aria-controls={tab.ariaControls}
-            aria-haspopup={tab.ariaHasPopup}
             onClick={tab.onClick}
           >
             <span className="btb-ind" aria-hidden="true" />

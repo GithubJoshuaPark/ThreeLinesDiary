@@ -36,7 +36,8 @@ import type {
  *  - navigate()    react-router-dom `useNavigate()` 로 라우트 전환 + URL query 동기화(뒤로/앞으로는 라우터가 처리)
  *  - theme         라이트(기본) ↔ 다크 — 기존 `tld_theme` 키 공유 · <html data-theme> 동기화
  *  - lang / t      UI 언어 ko | en | ja · `t(key, vars)` (i18n 사전은 ko 정본 + RTDB `/i18n`)
- *  - isMoreOpen    공통 더보기 시트(···) 열림 — 4개 뷰(일기 · 지난 일기 · 여백의 기록 · 글쓰기)가 같은 MoreSheet 1벌을 쓴다
+ *  - isMoreOpen · openMore — PR #109 부터 더보기는 시트가 아니라 독립 페이지(`?view=more` · MorePageView)다.
+ *                  `isMoreOpen` 은 `view === 'more'`, `openMore()` 는 `goMore()` 와 같다(기존 호출부 호환).
  *  - isExportOpen / openExport / closeExport
  *                  공통 내보내기 시트(📦) — AppLayout 1곳에서 열고, 더보기 메뉴에서 어느 뷰에서든 연다
  *  - isPwaInstallOpen / openPwaInstall / closePwaInstall
@@ -148,13 +149,21 @@ export interface AppContextValue {
   t: (key: string, vars?: Record<string, unknown>) => string;
   i18n: I18nState;
 
-  // 공통 더보기 시트
+  /** PR #109: 더보기 독립 페이지로 이동 (`?view=more` · MorePageView) */
+  goMore: () => void;
+  /** 더보기 페이지에 있는지 (= `view === 'more'`) — 기존 호출부 호환 */
   isMoreOpen: boolean;
+  /** `goMore()` 와 같은 이동 헬퍼 — 기존 호출부 호환 (시트 오버레이가 아니라 URL `?view=more` 로 이동한다) */
   openMore: () => void;
-  closeMore: () => void;
-  /** 현재 보고 있는 화면이 시트의 `📤 공유하기` 항목을 제공하면 그 실행 함수, 없으면 null */
+  /** 더보기 페이지 상단 `📤 공유하기` — 현재(또는 마지막으로 공유를 제공한) 화면의 공유 실행 함수 */
   moreShare: (() => void) | null;
-  setMoreShare: (fn: (() => void) | null) => void;
+  /** 공유를 등록한 화면(`diary` | `blog`) — 더보기 페이지에서 공유 카드를 열기 전에 돌아갈 화면 */
+  moreShareView: AppView | null;
+  /** 공유를 등록한 일기 화면의 날짜 키(일기 공유일 때만) */
+  moreShareDateKey: string | null;
+  /** 공유를 등록한 《여명의 기록》 상세 글 id(글 공유일 때만) */
+  moreSharePostId: string | null;
+  setMoreShare: (fn: (() => void) | null, dateKey?: string | null) => void;
 
   // 공통 내보내기 시트 (📦 — AppLayout 1곳에서 렌더)
   isExportOpen: boolean;
@@ -248,10 +257,27 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const setLang = useCallback((next: UiLang) => {
     if (next === 'ko' || next === 'en' || next === 'ja') setLangState(next);
   }, []);
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const [moreShare, setMoreShareState] = useState<(() => void) | null>(null);
-  const setMoreShare = useCallback((fn: (() => void) | null) => {
-    setMoreShareState(() => fn);
+  const [moreShareState, setMoreShareState] = useState<{
+    fn: (() => void) | null;
+    view: AppView | null;
+    dateKey: string | null;
+    postId: string | null;
+  }>({ fn: null, view: null, dateKey: null, postId: null });
+  /* PR #109 — 더보기 페이지로 이동하면 공유를 등록한 원래 화면이 언마운트되며 `setMoreShare(null)` 을 부른다.
+   * 더보기 페이지에 있는 동안에는 그 비우기를 무시해 `📤 공유하기` 를 기억한다(공유 실행은 원래 화면 기준). */
+  const setMoreShare = useCallback((fn: (() => void) | null, dateKey?: string | null) => {
+    const cur = routeRef.current;
+    if (fn === null && cur.view === 'more') return;
+    if (fn) {
+      setMoreShareState({
+        fn,
+        view: cur.view,
+        dateKey: dateKey ?? cur.dateKey ?? null,
+        postId: cur.postId ?? null,
+      });
+    } else {
+      setMoreShareState({ fn: null, view: null, dateKey: null, postId: null });
+    }
   }, []);
   const [isExportOpen, setIsExportOpen] = useState(false);
   // 📲 앱 설치 안내 시트 + beforeinstallprompt 캡처 (PR #19)
@@ -290,10 +316,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   const toastSeq = useRef(0);
   const toastTimer = useRef<number | null>(null);
 
-  const openMore = useCallback(() => setIsMoreOpen(true), []);
-  const closeMore = useCallback(() => setIsMoreOpen(false), []);
   const openExport = useCallback(() => {
-    setIsMoreOpen(false);
     setIsPwaInstallOpen(false);
     setIsExportOpen(true);
   }, []);
@@ -301,7 +324,6 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
 
   // 📲 앱 설치 안내 시트 — 더보기 `📲 앱 설치 안내` 행에서 연다 (PR #19)
   const openPwaInstall = useCallback(() => {
-    setIsMoreOpen(false);
     setIsPwaInstallOpen(true);
   }, []);
   const closePwaInstall = useCallback(() => setIsPwaInstallOpen(false), []);
@@ -345,7 +367,6 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
   }, []);
 
   const openAuth = useCallback((opts?: OpenAuthOptions) => {
-    setIsMoreOpen(false);
     setIsPwaInstallOpen(false);
     setAuthForced(!!opts?.forced);
     setAuthReason(opts?.reason || 'write');
@@ -448,7 +469,6 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       // 현재 pathname·무관한 쿼리를 보존하고, 화면을 떠나면 쿼리를 깔끔하게 다시 쓴다.
       const url = buildRouteUrl(location, next);
       routerNavigate(toRouterPath(url), { replace: !!opts?.replace });
-      setIsMoreOpen(false);
       setIsExportOpen(false);
       setIsPwaInstallOpen(false);
       // 뷰를 떠나면 로그인 모달(강제 포함)을 닫는다.
@@ -500,17 +520,26 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     () => navigate({ view: 'bsc', postId: null, editId: null }),
     [navigate],
   );
+  /* PR #109 — 더보기 독립 페이지(`?view=more`) · openMore 는 같은 이동의 기존 이름(호환) */
+  const goMore = useCallback(
+    () => navigate({ view: 'more', postId: null, editId: null }),
+    [navigate],
+  );
+  const openMore = goMore;
 
   // 라우트가 바뀌면(뒤로/앞으로 포함) 시트·모달을 닫고 새 화면 맨 위로 올린다.
   useEffect(() => {
     const prev = prevRouteRef.current;
     prevRouteRef.current = route;
     if (!sameRoute(prev, route)) {
-      setIsMoreOpen(false);
       setIsPwaInstallOpen(false);
       setIsAuthOpen(false);
       setAuthForced(false);
       setAuthReason('write');
+      /* PR #109 — 더보기 페이지(공유 기억 유지)와 공유를 제공하는 화면(diary · blog) 밖으로 나가면 공유 기억을 비운다 */
+      if (route.view !== 'more' && route.view !== 'diary' && route.view !== 'blog') {
+        setMoreShareState({ fn: null, view: null, dateKey: null, postId: null });
+      }
       try {
         window.scrollTo(0, 0);
       } catch {
@@ -588,6 +617,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goBucket,
       goBucketEdit,
       goBsc,
+      goMore,
       theme,
       isDark,
       setTheme,
@@ -597,10 +627,12 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       cycleLang,
       t: i18nHook.t,
       i18n,
-      isMoreOpen,
+      isMoreOpen: route.view === 'more',
       openMore,
-      closeMore,
-      moreShare,
+      moreShare: moreShareState.fn,
+      moreShareView: moreShareState.view,
+      moreShareDateKey: moreShareState.dateKey,
+      moreSharePostId: moreShareState.postId,
       setMoreShare,
       isExportOpen,
       openExport,
@@ -637,6 +669,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goBucket,
       goBucketEdit,
       goBsc,
+      goMore,
       theme,
       isDark,
       setTheme,
@@ -646,10 +679,8 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       cycleLang,
       i18nHook.t,
       i18n,
-      isMoreOpen,
+      moreShareState,
       openMore,
-      closeMore,
-      moreShare,
       setMoreShare,
       isExportOpen,
       openExport,

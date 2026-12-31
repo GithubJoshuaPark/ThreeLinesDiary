@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import CalendarSheet from '../components/diary/CalendarSheet';
 import MissionModal from '../components/common/MissionModal';
 import MonthlyReviewSheet from '../components/diary/MonthlyReviewSheet';
-import MoreDotsIcon from '../components/common/MoreDotsIcon';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
 import { diaryTextOf, formatPastDate, readItem, storageKey } from '../lib/diaryStorage';
@@ -24,13 +23,13 @@ function shortDateKey(dk: string): string {
  *  `DiaryContext`(지난 일기 목록 · 검색 · 유사도 · 달력 표시)와 `AppContext`(라우팅 · 더보기 · 토스트)를
  *  직접 구독한다.
  *
- *  · 헤더: ← 일기(`goDiary()`) · 제목 `지난 일기` · `📅 달력`(CalendarSheet) · `···` 더보기(`openMore()`)
+ *  · 헤더: ← 일기(`goDiary()`) · 제목 `지난 일기` · `📅 달력`(CalendarSheet) — PR #109 부터 `···` 더보기 버튼은 없다(하단 5탭바 `더보기` 가 더보기 페이지 `?view=more` 를 연다)
  *  · 검색어 입력 시 실시간 필터링(`pastVisibleItems`) · 20건씩 점진 로딩(센티넬 + 더 보기)
  *  · 지난 일기 카드 탭 → `selectPastDate(item.id)` 후 `goDiary()` 로 그 날짜 일기 화면으로 바로 이동
  *  · 빈 상태(일기 없음 / 검색 결과 없음) 안내
  */
 export default function PastView() {
-  const { t, lang, showToast, openMore, isMoreOpen, goDiary, typingFxEnabled } = useApp();
+  const { t, lang, showToast, goDiary, typingFxEnabled } = useApp();
   const diary = useDiaryContext();
   const {
     today,
@@ -167,19 +166,6 @@ export default function PastView() {
             }}
           >
             {t('pastCalendarBtn') || '📅 달력'}
-          </button>
-          <button
-            type="button"
-            className="btn-theme more-menu-btn prj-btn"
-            id="moreMenuBtn"
-            aria-label={t('more') || '더보기'}
-            title={t('more') || '더보기'}
-            aria-haspopup="dialog"
-            aria-expanded={isMoreOpen}
-            data-testid="more-btn"
-            onClick={openMore}
-          >
-            <MoreDotsIcon />
           </button>
         </div>
       </header>

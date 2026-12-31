@@ -279,7 +279,7 @@ function persistDraftSnapshot(snap: {
 }
 
 export default function WriteView() {
-  const { editId, openPost, goBlogList, openMore, isMoreOpen, openAuth, authForced, showToast, t, typingFxEnabled } = useApp();
+  const { editId, openPost, goBlogList, goMore, openAuth, authForced, showToast, t, typingFxEnabled } = useApp();
   const auth = useAuthContext();
   const essay = useEssayContext();
   const user = auth.user;
@@ -1795,10 +1795,9 @@ export default function WriteView() {
           id="moreBtn"
           type="button"
           aria-label={t('more') || '더보기'}
-          aria-haspopup="dialog"
-          aria-expanded={isMoreOpen}
+          title={t('more') || '더보기'}
           data-testid="more-btn"
-          onClick={openMore}
+          onClick={goMore}
         >
           <MoreDotsIcon />
         </button>
