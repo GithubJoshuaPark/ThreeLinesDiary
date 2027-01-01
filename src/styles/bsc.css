@@ -1190,6 +1190,12 @@ html[data-theme="dark"] [data-view="bsc"] .bs-add-chip {
   overflow-wrap: anywhere;
 }
 
+/* P1-A — 비활성(일시정지 ⏸) 스티커 배지: 자동 집계가 멈춘 마지막 값임을 시각적으로 구분 */
+[data-view="bsc"] .bs-sticker-badge.is-off {
+  border-style: dashed;
+  opacity: .62;
+}
+
 [data-view="bsc"] .bs-progress {
   display: flex;
   flex-direction: column;
@@ -1221,6 +1227,20 @@ html[data-theme="dark"] [data-view="bsc"] .bs-add-chip {
   color: var(--bs-soft-chip-ink);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+/* P1-A — 스티커 비활성으로 집계가 멈춘 진행 바(마지막 값 보존 · ⏸ 표시) */
+[data-view="bsc"] .bs-progress.is-sticker-off .bs-progress-fill {
+  opacity: .45;
+}
+
+[data-view="bsc"] .bs-progress.is-sticker-off .bs-progress-text {
+  font-style: italic;
+}
+
+[data-view="bsc"] .bs-progress-paused {
+  font-style: normal;
+  opacity: .75;
 }
 
 @media (prefers-reduced-motion: reduce) {
