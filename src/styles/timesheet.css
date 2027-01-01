@@ -168,6 +168,17 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   transform: scale(.94);
 }
 
+/* PR #140 — 날짜 이동 `‹`·`›` 가 하한(가장 처음 날짜)·상한(오늘)에 닿았을 때: `disabled` 대신 `data-limit="true"` 로
+ * 시각만 절제한다. 클릭은 살려 두어 안내 토스트(`가장 처음 날짜예요`·`오늘이 가장 최근 날짜예요`)가 반드시 뜬다. */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-nav-btn[data-limit="true"] {
+  opacity: .42;
+  cursor: default;
+}
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-nav-btn[data-limit="true"]:active {
+  background: transparent;
+  transform: none;
+}
+
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-date-block {
   flex: 1 1 auto;
   min-width: 0;
