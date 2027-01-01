@@ -1357,7 +1357,11 @@ export default function DiaryView() {
                 {isPriorityEmpty ? '＋' : yGlyph}
               </span>
               <span className="pc-body">
-                <span className="pc-label">{t('yesterdayPriority') || '오늘의 우선순위'}</span>
+                <span className="pc-label">
+                  {yStatus === 'doing'
+                    ? t('yesterdayPriorityDoing') || '오늘의 우선순위 (진행 중)'
+                    : t('yesterdayPriority') || '오늘의 우선순위'}
+                </span>
                 <span className={`pc-text${isPriorityEmpty ? ' is-placeholder' : ''}`} id="priorityChipText">
                   {isPriorityEmpty ? priorityPlaceholderText : yText}
                 </span>
