@@ -4,6 +4,9 @@
  *  - 일기 줄     : `j|YYYY-MM-DD|1` · `j|YYYY-MM-DD|2` · `j|YYYY-MM-DD|3`
  *  - 등급        : `j|YYYY-MM-DD|rank`  ('A' | 'B' | 'C', 기본 A)
  *  - 실행 기호   : `j|YYYY-MM-DD|status` ('' | done | doing | carry | cancel) · `j|YYYY-MM-DD|done` ('1' | '0') 자동 호환
+ *  - 새 목표     : `j|YYYY-MM-DD|goalOverride` · `j|YYYY-MM-DD|goalOverrideStatus` (PR #55 — 그 날 전용 새 목표)
+ *    → **P0-4**: 통계 · 달력 · 회고 · 배너는 원본 `getStatus` 를 직접 읽지 않고 유효 상태 SSOT
+ *      `resolveEffectiveGoalStatus(dk)` / `resolveDayBannerGoal(dk)` 만 읽는다.
  *  - 한 줄 미션  : `tld_mission_v1`
  *  - 테마        : `tld_theme` ('light' | 'dark')
  *  - 얼굴        : `tld_face_v1`
@@ -178,7 +181,9 @@ export function nextRank(cur: DiaryRank): DiaryRank {
   return RANKS[(RANKS.indexOf(cur) + 1) % RANKS.length];
 }
 
-/* Step 2 — 프랭클린 실행 기호 (status 우선, 기존 done==='1' 자동 호환) */
+/* Step 2 — 프랭클린 실행 기호 (status 우선, 기존 done==='1' 자동 호환)
+ * P0-4 — 이 함수는 `j|dk|status` **원본**만 읽는다(그 날 3번째 줄 목표의 상태 · override 무시).
+ *   통계·달력·회고·배너 같은 집계/표시 지점은 직접 부르지 말고 `resolveEffectiveGoalStatus(dk)` 를 쓴다. */
 export function getStatus(dk: string): DiaryStatus {
   const s = readItem('j|' + dk + '|status');
   if (s === null || s === undefined) {
@@ -225,6 +230,57 @@ export function getGoalOverrideStatus(dk: string): DiaryStatus {
 
 export function setGoalOverrideStatus(dk: string, s: DiaryStatus | ''): void {
   writeItem('j|' + dk + '|goalOverrideStatus', s || '');
+}
+
+/* ── P0-4 — 목표 상태 SSOT (배너 · 통계 공용 '유효 상태') ────────────────────────
+ * 버그(전수 조사 🔴 #4 · B1b): `goalOverrideStatus` 는 배너에만 반영되고 통계·달력·회고 집계는
+ * 원본 `status` 만 읽어, 화면에 보이는 상태와 통계 숫자가 어긋났다.
+ *
+ * 규칙 — **그 날짜의 목표가 새 목표(override)면 그 상태가 유효 상태다**:
+ *   · `goalOverride(dk)` 가 있으면 → `goalOverrideStatus(dk)` (아직 상태를 안 골랐으면 '' = ○ 기본)
+ *   · 없으면                        → 원본 `status(dk)` 그대로 (기존 동작 100% 동일)
+ * `collectDayMarks` · `collectMonthStats` · `reviewStats.collectDayRecords` · `readDailyLog` 와
+ * 배너(`DiaryView` · `useDayBannerTheme`) 가 모두 이 함수 하나만 읽는다.
+ *
+ * 한계(스키마 무변경): 같은 날짜에 override 목표와 3번째 줄 목표가 **둘 다** 상태를 가질 때는
+ * 하루에 한 상태만 담을 수 있어 배너에 보이는 override 상태가 우선한다(데이터 이관·마이그레이션 0).
+ */
+export function resolveEffectiveGoalStatus(dk: string): DiaryStatus {
+  return getGoalOverride(dk) ? getGoalOverrideStatus(dk) : getStatus(dk);
+}
+
+/** `resolveDayBannerGoal(dk)` 반환 — 그 날짜 「오늘의 우선순위」 배너가 보여 주는 목표 한 벌 */
+export interface DayBannerGoal {
+  /** 배너에 보이는 우선순위 텍스트 (override 또는 전날 3번째 줄 · trim 완료 — 없으면 '') */
+  text: string;
+  /** 목표의 유효 상태 (override 면 override 상태 그대로 — '' 가능) */
+  status: DiaryStatus;
+  /** 배너 등급 (override 면 그 날의 rank · 아니면 전날 rank) */
+  rank: DiaryRank;
+  /** `override` = 그 날 전용 새 목표 · `yesterday` = 전날 3번째 줄에서 이어짐 */
+  source: 'override' | 'yesterday';
+}
+
+/**
+ * 그 날짜(`dk`) 배너가 보여 주는 목표의 정본 — `DiaryView` 와 `useDayBannerTheme` 이 각자 계산하던
+ * 텍스트·상태·등급을 이 함수 하나로 모은다(반환값은 기존 계산과 100% 동일).
+ *  1. `goalOverride(dk)` 가 있으면 → 그 텍스트 · `resolveEffectiveGoalStatus(dk)` · `getRank(dk)`
+ *  2. 없으면 → 전날(`dk - 1`)의 3번째 줄 · `getStatus(yKey)` · `getRank(yKey)`
+ *     · 전날에 그 날 나름의 override 가 있어도 이 배너가 보여 주는 목표는 전날 3번째 줄이므로
+ *       그 목표 자신의 상태 키 `j|yKey|status`(원본)를 읽는다 — override 상태(yKey)를 섞지 않는다.
+ */
+export function resolveDayBannerGoal(dk: string): DayBannerGoal {
+  const overrideText = getGoalOverride(dk);
+  if (overrideText) {
+    return { text: overrideText, status: resolveEffectiveGoalStatus(dk), rank: getRank(dk), source: 'override' };
+  }
+  const yKey = addDaysKey(dk, -1);
+  return {
+    text: (readItem(storageKey(yKey, 3)) || '').trim(),
+    status: getStatus(yKey),
+    rank: getRank(yKey),
+    source: 'yesterday',
+  };
 }
 
 export function getMission(): string {
@@ -308,7 +364,8 @@ export function diaryTextOf(dateKey: string): string {
 }
 
 export function readDailyLog(dateKey: string): DailyLog {
-  const status = getStatus(dateKey);
+  /* P0-4 — 원본 status 가 아니라 그 날 목표의 유효 상태(override 우선) SSOT */
+  const status = resolveEffectiveGoalStatus(dateKey);
   return {
     date: dateKey,
     lines: {
@@ -444,7 +501,8 @@ export function collectDayMarks(): Record<string, DayMark> {
         break;
       }
     }
-    const status = getStatus(dk);
+    /* P0-4 — override 로 표시한 완료/진행/이월이 달력 마크에 보이도록 유효 상태 SSOT 를 읽는다 */
+    const status = resolveEffectiveGoalStatus(dk);
     if (diary || status) marks[dk] = { diary, status, done: status === 'done' };
   });
   return marks;
