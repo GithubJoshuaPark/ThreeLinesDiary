@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 60,
-  "updatedAt": "2027-01-01T12:25:58+09:00",
+  "version": 61,
+  "updatedAt": "2027-01-01T13:08:33+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -277,6 +277,7 @@
       "timesheetTokenCount": "단어 {{count}}개",
       "timesheetStickerEmptyLink": "PBSC 목표 Sticker 생성",
       "timesheetStickerStripAria": "PBSC 목표 스티커",
+      "timesheetStickerMoreAria": "더 많은 PBSC 스티커 보기",
       "timesheetPrevDay": "전날",
       "timesheetNextDay": "다음날",
       "timesheetManageTitle": "타임시트 관리",
@@ -1153,6 +1154,7 @@
       "timesheetTokenCount": "{{count}} words",
       "timesheetStickerEmptyLink": "Create PBSC Goal Sticker",
       "timesheetStickerStripAria": "PBSC goal stickers",
+      "timesheetStickerMoreAria": "View more PBSC stickers",
       "timesheetPrevDay": "Previous day",
       "timesheetNextDay": "Next day",
       "timesheetManageTitle": "Timesheet Manager",
@@ -2029,6 +2031,7 @@
       "timesheetTokenCount": "{{count}}語",
       "timesheetStickerEmptyLink": "PBSC目標ステッカーを作成",
       "timesheetStickerStripAria": "PBSC目標ステッカー",
+      "timesheetStickerMoreAria": "他のPBSCステッカーを見る",
       "timesheetPrevDay": "前日",
       "timesheetNextDay": "翌日",
       "timesheetManageTitle": "タイムシート管理",

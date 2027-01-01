@@ -68,14 +68,16 @@ import '../styles/timesheet.css';
  *  · PR #129: 헤더 재배치 — `저장됨 HH:MM` · `단어 N개` 를 `.ts-head-top` 우측 2줄 초미니 스택(`.ts-head-meta`)으로 옮기고,
  *      비워진 `.ts-date-nav` 아래 전폭 줄(`.ts-sticker-strip`)에 PBSC 활성 스티커 이모지를 최대 5개(탭 시 Personal BSC 이동),
  *      활성 스티커가 없으면 `PBSC 목표 Sticker 생성` 링크(i18n v59 `timesheetStickerEmptyLink`)를 보여 준다.
+ *  · PR #133: 스티커 줄 최대 6개 + `…` 오버플로 칩 — 현재 날짜 `slots[].stickerRefs` 정본만 `stickerId` 별로 집계해
+ *      칩 우측 상단 `+N` 뱃지(`ts-sticker-count`)로 표시하고, 활성 스티커가 7개 이상이면 7번째 칩 `…`(탭 시 PBSC 이동).
  */
 
 const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
 const DAY_HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06..23
 const SAVE_DEBOUNCE_MS = 500;
 const COMPACT_MAX_LENGTH = 500;
-/** PR #129: 타임시트 헤더 하단 스티커 줄에 이모지만 노출하는 최대 개수 */
-const STICKER_STRIP_MAX = 5;
+/** PR #129 · #133: 타임시트 헤더 하단 스티커 줄에 이모지만 노출하는 최대 개수(6개 + 7번째 `…` 오버플로 칩) */
+const STICKER_STRIP_MAX = 6;
 /** PR #93: 행 비우기 직후 `되돌리기` 토스트가 머무는 시간(ms) */
 const UNDO_TOAST_MS = 4000;
 
@@ -643,6 +645,19 @@ export default function TimesheetView() {
     flushAllPending();
     goBsc();
   }, [flushAllPending, goBsc]);
+
+  /* ── PR #133: 현재 표시 날짜(`dateKey`)의 `slot.stickerRefs` 정본만 `stickerId` 별 사용 횟수로 집계 ──
+   *  한 슬롯에 같은 스티커가 여러 번 붙어 있으면 실제 `ref` 개수만큼 센다. 날짜를 옮기면 `slots` 가 그 날짜의 맵으로
+   *  교체되므로 카운트도 그 날짜 기준으로 따라 바뀐다. */
+  const stickerCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const slot of Object.values(slots)) {
+      for (const ref of slot.stickerRefs ?? []) {
+        counts.set(ref.stickerId, (counts.get(ref.stickerId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [slots]);
 
   /* ── 기표·우선순위 1탭 순환 — 즉시 저장 ───────────────────────────────── */
   /** PR #86: 기표 5종 1탭 순환 — 저장 직후 DiaryView ‘오늘의 우선순위’와 같은 토스트 톤 + ✓ 완료 팡파레 */
@@ -1319,25 +1334,48 @@ export default function TimesheetView() {
             aria-label={t('timesheetStickerStripAria') || 'PBSC 목표 스티커'}
           >
             {activeStickers.length > 0 ? (
-              activeStickers.slice(0, STICKER_STRIP_MAX).map((def) => {
-                const label = def.label || def.emoji;
-                return (
+              <>
+                {activeStickers.slice(0, STICKER_STRIP_MAX).map((def) => {
+                  const label = def.label || def.emoji;
+                  const count = stickerCounts.get(def.id) ?? 0;
+                  const labelWithCount = count > 0 ? `${label} (+${count})` : label;
+                  return (
+                    <button
+                      key={def.id}
+                      type="button"
+                      className="ts-btn ts-sticker-chip"
+                      data-testid="ts-sticker-chip"
+                      data-sticker-id={def.id}
+                      aria-label={labelWithCount}
+                      title={labelWithCount}
+                      onClick={goStickerPage}
+                    >
+                      <span className="ts-sticker-emoji" aria-hidden="true">
+                        {def.emoji}
+                      </span>
+                      {count > 0 ? (
+                        <span className="ts-sticker-count" data-testid="ts-sticker-count" aria-hidden="true">
+                          +{count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+                {activeStickers.length > STICKER_STRIP_MAX ? (
                   <button
-                    key={def.id}
                     type="button"
-                    className="ts-btn ts-sticker-chip"
-                    data-testid="ts-sticker-chip"
-                    data-sticker-id={def.id}
-                    aria-label={label}
-                    title={label}
+                    className="ts-btn ts-sticker-chip ts-sticker-more"
+                    data-testid="ts-sticker-more"
+                    aria-label={t('timesheetStickerMoreAria') || '더 많은 PBSC 스티커 보기'}
+                    title={t('timesheetStickerMoreAria') || '더 많은 PBSC 스티커 보기'}
                     onClick={goStickerPage}
                   >
-                    <span className="ts-sticker-emoji" aria-hidden="true">
-                      {def.emoji}
+                    <span className="ts-sticker-more-dots" aria-hidden="true">
+                      …
                     </span>
                   </button>
-                );
-              })
+                ) : null}
+              </>
             ) : stickersLoaded ? (
               <a
                 className="ts-btn ts-sticker-empty-link"
