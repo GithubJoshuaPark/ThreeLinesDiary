@@ -50,10 +50,12 @@ import {
 import { getBuiltInTemplate, instantiateContainerFromTemplate } from '../lib/bscTemplates';
 import { listBucketItems } from '../lib/bucketStore';
 import {
+  stickerIdsOfObjective,
   syncBscStickerRollups,
   syncStickerEmojiDrift,
   syncStickerEmojiInTimesheet,
 } from '../lib/bscStickerSync';
+import { countObjectiveStickerRefs, detachStickerRefs } from '../lib/referenceAudit';
 import {
   STICKER_EMOJI_MAX,
   STICKER_EMOJI_PRESETS,
@@ -286,6 +288,9 @@ export default function BscView() {
   const [perspTitle, setPerspTitle] = useState('');
   const [perspError, setPerspError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<BscObjective | null>(null);
+  /** P0-3 — 삭제 확인창에 안내할 "이 목표의 스티커가 붙어 있는 타임시트 슬롯 수" (null = 확인 중 · 스티커 없음 = 0) */
+  const [deleteRefCount, setDeleteRefCount] = useState<number | null>(null);
+  const deleteRefSeqRef = useRef(0);
 
   const activeKeyRef = useRef<string | null>(null);
   activeKeyRef.current = activeKey;
@@ -753,14 +758,49 @@ export default function BscView() {
     }
   }, [objModal, activeKey, objectives, uid, showToast, tr]);
 
+  /* ── P0-3 — 삭제 확인창을 열 때 참조 건수를 먼저 센다(비동기 · 늦게 도착하면 버린다) ── */
+  const openDeleteObjective = useCallback((obj: BscObjective) => {
+    setDeleteTarget(obj);
+    setDeleteRefCount(null);
+    const seq = ++deleteRefSeqRef.current;
+    const stickerIds = stickerIdsOfObjective(obj);
+    if (stickerIds.length === 0) {
+      setDeleteRefCount(0);
+      return;
+    }
+    void (async () => {
+      let total = 0;
+      for (const id of stickerIds) total += await countObjectiveStickerRefs(id).catch(() => 0);
+      if (deleteRefSeqRef.current !== seq) return;
+      setDeleteRefCount(total);
+    })();
+  }, []);
+
+  const cancelDeleteObjective = useCallback(() => {
+    deleteRefSeqRef.current += 1;
+    setDeleteTarget(null);
+    setDeleteRefCount(null);
+  }, []);
+
   const confirmDeleteObjective = useCallback(async () => {
     const target = deleteTarget;
     if (!target) return;
+    deleteRefSeqRef.current += 1;
     setDeleteTarget(null);
+    setDeleteRefCount(null);
     try {
+      /* P0-3 — 목표가 보유한 스티커 id 들(정본 + 결정적 별칭)을 미리 잡아 둔다 */
+      const stickerIds = stickerIdsOfObjective(target);
       await deleteObjective(target.id);
       const res = await deleteObjectiveFromFirestore(target.periodKey, target.id, uid ?? undefined);
       setSyncState(res);
+      /* P0-3 — 고아 참조 정리: 본문 텍스트는 건드리지 않고 `slot.stickerRefs` 의 이 스티커 엔트리만 뗀다.
+       * 실패해도 목표 삭제 자체는 유지한다(다음에 같은 id 로 다시 부르면 멱등하게 재시도된다). */
+      if (stickerIds.length > 0) {
+        for (const id of stickerIds) await detachStickerRefs(id).catch(() => undefined);
+        /* 남은 목표들의 파생 값(currentValue)을 기존 P0-2 경로로 다시 맞춘다 */
+        await syncBscStickerRollups().catch(() => undefined);
+      }
       if (activeKey) setObjectives(await listObjectives(activeKey));
       showToast(tr('bscObjectiveDeletedToast', '목표를 삭제했어요'), { type: 'success' });
     } catch {
@@ -1205,7 +1245,7 @@ export default function BscView() {
                                         '{{title}}',
                                         obj.title || '—',
                                       )}
-                                      onClick={() => setDeleteTarget(obj)}
+                                      onClick={() => openDeleteObjective(obj)}
                                     >
                                       {tr('bscDelete', '삭제')}
                                     </button>
@@ -1916,14 +1956,21 @@ export default function BscView() {
             ? `${deleteTarget.title || '—'} — ${tr(
                 'bscObjectiveDeleteMsg',
                 '삭제하면 되돌릴 수 없어요.',
-              )}`
+              )}${
+                deleteRefCount && deleteRefCount > 0
+                  ? ` ${tr(
+                      'bscObjectiveDeleteRefsMsg',
+                      '타임시트 {{count}}곳에 붙은 이 목표의 스티커는 자동으로 정리되고, 적어 둔 글은 그대로 남아요.',
+                    ).replace('{{count}}', String(deleteRefCount))}`
+                  : ''
+              }`
             : ''
         }
         confirmLabel={tr('bscDelete', '삭제')}
         cancelLabel={tr('bscObjectiveCancel', '취소')}
         danger
         onConfirm={() => void confirmDeleteObjective()}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={cancelDeleteObjective}
       />
     </section>
   );
