@@ -20,6 +20,15 @@
  *  5. 중복 제거(등장 순서 유지) — `tokenizeNouns`. 등장 빈도 집계 — `countNounTokens`.
  */
 
+/**
+ * 명사 토큰 규칙 버전 — P1-C · RuleVersionedProjection
+ * 타임시트 `TimesheetSlot.tokens` · `dayTokens` · `tokenIndex` · 버킷 `BucketItem.tokens` 처럼
+ * 이 토크나이저로 만든 저장 파생 색인의 재색인 판정 기준이다.
+ * 토큰화 규칙(조사 · 불용어 · 정규화)을 바꾸면 이 값을 올린다(bump) — 버전이 다른 레코드는
+ * 첫 접근 시 `plainText` 에서 자동으로 다시 토큰화 · 재색인된다.
+ */
+export const NOUN_TOKENIZER_RULE_VERSION = 1;
+
 /** 2자 대문자 약어 화이트리스트 — 원문이 정확히 이 대문자 형태일 때만 대문자 유지 */
 const ACRONYM_KEEP = new Set([
   'AI', 'UI', 'UX', 'DB', 'PR', 'QA', 'SW', 'IT', 'OS', 'ML', 'AR', 'VR',
