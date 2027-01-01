@@ -1,5 +1,5 @@
 /**
- * 범용 스티커 ↔ PBSC 저장소 경계 — PR #91
+ * 범용 스티커 ↔ PBSC 저장소 경계 — PR #91 · PR #144
  *
  *  `listActiveStickers()` — 활성 컨테이너(`activePeriodKey` 우선, 없으면 `status === 'active'`)의
  *      목표 중 `sticker.enabled === true` 인 `StickerDefinition[]` 을 돌려주는 추상 인터페이스.
@@ -11,6 +11,20 @@
  *      · 스티커가 켜진(`enabled`) 목표만 갱신한다. 끈 스티커의 `currentValue` 는 건드리지 않는다.
  *      · `currentValue` 가 이미 같으면 저장하지 않는다(불필요한 쓰기 0).
  *      · Firestore push 결과(`{synced, reason}`)는 로컬 저장을 막지 않도록 삼킨다(비로그인·오프라인 무해).
+ *      · **PR #144 — 기준년도(기간) 필터**: 목표마다 자기 `ownerRef.periodKey` 컨테이너의 기간
+ *        (`resolvePeriodDateRange` — `startDate~endDate` 우선, 없으면 `periodKey` 해석) 안의
+ *        `event.dateKey` 만 집계한다. `2027` 목표에 `2026-12-31` 기록이 섞이지 않는다.
+ *
+ *  **PR #144 — 스티커 이모지 key 동기화(정본 key = `stickerId` 단일 원천)**:
+ *      · `StickerRef.stickerId` 가 정본 key, `StickerRef.emoji` 는 붙일 당시 스냅샷(과거 데이터 호환용).
+ *      · `applyStickerEmojiToSlot(slot, registry, stickerId, prevEmoji?, fallbackEmoji?)` (순수) —
+ *        슬롯이 그 `stickerId` 를 참조할 때만 `plainText`·`lexicalJson` 텍스트 노드의 옛 이모지를
+ *        `resolveStickerEmoji(registry, stickerId, fallbackEmoji)` 로 치환하고 `ref.emoji` 스냅샷도 갱신한다.
+ *        다른 `stickerId` · 참조 없는 슬롯 · 무관한 일반 텍스트는 건드리지 않는다.
+ *      · `syncStickerEmojiInTimesheet(stickerId, prevEmoji, nextEmoji)` — PBSC 에서 이모지를 바꿔 저장할 때 호출.
+ *      * `syncStickerEmojiDrift()` · `reconcileStickerEmojisInDay(day)` — 이미 어긋난 과거 슬롯
+ *        (`ref.emoji !== 정본 def.emoji`)을 정본 key 기준으로 한 번 맞추는 동기화 패스.
+ *      · 모두 예외를 삼킨다 — PBSC 저장·타임시트 열기를 절대 막지 않는다.
  */
 import {
   getUserRoot,
@@ -19,15 +33,25 @@ import {
   pushObjectiveToFirestore,
   putObjective,
 } from './bscStore';
-import { listTimesheetDays } from './timesheetStore';
-import { buildStickerEventsFromSlots, computeStickerRollups, type StickerSlotSource } from './stickerEngine';
+import { listTimesheetDays, saveTimesheetSlot } from './timesheetStore';
+import {
+  buildStickerEventsFromSlots,
+  buildStickerRegistry,
+  computeStickerRollups,
+  resolveStickerEmoji,
+  type StickerRegistry,
+  type StickerSlotSource,
+} from './stickerEngine';
+import { isLexicalSerializedJson, serializePlainToLexicalJson } from './lexicalPlain';
 import {
   buildStickerId,
   normalizeStickerDefinition,
   type StickerDefinition,
+  type StickerRef,
   type StickerRollup,
 } from '../types/sticker';
-import type { BscObjective } from '../types/bsc';
+import type { BscContainer, BscObjective } from '../types/bsc';
+import type { TimesheetDay } from '../types/timesheet';
 
 export interface StickerSyncResult {
   synced: boolean;
@@ -46,6 +70,81 @@ function definitionOfObjective(obj: BscObjective): StickerDefinition | null {
     id,
     ownerRef: { periodKey: obj.periodKey, objectiveId: obj.id },
   });
+}
+
+/* ── 기준년도(기간) 필터 — PR #144 ─────────────────────────────────────── */
+
+export interface PeriodDateRange {
+  /** 'YYYY-MM-DD' 포함 시작일 */
+  startDate: string;
+  /** 'YYYY-MM-DD' 포함 종료일 */
+  endDate: string;
+}
+
+/** 기간 범위의 원천 — 문자열 `periodKey` 또는 `startDate`·`endDate` 를 가진 컨테이너/레코드 */
+export interface PeriodRangeSource {
+  periodKey?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_KEY_RE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** `periodKey` → 기간 범위. `YYYY` · `YYYY-MM` · `YYYY-MM-DD` 지원, 그 밖은 null. */
+export function periodKeyToDateRange(periodKey: unknown): PeriodDateRange | null {
+  if (typeof periodKey !== 'string') return null;
+  const key = periodKey.trim();
+  const yearOnly = /^(\d{4})$/.exec(key);
+  if (yearOnly) {
+    const startDate = `${key}-01-01`;
+    const endDate = `${key}-12-31`;
+    if (!isValidDateKey(startDate) || !isValidDateKey(endDate)) return null;
+    return { startDate, endDate };
+  }
+  const yearMonth = /^(\d{4})-(\d{2})$/.exec(key);
+  if (yearMonth) {
+    const year = Number(yearMonth[1]);
+    const month = Number(yearMonth[2]);
+    if (month < 1 || month > 12) return null;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const startDate = `${yearMonth[1]}-${yearMonth[2]}-01`;
+    const endDate = `${yearMonth[1]}-${yearMonth[2]}-${String(lastDay).padStart(2, '0')}`;
+    if (!isValidDateKey(startDate) || !isValidDateKey(endDate)) return null;
+    return { startDate, endDate };
+  }
+  if (isValidDateKey(key)) return { startDate: key, endDate: key };
+  return null;
+}
+
+/**
+ * 컨테이너(또는 `periodKey`) → 그 컨테이너가 다루는 기간 범위(포함 양끝).
+ *  · `startDate`·`endDate` 가 유효한 날짜면 그것을 우선한다(한쪽만 있으면 나머지만 `periodKey` 로 보충).
+ *  · 없으면 `periodKey` 를 해석한다 — `YYYY` → `YYYY-01-01 ~ YYYY-12-31`, `YYYY-MM` → 그 달 1일~말일.
+ *  · 해석할 수 없거나 `startDate > endDate` 이면 null.
+ */
+export function resolvePeriodDateRange(source: unknown): PeriodDateRange | null {
+  if (typeof source === 'string') return periodKeyToDateRange(source);
+  if (!source || typeof source !== 'object') return null;
+  const rec = source as PeriodRangeSource;
+  const derived = periodKeyToDateRange(rec.periodKey);
+  const startDate = isValidDateKey(rec.startDate) ? rec.startDate : derived?.startDate ?? '';
+  const endDate = isValidDateKey(rec.endDate) ? rec.endDate : derived?.endDate ?? '';
+  if (!isValidDateKey(startDate) || !isValidDateKey(endDate)) return null;
+  if (startDate > endDate) return null;
+  return { startDate, endDate };
+}
+
+/** `dateKey` 가 기간 범위 안(양끝 포함)인지. 범위를 해석 못 했으면(null) 거르지 않는다(하위 호환). */
+export function isDateKeyInPeriodRange(dateKey: string, range: PeriodDateRange | null | undefined): boolean {
+  if (!range) return true;
+  if (typeof dateKey !== 'string') return false;
+  return dateKey >= range.startDate && dateKey <= range.endDate;
 }
 
 /** 현재 활성 컨테이너의 켜진 스티커 정의 목록 — 없으면 `[]` (예외 없음) */
@@ -77,10 +176,15 @@ export async function listActiveStickers(): Promise<StickerDefinition[]> {
 /**
  * 타임시트 슬롯의 스티커 집계를 PBSC 목표 `currentValue` 로 동기화한다.
  * 슬롯 상태(`done`)·`stickerRefs` 가 바뀌거나 슬롯이 지워질 때마다 다시 부르면 자동으로 반영·차감된다.
+ * PR #144 — 목표별 `periodKey` 기간 범위 밖의 날짜 기록은 집계에서 제외한다(연도 혼합 차단).
  */
 export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
   try {
-    const [objectives, days] = await Promise.all([listObjectives(), listTimesheetDays()]);
+    const [objectives, containers, days] = await Promise.all([
+      listObjectives(),
+      listContainers().catch(() => [] as BscContainer[]),
+      listTimesheetDays(),
+    ]);
     const slotSources: StickerSlotSource[] = [];
     for (const day of days) {
       for (const slot of day.slots) {
@@ -92,17 +196,32 @@ export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
         });
       }
     }
-    const events = buildStickerEventsFromSlots(slotSources);
+
+    const containerByKey = new Map<string, BscContainer>();
+    for (const c of containers ?? []) {
+      if (c && typeof c.periodKey === 'string' && c.periodKey) containerByKey.set(c.periodKey, c);
+    }
 
     const defs: StickerDefinition[] = [];
     const objectiveBySticker = new Map<string, BscObjective>();
+    /** stickerId → 그 목표가 속한 컨테이너의 기간 범위(null = 해석 불가 → 거르지 않음) */
+    const rangeBySticker = new Map<string, PeriodDateRange | null>();
     for (const obj of objectives) {
       const def = definitionOfObjective(obj);
       if (!def) continue;
       if (objectiveBySticker.has(def.id)) continue;
       defs.push(def);
       objectiveBySticker.set(def.id, obj);
+      const periodKey = def.ownerRef.periodKey;
+      rangeBySticker.set(
+        def.id,
+        resolvePeriodDateRange(containerByKey.get(periodKey) ?? periodKey),
+      );
     }
+
+    const events = buildStickerEventsFromSlots(slotSources).filter((ev) =>
+      isDateKeyInPeriodRange(ev.ref.dateKey, rangeBySticker.get(ev.ref.stickerId) ?? null),
+    );
 
     const rollups = computeStickerRollups(defs, events);
     let updated = 0;
@@ -128,5 +247,331 @@ export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
       rollups: {},
       reason: err instanceof Error ? err.message : 'error',
     };
+  }
+}
+
+/* ── 스티커 이모지 key 동기화 — PR #144 ───────────────────────────────── */
+
+/** 슬롯에서 이모지 동기화에 쓰는 최소 필드 */
+export interface StickerSlotEmojiSource {
+  plainText?: string | null;
+  lexicalJson?: string | null;
+  stickerRefs?: readonly StickerRef[] | null;
+}
+
+export interface StickerEmojiSlotPatch {
+  plainText: string;
+  lexicalJson: string;
+  stickerRefs: StickerRef[];
+  /** 본문 텍스트(`plainText` 또는 `lexicalJson`)가 바뀌었는지 */
+  textChanged: boolean;
+  /** `stickerRefs[].emoji` 스냅샷이 바뀌었는지 */
+  snapshotChanged: boolean;
+}
+
+export interface StickerEmojiSyncResult {
+  synced: boolean;
+  /** 검사한 슬롯 수 */
+  scannedSlots: number;
+  /** 다시 저장한 슬롯 수 */
+  updatedSlots: number;
+  reason?: string;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** 텍스트 안의 옛 이모지 토큰들을 한 번에(캐스케이드 없이) 새 이모지로 치환한다. */
+function replaceEmojiTokens(text: string, tokens: readonly string[], nextEmoji: string): string {
+  if (!text || tokens.length === 0) return text;
+  const sorted = tokens.slice().sort((a, b) => b.length - a.length);
+  const pattern = sorted.map(escapeRegExp).join('|');
+  if (!pattern) return text;
+  return text.replace(new RegExp(pattern, 'g'), () => nextEmoji);
+}
+
+function replaceEmojiInLexicalNode(node: unknown, tokens: readonly string[], nextEmoji: string): boolean {
+  let changed = false;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      if (replaceEmojiInLexicalNode(child, tokens, nextEmoji)) changed = true;
+    }
+    return changed;
+  }
+  if (!node || typeof node !== 'object') return false;
+  const rec = node as Record<string, unknown>;
+  if (rec.type === 'text' && typeof rec.text === 'string') {
+    const replaced = replaceEmojiTokens(rec.text, tokens, nextEmoji);
+    if (replaced !== rec.text) {
+      rec.text = replaced;
+      changed = true;
+    }
+  }
+  if (Array.isArray(rec.children)) {
+    if (replaceEmojiInLexicalNode(rec.children, tokens, nextEmoji)) changed = true;
+  }
+  /* `{ root: {...} }` 래퍼도 같은 규칙으로 내려간다 */
+  if (rec.root && typeof rec.root === 'object') {
+    if (replaceEmojiInLexicalNode(rec.root, tokens, nextEmoji)) changed = true;
+  }
+  return changed;
+}
+
+/** Lexical 직렬화 JSON 의 텍스트 노드에서만 옛 이모지를 치환한다. Lexical JSON 이 아니면 null. */
+function replaceEmojiInLexicalJson(json: string, tokens: readonly string[], nextEmoji: string): string | null {
+  if (typeof json !== 'string' || !isLexicalSerializedJson(json)) return null;
+  try {
+    const parsed: unknown = JSON.parse(json);
+    const changed = replaceEmojiInLexicalNode(parsed, tokens, nextEmoji);
+    return changed ? JSON.stringify(parsed) : json;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 슬롯 하나에서 정본 key(`stickerId`)를 참조하는 스티커의 이모지를 현재 정본 이모지로 맞춘다(순수).
+ *  · `nextEmoji` = `resolveStickerEmoji(registry, stickerId, fallbackEmoji)` — 레지스트리(key)가 단일 원천,
+ *    레지스트리에 없을 때만 `fallbackEmoji`(저장 중인 새 이모지)를 쓴다.
+ *  · 치환 대상 옛 토큰 = `prevEmoji`(호출자가 알려준 이전 이모지) + 매칭 ref 의 `emoji` 스냅샷.
+ *  · `slot.stickerRefs` 에 그 `stickerId` 가 없으면 아무것도 하지 않는다(null) — 무관한 이모지는 건드리지 않는다.
+ *  · 바뀐 것이 없으면 null. 바뀌면 `{ plainText, lexicalJson, stickerRefs, textChanged, snapshotChanged }`.
+ */
+export function applyStickerEmojiToSlot(
+  slot: StickerSlotEmojiSource | null | undefined,
+  registry: StickerRegistry | null | undefined,
+  stickerId: string,
+  prevEmoji?: string | null,
+  fallbackEmoji?: string | null,
+): StickerEmojiSlotPatch | null {
+  if (!slot || typeof stickerId !== 'string' || !stickerId.trim()) return null;
+  const key = stickerId.trim();
+  const rawRefs: readonly StickerRef[] = Array.isArray(slot.stickerRefs) ? slot.stickerRefs : [];
+  const matchesKey = (ref: StickerRef | null | undefined): boolean =>
+    !!ref && typeof ref === 'object' && typeof ref.stickerId === 'string' && ref.stickerId.trim() === key;
+  const matchingRefs = rawRefs.filter(matchesKey);
+  if (matchingRefs.length === 0) return null;
+
+  const nextEmoji = resolveStickerEmoji(
+    registry,
+    key,
+    (typeof fallbackEmoji === 'string' && fallbackEmoji.trim()) || '⭐',
+  );
+
+  const tokens = new Set<string>();
+  const pushToken = (emoji: unknown) => {
+    if (typeof emoji !== 'string') return;
+    const t = emoji.trim();
+    if (!t || t === nextEmoji) return;
+    tokens.add(t);
+  };
+  pushToken(prevEmoji);
+  for (const ref of matchingRefs) pushToken(ref.emoji);
+  const tokenList = Array.from(tokens);
+
+  const plainText = typeof slot.plainText === 'string' ? slot.plainText : '';
+  const lexicalJson = typeof slot.lexicalJson === 'string' ? slot.lexicalJson : '';
+
+  let nextPlain = plainText;
+  let nextJson = lexicalJson;
+  if (tokenList.length > 0) {
+    nextPlain = replaceEmojiTokens(plainText, tokenList, nextEmoji);
+    if (lexicalJson.trim() !== '') {
+      const replacedJson = replaceEmojiInLexicalJson(lexicalJson, tokenList, nextEmoji);
+      if (replacedJson !== null) nextJson = replacedJson;
+      else if (nextPlain !== plainText) nextJson = serializePlainToLexicalJson(nextPlain);
+    }
+  }
+
+  let snapshotChanged = false;
+  const nextRefs: StickerRef[] = rawRefs.map((ref) => {
+    if (!matchesKey(ref)) return ref;
+    if (ref.emoji === nextEmoji) return ref;
+    snapshotChanged = true;
+    return { ...ref, emoji: nextEmoji, ownerRef: { ...ref.ownerRef } };
+  });
+
+  const textChanged = nextPlain !== plainText || nextJson !== lexicalJson;
+  if (!textChanged && !snapshotChanged) return null;
+  return { plainText: nextPlain, lexicalJson: nextJson, stickerRefs: nextRefs, textChanged, snapshotChanged };
+}
+
+/** 슬롯 하나에서 참조된 모든 정본 key 스티커를 레지스트리 기준으로 한꺼번에 맞춘다(순수). */
+function collectSlotEmojiFix(
+  slot: StickerSlotEmojiSource,
+  registry: StickerRegistry,
+): StickerEmojiSlotPatch | null {
+  const refs: readonly StickerRef[] = Array.isArray(slot.stickerRefs) ? slot.stickerRefs : [];
+  const keys = new Set<string>();
+  for (const ref of refs) {
+    if (ref && typeof ref.stickerId === 'string') {
+      const key = ref.stickerId.trim();
+      if (key && registry.keys.has(key)) keys.add(key);
+    }
+  }
+  if (keys.size === 0) return null;
+  let working: StickerSlotEmojiSource = {
+    plainText: typeof slot.plainText === 'string' ? slot.plainText : '',
+    lexicalJson: typeof slot.lexicalJson === 'string' ? slot.lexicalJson : '',
+    stickerRefs: refs.slice(),
+  };
+  let changed = false;
+  let textChanged = false;
+  let snapshotChanged = false;
+  for (const key of keys) {
+    const patch = applyStickerEmojiToSlot(working, registry, key, null, null);
+    if (!patch) continue;
+    working = {
+      plainText: patch.plainText,
+      lexicalJson: patch.lexicalJson,
+      stickerRefs: patch.stickerRefs,
+    };
+    changed = true;
+    if (patch.textChanged) textChanged = true;
+    if (patch.snapshotChanged) snapshotChanged = true;
+  }
+  if (!changed) return null;
+  return {
+    plainText: working.plainText ?? '',
+    lexicalJson: working.lexicalJson ?? '',
+    stickerRefs: (working.stickerRefs ?? []) as StickerRef[],
+    textChanged,
+    snapshotChanged,
+  };
+}
+
+async function buildObjectiveRegistry(): Promise<StickerRegistry> {
+  const objectives = await listObjectives();
+  const defs: StickerDefinition[] = [];
+  for (const obj of objectives) {
+    const def = definitionOfObjective(obj);
+    if (def) defs.push(def);
+  }
+  return buildStickerRegistry(defs);
+}
+
+async function saveSlotEmojiPatch(
+  dateKey: string,
+  hour: number,
+  patch: StickerEmojiSlotPatch,
+): Promise<void> {
+  await saveTimesheetSlot(dateKey, hour, {
+    plainText: patch.plainText,
+    lexicalJson: patch.lexicalJson,
+    stickerRefs: patch.stickerRefs,
+  });
+}
+
+/**
+ * PBSC 에서 스티커 이모지를 바꿔 저장할 때 호출 — `stickerId` 를 참조하는 모든 타임시트 슬롯의
+ * 본문(`plainText`·`lexicalJson` 텍스트 노드)과 `stickerRefs[].emoji` 스냅샷을 정본 이모지로 바꾼다.
+ *  · `prevEmoji` — 바꾸기 전 이모지(모르면 `''`). `stickerRefs[].emoji` 스냅샷도 옛 토큰으로 함께 본다.
+ *  · `nextEmoji` — 바꾼 뒤 이모지(레지스트리에 그 key 가 있으면 레지스트리의 현재 이모지가 우선).
+ *  · 바뀐 슬롯만 `saveTimesheetSlot` 으로 저장한다. 예외를 던지지 않는다(PBSC 저장을 막지 않음).
+ */
+export async function syncStickerEmojiInTimesheet(
+  stickerId: string,
+  prevEmoji: string,
+  nextEmoji: string,
+): Promise<StickerEmojiSyncResult> {
+  try {
+    if (typeof stickerId !== 'string' || !stickerId.trim()) {
+      return { synced: false, scannedSlots: 0, updatedSlots: 0, reason: 'invalid_sticker_id' };
+    }
+    const key = stickerId.trim();
+    const [registry, days] = await Promise.all([buildObjectiveRegistry(), listTimesheetDays()]);
+    let scannedSlots = 0;
+    let updatedSlots = 0;
+    for (const day of days) {
+      for (const slot of day.slots) {
+        scannedSlots += 1;
+        const patch = applyStickerEmojiToSlot(slot, registry, key, prevEmoji, nextEmoji);
+        if (!patch) continue;
+        try {
+          await saveSlotEmojiPatch(day.dateKey, slot.hour, patch);
+          updatedSlots += 1;
+        } catch {
+          /* 개별 슬롯 저장 실패는 다음 동기화에서 다시 시도된다 */
+        }
+      }
+    }
+    return { synced: true, scannedSlots, updatedSlots };
+  } catch (err) {
+    return {
+      synced: false,
+      scannedSlots: 0,
+      updatedSlots: 0,
+      reason: err instanceof Error ? err.message : 'error',
+    };
+  }
+}
+
+/**
+ * 이미 어긋난 과거 슬롯 정리 — `stickerRefs` 의 `ref.stickerId`(정본 key) → 그 목표의 현재 `def.emoji` 를
+ * 레지스트리로 O(1) 조회해 `ref.emoji` 스냅샷·본문 텍스트를 맞춘다. 모든 날짜·모든 스티커 대상.
+ *  · `BscView` 진입/포커스에서 호출(타임시트 편집 중이 아닐 때 안전).
+ *  · 예외를 던지지 않는다.
+ */
+export async function syncStickerEmojiDrift(): Promise<StickerEmojiSyncResult> {
+  try {
+    const registry = await buildObjectiveRegistry();
+    if (registry.keys.size === 0) return { synced: true, scannedSlots: 0, updatedSlots: 0 };
+    const days = await listTimesheetDays();
+    let scannedSlots = 0;
+    let updatedSlots = 0;
+    for (const day of days) {
+      for (const slot of day.slots) {
+        scannedSlots += 1;
+        const patch = collectSlotEmojiFix(slot, registry);
+        if (!patch) continue;
+        try {
+          await saveSlotEmojiPatch(day.dateKey, slot.hour, patch);
+          updatedSlots += 1;
+        } catch {
+          /* 개별 슬롯 저장 실패는 다음 동기화에서 다시 시도된다 */
+        }
+      }
+    }
+    return { synced: true, scannedSlots, updatedSlots };
+  } catch (err) {
+    return {
+      synced: false,
+      scannedSlots: 0,
+      updatedSlots: 0,
+      reason: err instanceof Error ? err.message : 'error',
+    };
+  }
+}
+
+/**
+ * 타임시트 하루치를 불러온 직후 그 날짜 슬롯만 정본 key 기준으로 맞춘다 — `TimesheetView` 날짜 로드용.
+ *  · 화면 메모리 상태에 넣기 **전에** 저장소까지 고쳐, 편집기가 옛 이모지를 다시 덮어쓰는 경쟁을 막는다.
+ *  · 바뀐 슬롯이 없거나 실패하면 원본 `day` 를 그대로 돌려준다(예외 없음).
+ */
+export async function reconcileStickerEmojisInDay(day: TimesheetDay | null): Promise<TimesheetDay | null> {
+  if (!day || !Array.isArray(day.slots) || day.slots.length === 0) return day;
+  try {
+    const registry = await buildObjectiveRegistry();
+    if (registry.keys.size === 0) return day;
+    let latest: TimesheetDay = day;
+    let changedAny = false;
+    for (const slot of day.slots) {
+      const patch = collectSlotEmojiFix(slot, registry);
+      if (!patch) continue;
+      try {
+        latest = await saveTimesheetSlot(day.dateKey, slot.hour, {
+          plainText: patch.plainText,
+          lexicalJson: patch.lexicalJson,
+          stickerRefs: patch.stickerRefs,
+        });
+        changedAny = true;
+      } catch {
+        /* 개별 슬롯 저장 실패는 다음 열기에서 다시 시도된다 */
+      }
+    }
+    return changedAny ? latest : day;
+  } catch {
+    return day;
   }
 }

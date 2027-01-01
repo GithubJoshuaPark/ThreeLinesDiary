@@ -19,7 +19,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
-import EmojiCategoryPicker, { type EmojiCategory } from '../components/common/EmojiCategoryPicker';
+import EmojiCategoryPicker, {
+  buildEmojiItemMap,
+  type EmojiCategory,
+} from '../components/common/EmojiCategoryPicker';
 import { RECENT_EMOJIS_KEY, RECENT_EMOJIS_MAX } from '../components/common/EmojiPalette';
 import SaveBorderBeam from '../components/SaveBorderBeam';
 import { BSC_STICKER_EMOJI_CATEGORIES } from '../data/bscStickerEmojis';
@@ -46,7 +49,11 @@ import {
 } from '../lib/bscStore';
 import { getBuiltInTemplate, instantiateContainerFromTemplate } from '../lib/bscTemplates';
 import { listBucketItems } from '../lib/bucketStore';
-import { syncBscStickerRollups } from '../lib/bscStickerSync';
+import {
+  syncBscStickerRollups,
+  syncStickerEmojiDrift,
+  syncStickerEmojiInTimesheet,
+} from '../lib/bscStickerSync';
 import {
   STICKER_EMOJI_MAX,
   STICKER_EMOJI_PRESETS,
@@ -118,6 +125,8 @@ interface ObjectiveDraftState {
   /* PR #91 — 범용 스티커 발행 */
   stickerEnabled: boolean;
   stickerEmoji: string;
+  /** PR #144 — 공용 `EmojiCategoryPicker` 정본 key(팔레트에서 고르면 채워지고, 직접 입력·프리셋이면 비운다) */
+  stickerEmojiKey: string;
   stickerLabel: string;
   stickerStepValue: string;
   stickerCapWindow: StickerCapWindow;
@@ -235,6 +244,15 @@ export default function BscView() {
       })),
     [tr],
   );
+  /* PR #144 — 정본 key(`growth.books` 등) → item O(1) 조회 맵(공용 `buildEmojiItemMap`) */
+  const stickerEmojiMap = useMemo(() => buildEmojiItemMap(stickerCategories), [stickerCategories]);
+  const stickerEmojiKeyOf = useCallback(
+    (emoji: string): string => {
+      for (const item of stickerEmojiMap.values()) if (item.emoji === emoji) return item.key || '';
+      return '';
+    },
+    [stickerEmojiMap],
+  );
 
   const [phase, setPhase] = useState<Phase>('checking');
   const [loaded, setLoaded] = useState(false);
@@ -295,6 +313,30 @@ export default function BscView() {
     setReflectionDraft(revs.find((r) => r.quarter === targetQ)?.reflection ?? '');
   }, []);
 
+  /* ── PR #144 — 스티커 동기화 패스(진입 · 포커스 · 원격 병합 뒤) ──
+   *  ① `syncBscStickerRollups` — 기준년도(container 기간) 안의 기록만 집계해 `currentValue` 자동 보정
+   *  ② `syncStickerEmojiDrift` — 정본 key(`stickerId`) → 현재 `def.emoji` 로 과거 어긋난 슬롯 본문 동기화
+   *  → 활성 연도 목표를 다시 읽어 화면의 진행률을 최신값으로 맞춘다. 실패는 모두 삼킨다. */
+  const syncStickersAndReload = useCallback(async (preferredKey?: string | null) => {
+    try {
+      await syncBscStickerRollups();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await syncStickerEmojiDrift();
+    } catch {
+      /* ignore */
+    }
+    const key = preferredKey ?? activeKeyRef.current;
+    if (!key) return;
+    try {
+      setObjectives(await listObjectives(key));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   /* ── 부트: 로컬 즉시 표시 → pullPbscFromFirestore(uid ?? undefined) 원격 병합 반영 ── */
   useEffect(() => {
     if (phase !== 'ready' || !uid) return undefined;
@@ -330,6 +372,7 @@ export default function BscView() {
       const res = await pullPbscFromFirestore(uid ?? undefined);
       if (cancelled) return;
       setSyncState(res);
+      let reloadKey: string | null = null;
       try {
         const [root2, conts2, bks2] = await Promise.all([
           getUserRoot(),
@@ -341,6 +384,7 @@ export default function BscView() {
         setBuckets(bks2);
         if (manualCreateRef.current) return;
         const key2 = pickActiveKey(root2, conts2, activeKeyRef.current);
+        reloadKey = key2;
         if (key2) {
           const q2 = key2 === activeKeyRef.current ? quarterRef.current : defaultQuarterFor(key2);
           setActiveKey(key2);
@@ -354,11 +398,31 @@ export default function BscView() {
       } catch {
         /* 원격 병합 후 재읽기 실패는 무시 — 로컬 표시는 그대로 */
       }
+      if (cancelled) return;
+      /* 원격 병합까지 끝난 뒤 동기화 — 오염된 currentValue·옛 이모지 슬롯을 바로잡고 화면을 다시 읽는다 */
+      await syncStickersAndReload(reloadKey);
     })();
     return () => {
       cancelled = true;
     };
-  }, [phase, uid, loadPeriodData]);
+  }, [phase, uid, loadPeriodData, syncStickersAndReload]);
+
+  /* ── PR #144 — 탭/앱으로 돌아오면(포커스 · visible) 스티커 동기화를 한 번 더 맞춘다 ── */
+  useEffect(() => {
+    if (phase !== 'ready' || !uid) return undefined;
+    const onFocus = () => {
+      void syncStickersAndReload();
+    };
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') void syncStickersAndReload();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [phase, uid, syncStickersAndReload]);
 
   /* ── 한 줄 전략(themeLine) 초안 — 컨테이너가 바뀔 때만 채운다 ── */
   const activeContainer = useMemo(
@@ -536,6 +600,7 @@ export default function BscView() {
       linkedBucketIds: [],
       stickerEnabled: false,
       stickerEmoji: '⭐',
+      stickerEmojiKey: stickerEmojiKeyOf('⭐'),
       stickerLabel: '',
       stickerStepValue: '1',
       stickerCapWindow: 'day',
@@ -562,6 +627,7 @@ export default function BscView() {
       linkedBucketIds: obj.linkedBucketIds.slice(),
       stickerEnabled: !!st && st.enabled === true,
       stickerEmoji: st?.emoji || '⭐',
+      stickerEmojiKey: stickerEmojiKeyOf(st?.emoji || '⭐'),
       stickerLabel: st?.label || '',
       stickerStepValue: st ? String(st.rule.stepValue) : '1',
       stickerCapWindow: st?.rule.capWindow ?? 'day',
@@ -654,6 +720,8 @@ export default function BscView() {
     }
     try {
       setSaving(true);
+      const prevSticker = objModal.id ? objectives.find((o) => o.id === objectiveId)?.sticker : undefined;
+      const prevEmoji = prevSticker?.emoji ?? '';
       const saved = await putObjective({
         id: objectiveId,
         periodKey: activeKey,
@@ -666,6 +734,13 @@ export default function BscView() {
       });
       const res = await pushObjectiveToFirestore(saved, uid ?? undefined);
       setSyncState(res);
+      /* PR #144 — 스티커 이모지를 바꿨으면(또는 꾼 스티커를 다시 켰으면) 타임시트 슬롯 본문·ref 스냅샷을
+       * 정본 key(`stickerId`) 기준으로 맞춘다. 실패해도 PBSC 저장은 절대 막지 않는다. */
+      if (sticker && sticker.enabled) {
+        if (prevEmoji !== sticker.emoji || prevSticker?.enabled !== true) {
+          await syncStickerEmojiInTimesheet(sticker.id, prevEmoji, sticker.emoji).catch(() => undefined);
+        }
+      }
       await syncBscStickerRollups().catch(() => undefined);
       setObjModal(null);
       setObjError('');
@@ -1585,9 +1660,14 @@ export default function BscView() {
                         value={objModal.stickerEmoji}
                         placeholder="⭐"
                         aria-label={tr('bscStickerEmojiLabel', '이모지')}
-                        onChange={(event) =>
-                          setObjModal({ ...objModal, stickerEmoji: event.target.value.slice(0, STICKER_EMOJI_MAX) })
-                        }
+                        onChange={(event) => {
+                          const nextEmoji = event.target.value.slice(0, STICKER_EMOJI_MAX);
+                          setObjModal({
+                            ...objModal,
+                            stickerEmoji: nextEmoji,
+                            stickerEmojiKey: stickerEmojiKeyOf(nextEmoji),
+                          });
+                        }}
                       />
                       <div
                         className="bs-sticker-presets"
@@ -1604,7 +1684,13 @@ export default function BscView() {
                               data-testid={`bsc-sticker-preset-${em}`}
                               data-emoji={em}
                               aria-pressed={active}
-                              onClick={() => setObjModal({ ...objModal, stickerEmoji: em })}
+                              onClick={() =>
+                                setObjModal({
+                                  ...objModal,
+                                  stickerEmoji: em,
+                                  stickerEmojiKey: stickerEmojiKeyOf(em),
+                                })
+                              }
                             >
                               {em}
                             </button>
@@ -1630,6 +1716,7 @@ export default function BscView() {
                       id="bsc-sticker-palette"
                       className="bs-sticker-palette"
                       value={objModal.stickerEmoji}
+                      selectedKey={objModal.stickerEmojiKey || undefined}
                       categories={stickerCategories}
                       labels={{
                         searchPlaceholder: tr('bscStickerSearchPh', '이모지 검색 (예: 독서, 운동, 저축)'),
@@ -1644,8 +1731,10 @@ export default function BscView() {
                       maxEmojiLength={STICKER_EMOJI_MAX}
                       columns={6}
                       testIdPrefix="bsc-sticker"
-                      onSelect={(emoji) => {
-                        setObjModal((prev) => (prev ? { ...prev, stickerEmoji: emoji } : prev));
+                      onSelect={(emoji, item) => {
+                        setObjModal((prev) =>
+                          prev ? { ...prev, stickerEmoji: emoji, stickerEmojiKey: item?.key || '' } : prev,
+                        );
                         setStickerPaletteOpen(false);
                       }}
                     />

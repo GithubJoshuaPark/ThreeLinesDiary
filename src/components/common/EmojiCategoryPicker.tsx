@@ -16,6 +16,11 @@
  *    (호스트의 저장 한도와 안전하게 맞추는 용도 · 미지정 시 제한 없음).
  *  · 내부 상태(activeCategoryId · query)는 컴포넌트가 스스로 관리한다 — 부모 제어 불필요.
  *    언마운트되면 초기화되므로, 팔레트를 닫았다 열 때 검색어가 자연스럽게 비워진다.
+ *  · PR #144 — 정본 key 기반 선택/조회(기존 `emoji` 기반 API 100% 하위 호환):
+ *      - `EmojiCategoryItem.key?` — 항목의 안정적인 고유 key(예: `growth.books`).
+ *      - `selectedKey?` — 주면 `key` 기준으로 활성 하이라이트(없으면 기존처럼 `value` 이모지 비교).
+ *      - `onSelect(emoji, item?)` — 2번째 인자로 정본 `item`(key 포함)을 함께 넘긴다. `(emoji) => void` 호출자 호환.
+ *      - `buildEmojiItemMap(categories)` — `Map<key, item>` O(1) 조회 헬퍼(React 外 의존 0).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -23,6 +28,8 @@ import './EmojiCategoryPicker.css';
 
 export interface EmojiCategoryItem {
   emoji: string;
+  /** PR #144 — 정본 key(안정적인 고유 식별자 · 예: `growth.books`). 없으면 `emoji` 기준으로만 동작한다. */
+  key?: string;
   /** 검색용 키워드(여러 언어 가능) — 이모지 자체도 항상 검색 대상이다 */
   keywords?: readonly string[];
 }
@@ -44,11 +51,14 @@ export interface EmojiCategoryPickerLabels {
 }
 
 export interface EmojiCategoryPickerProps {
-  /** 현재 선택된 이모지 — 활성 하이라이트에 쓴다 */
+  /** 현재 선택된 이모지 — 활성 하이라이트에 쓴다(`selectedKey` 가 없을 때) */
   value?: string;
+  /** PR #144 — 정본 key 로 활성 항목을 고른다(주면 `value` 보다 우선). */
+  selectedKey?: string;
   categories: readonly EmojiCategory[];
   labels?: Partial<EmojiCategoryPickerLabels>;
-  onSelect: (emoji: string) => void;
+  /** PR #144 — 2번째 인자로 선택한 정본 `item`(key·keywords 포함)을 함께 넘긴다. */
+  onSelect: (emoji: string, item?: EmojiCategoryItem) => void;
   /** 제어형 최근 사용 목록(최신이 앞) */
   recentEmojis?: readonly string[];
   /** 제어형 최근 사용 갱신 콜백 */
@@ -78,6 +88,26 @@ const DEFAULT_LABELS: EmojiCategoryPickerLabels = {
   pickerAria: '이모지 팔레트',
   tablistAria: '이모지 카테고리',
 };
+
+/**
+ * 카테고리 목록 → `Map<item.key, EmojiCategoryItem>` O(1) 조회 헬퍼(순수 · React 의존 0).
+ *  · `key` 가 비었거나 문자열이 아닌 항목은 담지 않는다 · 같은 key 는 먼저 나온 항목이 이긴다.
+ */
+export function buildEmojiItemMap(
+  categories: readonly EmojiCategory[] | null | undefined,
+): Map<string, EmojiCategoryItem> {
+  const out = new Map<string, EmojiCategoryItem>();
+  for (const cat of categories ?? []) {
+    if (!cat || !Array.isArray(cat.items)) continue;
+    for (const item of cat.items) {
+      if (!item || typeof item.key !== 'string') continue;
+      const key = item.key.trim();
+      if (!key || out.has(key)) continue;
+      out.set(key, item);
+    }
+  }
+  return out;
+}
 
 function readStoredRecents(key: string, max: number): string[] {
   try {
@@ -109,6 +139,7 @@ function writeStoredRecents(key: string, list: string[]): void {
 
 export default function EmojiCategoryPicker({
   value,
+  selectedKey,
   categories,
   labels,
   onSelect,
@@ -152,6 +183,19 @@ export default function EmojiCategoryPicker({
 
   const activeCategory = categories.find((c) => c.id === activeCategoryId) ?? categories[0];
   const activeItems = activeCategory ? activeCategory.items.filter(isEligible) : [];
+
+  /** PR #144 — 정본 key → item O(1) 조회 · 최근 이모지의 정본 item 복원용 emoji → item 조회 */
+  const itemByKey = useMemo(() => buildEmojiItemMap(categories), [categories]);
+  const itemByEmoji = useMemo(() => {
+    const map = new Map<string, EmojiCategoryItem>();
+    for (const item of itemByKey.values()) {
+      if (typeof item.emoji === 'string' && item.emoji && !map.has(item.emoji)) map.set(item.emoji, item);
+    }
+    return map;
+  }, [itemByKey]);
+  const hasSelectedKey = typeof selectedKey === 'string' && selectedKey.trim() !== '';
+  const isItemActive = (item: EmojiCategoryItem): boolean =>
+    hasSelectedKey ? typeof item.key === 'string' && item.key === selectedKey : value === item.emoji;
 
   const trimmedQuery = query.trim();
   const searching = searchable && trimmedQuery.length > 0;
@@ -198,20 +242,22 @@ export default function EmojiCategoryPicker({
     if (!isEligible(item)) return;
     commitRecent(item.emoji);
     setQuery('');
-    onSelect(item.emoji);
+    onSelect(item.emoji, item);
   };
 
   const gridStyle = { '--ecp-columns': String(Math.max(1, Math.floor(columns) || 6)) } as CSSProperties;
 
   const renderItem = (item: EmojiCategoryItem, testId: string) => {
-    const active = value === item.emoji;
+    const active = isItemActive(item);
+    const itemKey = typeof item.key === 'string' && item.key.trim() ? item.key.trim() : '';
     return (
       <button
-        key={`${testId}:${item.emoji}`}
+        key={`${testId}:${itemKey || item.emoji}`}
         type="button"
         className={`ecp-item${active ? ' is-active' : ''}`}
         data-testid={testId}
         data-emoji={item.emoji}
+        data-key={itemKey || undefined}
         aria-label={item.emoji}
         aria-pressed={active}
         onClick={(event) => {
@@ -299,7 +345,10 @@ export default function EmojiCategoryPicker({
               <span className="ecp-label">{L.recent}</span>
               <div className="ecp-grid" style={gridStyle} role="group" aria-label={L.recent}>
                 {recents.map((em) => {
-                  const active = value === em;
+                  const canonical = itemByEmoji.get(em);
+                  const active = hasSelectedKey
+                    ? !!canonical && !!canonical.key && canonical.key === selectedKey
+                    : value === em;
                   return (
                     <button
                       key={`recent:${em}`}
@@ -307,12 +356,13 @@ export default function EmojiCategoryPicker({
                       className={`ecp-item ecp-recent-item${active ? ' is-active' : ''}`}
                       data-testid={`${testIdPrefix}-recent-item`}
                       data-emoji={em}
+                      data-key={canonical?.key || undefined}
                       aria-label={em}
                       aria-pressed={active}
                       onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        handleSelect({ emoji: em });
+                        handleSelect(canonical ?? { emoji: em });
                       }}
                     >
                       {em}
