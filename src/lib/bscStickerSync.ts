@@ -26,6 +26,13 @@
  *        (`ref.emoji !== 정본 def.emoji`)을 정본 key 기준으로 한 번 맞추는 동기화 패스.
  *      · 모두 예외를 삼킨다 — PBSC 저장·타임시트 열기를 절대 막지 않는다.
  *
+ *  **P0-2 — 파생 쓰기는 정본 `updatedAt` 불가침**:
+ *      · `syncBscStickerRollups` 는 집계 결과(`currentValue` — 파생 값)를 `putObjective`+`pushObjectiveToFirestore`
+ *        (전체 문서 · `updatedAt = now`) 로 쓰지 않는다.
+ *      · `putObjectiveDerived`(로컬 — `updatedAt` 보존) + `pushObjectiveDerivedToFirestore`(`updateDoc` `{ currentValue }` 부분 패치)만 쓴다.
+ *      · 결과: 오프라인 기기가 낡은 사본으로 rollup 을 동기화해도 다른 기기의 제목·목표값·연결 편집을
+ *        LWW(`remote.updatedAt > local.updatedAt`)로 덮어쓰지 않는다 · `updatedAt` 은 사용자 편집 시각만 뜻한다.
+ *
  *  **P0-1 — 같은 글리프를 쓰는 스티커 2개의 교차 오염 차단**:
  *      · 슬롯에 치환 대상 옛 글리프를 함께 참조하는 다른 `stickerId` 가 있으면 본문 글리프 일괄 치환을
  *        건너뛰고(누구의 글리프인지 구분 불가) 이 `stickerId` 의 `ref.emoji` 스냅샷만 정본으로 갱신한다.
@@ -35,8 +42,8 @@ import {
   getUserRoot,
   listContainers,
   listObjectives,
-  pushObjectiveToFirestore,
-  putObjective,
+  pushObjectiveDerivedToFirestore,
+  putObjectiveDerived,
 } from './bscStore';
 import { listTimesheetDays, saveTimesheetSlot } from './timesheetStore';
 import {
@@ -237,9 +244,12 @@ export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
       const total = rollups[def.id]?.totalValue ?? 0;
       if (obj.currentValue === total) continue;
       try {
-        const saved = await putObjective({ id: obj.id, periodKey: obj.periodKey, currentValue: total });
+        /* P0-2 — 파생 값(currentValue)만 갱신: 정본 `updatedAt`·제목·목표값·연결은 건드리지 않는다.
+         * Firestore 도 `updateDoc({ currentValue })` 부분 패치만 보내 다른 기기의 편집을 덮어쓰지 않는다. */
+        const saved = await putObjectiveDerived(obj.id, obj.periodKey, { currentValue: total });
+        if (!saved) continue;
         updated += 1;
-        await pushObjectiveToFirestore(saved).catch(() => undefined);
+        await pushObjectiveDerivedToFirestore(saved.id, saved.periodKey, total).catch(() => undefined);
       } catch {
         /* 개별 목표 저장 실패는 다음 동기화에서 다시 시도된다 */
       }
