@@ -34,6 +34,7 @@
  */
 import {
   BSC_DEFAULT_CYCLE_RULE,
+  BSC_OBJECTIVE_ROLLUP_RULE_VERSION,
   BSC_SCHEMA_VERSION,
   buildBscPerspectiveRegistry,
   buildReviewKey,
@@ -73,6 +74,7 @@ import {
   isBuiltInTemplateId,
 } from './bscTemplates';
 import { normalizeStickerDefinition, type StickerDefinition } from '../types/sticker';
+import { normalizeRuleVersion } from '../types/ruleVersion';
 import { FIREBASE_CDN, FIREBASE_CONFIG } from './firebaseConfig';
 import TldFirebaseAuth from './firebaseAuth';
 
@@ -230,6 +232,9 @@ function normalizeObjectiveRecord(raw: unknown, periodKeyHint?: string): BscObje
   if (sticker) out.sticker = sticker;
   const currentValue = toFiniteNumber(rec.currentValue);
   if (currentValue !== null) out.currentValue = currentValue;
+  /* P1-C — 파생 값 규칙 버전(RuleVersionedProjection): 없으면 레거시(재계산 대상) */
+  const ruleVersion = normalizeRuleVersion(rec.ruleVersion);
+  if (ruleVersion !== null) out.ruleVersion = ruleVersion;
   return out;
 }
 
@@ -257,6 +262,9 @@ function cloneObjective(objective: BscObjective): BscObjective {
   if (objective.sticker) out.sticker = cloneStickerDefinition(objective.sticker);
   if (typeof objective.currentValue === 'number' && Number.isFinite(objective.currentValue)) {
     out.currentValue = objective.currentValue;
+  }
+  if (typeof objective.ruleVersion === 'number' && Number.isFinite(objective.ruleVersion)) {
+    out.ruleVersion = objective.ruleVersion;
   }
   return out;
 }
@@ -1113,6 +1121,10 @@ export async function putObjective(input: BscObjectiveInput): Promise<BscObjecti
     currentValue = prev?.currentValue;
   }
   if (typeof currentValue === 'number') next.currentValue = currentValue;
+  /* P1-C — 파생 값 규칙 버전은 사용자 편집으로 지워지지 않게 보존한다(레거시면 없는 그대로). */
+  if (prev && typeof prev.ruleVersion === 'number' && Number.isFinite(prev.ruleVersion)) {
+    next.ruleVersion = prev.ruleVersion;
+  }
   await backend.putObjective(next);
   return cloneObjective(next);
 }
@@ -1141,6 +1153,8 @@ export async function putObjectiveDerived(
     if (!prev || prev.periodKey !== periodKey) return null;
     const next = cloneObjective(prev);
     next.currentValue = value;
+    /* P1-C — 이 파생 값이 어느 규칙 버전으로 계산됐는지 함께 찍는다(정본 필드는 그대로). */
+    next.ruleVersion = BSC_OBJECTIVE_ROLLUP_RULE_VERSION;
     await backend.putObjective(next);
     return cloneObjective(next);
   } catch {
@@ -1393,6 +1407,10 @@ function buildObjectivePayload(objective: BscObjective): Record<string, unknown>
   /* PR #91 — 선택 필드: 스티커 정의 · 스티커 집계 현재 값 (기존 규칙의 choices 필드 허용 범위 안) */
   if (typeof objective.currentValue === 'number' && Number.isFinite(objective.currentValue)) {
     payload.currentValue = objective.currentValue;
+  }
+  /* P1-C — 파생 값 규칙 버전(전체 문서 저장 시에만 함께 전달 · 부분 패치는 { currentValue } 그대로) */
+  if (typeof objective.ruleVersion === 'number' && Number.isFinite(objective.ruleVersion)) {
+    payload.ruleVersion = objective.ruleVersion;
   }
   if (objective.sticker) {
     payload.sticker = {

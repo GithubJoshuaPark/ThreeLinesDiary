@@ -42,6 +42,11 @@
  *      · 결과: 오프라인 기기가 낡은 사본으로 rollup 을 동기화해도 다른 기기의 제목·목표값·연결 편집을
  *        LWW(`remote.updatedAt > local.updatedAt`)로 덮어쓰지 않는다 · `updatedAt` 은 사용자 편집 시각만 뜻한다.
  *
+ *  **P1-C — RuleVersionedProjection (`ruleVersion` 기반 자동 재계산)**:
+ *      · `putObjectiveDerived` 가 저장하는 파생 값에 현재 규칙 버전(`BSC_OBJECTIVE_ROLLUP_RULE_VERSION`)을 함께 찍는다.
+ *      · `needsBscObjectiveRollupReindex(obj)` 가 참(버전 불일치 · 없는 레거시)이면 값이 같아도 한 번 다시 계산해 저장한다.
+ *      · 같은 버전 + 같은 값이면 저장하지 않는다(멱등) · 재계산 저장은 여전히 `updatedAt`·제목·링크를 건드리지 않는다.
+ *
  *  **P0-1 — 같은 글리프를 쓰는 스티커 2개의 교차 오염 차단**:
  *      · 슬롯에 치환 대상 옛 글리프를 함께 참조하는 다른 `stickerId` 가 있으면 본문 글리프 일괄 치환을
  *        건너뛰고(누구의 글리프인지 구분 불가) 이 `stickerId` 의 `ref.emoji` 스냅샷만 정본으로 갱신한다.
@@ -78,6 +83,7 @@ import {
   type StickerRollup,
 } from '../types/sticker';
 import type { BscContainer, BscObjective } from '../types/bsc';
+import { needsBscObjectiveRollupReindex } from '../types/bsc';
 import type { TimesheetDay } from '../types/timesheet';
 
 export interface StickerSyncResult {
@@ -285,14 +291,22 @@ export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
         continue;
       }
       const total = rollups[def.id]?.totalValue ?? 0;
-      if (obj.currentValue === total) continue;
+      /* P1-C — RuleVersionedProjection: 저장된 파생 값의 규칙 버전이 현재와 다르면(또는 없는 레거시)
+       * 값이 우연히 같아도 한 번 다시 계산해 저장하며 버전을 찍는다. 동버전 + 같은 값이면 스킵(멱등). */
+      const needsReindex = needsBscObjectiveRollupReindex(obj);
+      const valueChanged = obj.currentValue !== total;
+      if (!needsReindex && !valueChanged) continue;
       try {
         /* P0-2 — 파생 값(currentValue)만 갱신: 정본 `updatedAt`·제목·목표값·연결은 건드리지 않는다.
          * Firestore 도 `updateDoc({ currentValue })` 부분 패치만 보내 다른 기기의 편집을 덮어쓰지 않는다. */
         const saved = await putObjectiveDerived(obj.id, obj.periodKey, { currentValue: total });
         if (!saved) continue;
-        updated += 1;
-        await pushObjectiveDerivedToFirestore(saved.id, saved.periodKey, total).catch(() => undefined);
+        /* `updated` 는 기존 의미 그대로 "currentValue 가 바뀌어 저장한 목표 수" —
+         * 버전 스탬프만 다시 찍은 경우(값 동일)는 세지 않고 원격 패치도 보내지 않는다. */
+        if (valueChanged) {
+          updated += 1;
+          await pushObjectiveDerivedToFirestore(saved.id, saved.periodKey, total).catch(() => undefined);
+        }
       } catch {
         /* 개별 목표 저장 실패는 다음 동기화에서 다시 시도된다 */
       }

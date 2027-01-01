@@ -19,6 +19,8 @@ import {
   TIMESHEET_PRIORITY_RANK_MAX,
   TIMESHEET_PRIORITY_RANK_MIN,
   TIMESHEET_STATUS_DEFAULT,
+  TIMESHEET_TOKEN_RULE_VERSION,
+  needsTimesheetTokenReindex,
   type TimesheetDay,
   type TimesheetPriority,
   type TimesheetSearchHit,
@@ -30,6 +32,7 @@ import {
   type TimesheetTokenIndexRecord,
   type TimesheetTokenRef,
 } from '../types/timesheet';
+import { normalizeRuleVersion } from '../types/ruleVersion';
 import { tokenizeNouns } from './nounTokenizer';
 import { normalizeStickerRefs, type StickerRef } from '../types/sticker';
 
@@ -61,6 +64,8 @@ interface TimesheetBackend {
   putDay(day: TimesheetDay, delta: TokenDelta): Promise<void>;
   /** 슬롯이 모두 비어 day 자체를 지울 때 — 토큰 역색인에서도 delta.removed 참조를 지운다 */
   deleteDay(dateKey: string, delta: TokenDelta): Promise<void>;
+  /** P1-C — 재색인: 바뀐 day 들을 저장하고 `tokenIndex` 역색인을 통째로 다시 만든다(IndexedDB 단일 트랜잭션) */
+  reindexDays(days: TimesheetDay[]): Promise<void>;
   getAllTokenRecords(): Promise<TimesheetTokenIndexRecord[]>;
 }
 
@@ -150,12 +155,16 @@ function cloneSlot(slot: TimesheetSlot): TimesheetSlot {
 }
 
 function cloneDay(day: TimesheetDay): TimesheetDay {
-  return {
+  const copy: TimesheetDay = {
     dateKey: day.dateKey,
     slots: day.slots.map(cloneSlot),
     dayTokens: day.dayTokens.slice(),
     updatedAt: day.updatedAt,
   };
+  if (typeof day.ruleVersion === 'number' && Number.isFinite(day.ruleVersion)) {
+    copy.ruleVersion = day.ruleVersion;
+  }
+  return copy;
 }
 
 /** hour 오름차순으로 훑어 일자 전체 고유 명사 토큰(등장 순)을 모은다 */
@@ -235,12 +244,15 @@ function normalizeDayRecord(raw: unknown): TimesheetDay | null {
     slots.push(slot);
   }
   slots.sort((a, b) => a.hour - b.hour);
-  return {
+  const day: TimesheetDay = {
     dateKey: rec.dateKey,
     slots,
     dayTokens: collectDayTokens(slots),
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : EMPTY_ISO,
   };
+  const ruleVersion = normalizeRuleVersion(rec.ruleVersion);
+  if (ruleVersion !== null) day.ruleVersion = ruleVersion;
+  return day;
 }
 
 function buildTokenRecords(days: Iterable<TimesheetDay>): TimesheetTokenIndexRecord[] {
@@ -389,7 +401,18 @@ function createIdbBackend(db: IDBDatabase): TimesheetBackend {
     await done;
   };
 
-  return { kind: 'indexeddb', getDay, getAllDays, putDay, deleteDay, getAllTokenRecords };
+  const reindexDays = async (nextDays: TimesheetDay[]): Promise<void> => {
+    const tx = db.transaction([TIMESHEET_DAYS_STORE, TIMESHEET_TOKEN_STORE], 'readwrite');
+    const done = transactionDone(tx);
+    const dayStore = tx.objectStore(TIMESHEET_DAYS_STORE);
+    const tokenStore = tx.objectStore(TIMESHEET_TOKEN_STORE);
+    for (const day of nextDays) dayStore.put(day);
+    tokenStore.clear();
+    for (const rec of buildTokenRecords(nextDays)) tokenStore.put(rec);
+    await done;
+  };
+
+  return { kind: 'indexeddb', getDay, getAllDays, putDay, deleteDay, reindexDays, getAllTokenRecords };
 }
 
 /* ── 폴백 백엔드 (인메모리 + localStorage 자동 미러) ─────── */
@@ -459,6 +482,12 @@ function createFallbackBackend(): TimesheetBackend {
       days.delete(dateKey);
       persist();
     },
+    async reindexDays(nextDays) {
+      ensureLoaded();
+      days.clear();
+      for (const day of nextDays) days.set(day.dateKey, cloneDay(day));
+      persist();
+    },
     async getAllTokenRecords() {
       ensureLoaded();
       return buildTokenRecords(days.values());
@@ -485,11 +514,85 @@ function getBackend(): Promise<TimesheetBackend> {
   return backendPromise;
 }
 
+/* ── P1-C — RuleVersionedProjection: 명사 토큰 색인 자동 재색인 ── */
+
+/**
+ * 슬롯 `tokens` · `dayTokens` 를 현재 토큰화 규칙으로 다시 계산한 day 사본.
+ *  · `plainText` 에서 `tokenizeNouns` 로 다시 뽑기만 한다 — `plainText` · `lexicalJson` · 상태 · 메타 ·
+ *    `updatedAt`(day · slot 모두) 같은 정본 필드는 하나도 건드리지 않는다.
+ */
+function refreshDayTokens(day: TimesheetDay): TimesheetDay {
+  const slots: TimesheetSlot[] = day.slots.map((slot) => {
+    const copy = cloneSlot(slot);
+    copy.tokens = tokenizeNouns(slot.plainText);
+    return copy;
+  });
+  return {
+    dateKey: day.dateKey,
+    slots,
+    dayTokens: collectDayTokens(slots),
+    updatedAt: day.updatedAt,
+    ruleVersion: TIMESHEET_TOKEN_RULE_VERSION,
+  };
+}
+
+let tokenIndexFreshPromise: Promise<void> | null = null;
+
+/**
+ * 저장된 모든 day 의 `ruleVersion` 을 현재 `TIMESHEET_TOKEN_RULE_VERSION` 과 비교해,
+ * 다르거나 없는 레거시 day 가 있으면 tokens · dayTokens 를 다시 계산하고 `tokenIndex` 를 통째로 재구성한다.
+ *  · 성공한 세션에서는 다시 검사하지 않는다(신선하면 저장 호출 0). 실패는 삼키고 다음 접근에서 다시 시도한다.
+ */
+async function ensureTokenIndexFresh(): Promise<void> {
+  if (!tokenIndexFreshPromise) {
+    tokenIndexFreshPromise = (async () => {
+      const backend = await getBackend();
+      const days = await backend.getAllDays();
+      if (!days.some((day) => needsTimesheetTokenReindex(day))) return;
+      const fresh = days.map((day) =>
+        needsTimesheetTokenReindex(day) ? refreshDayTokens(day) : cloneDay(day),
+      );
+      await backend.reindexDays(fresh);
+    })().catch(() => {
+      tokenIndexFreshPromise = null;
+    });
+  }
+  return tokenIndexFreshPromise;
+}
+
+export interface TimesheetReindexResult {
+  /** 검사한 day 수 */
+  scannedDays: number;
+  /** 규칙 버전이 달라 재계산한 day 수 */
+  reindexedDays: number;
+  /** 다시 만든 tokenIndex 레코드 수 */
+  tokenRecords: number;
+}
+
+/**
+ * 수동 재색인(진단 · 테스트용) — 버전과 무관하게 모든 day 를 현재 규칙으로 다시 계산하고 역색인을 재구성한다.
+ * `updatedAt` 등 정본 필드는 보존한다.
+ */
+export async function reindexTimesheetTokens(): Promise<TimesheetReindexResult> {
+  const backend = await getBackend();
+  const days = await backend.getAllDays();
+  const reindexedDays = days.filter((day) => needsTimesheetTokenReindex(day)).length;
+  const fresh = days.map((day) => refreshDayTokens(day));
+  await backend.reindexDays(fresh);
+  tokenIndexFreshPromise = Promise.resolve();
+  return {
+    scannedDays: days.length,
+    reindexedDays,
+    tokenRecords: buildTokenRecords(fresh).length,
+  };
+}
+
 /* ── 공개 API ─────────────────────────────────────────── */
 
 /** 하루치 타임시트 읽기 — 없으면 null */
 export async function getTimesheetDay(dateKey: string): Promise<TimesheetDay | null> {
   assertDateKey(dateKey);
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   const day = await backend.getDay(dateKey);
   return day ? cloneDay(day) : null;
@@ -509,6 +612,7 @@ export async function saveTimesheetSlot(
 ): Promise<TimesheetDay> {
   assertDateKey(dateKey);
   assertHour(hour);
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   const prevDay = await backend.getDay(dateKey);
   const prevSlots = prevDay ? prevDay.slots : [];
@@ -561,6 +665,7 @@ export async function saveTimesheetSlot(
       slots: nextSlots.map(cloneSlot),
       dayTokens: collectDayTokens(nextSlots),
       updatedAt: now,
+      ruleVersion: TIMESHEET_TOKEN_RULE_VERSION,
     };
     await backend.putDay(nextDay, { removed, added: [] });
     return cloneDay(nextDay);
@@ -590,6 +695,7 @@ export async function saveTimesheetSlot(
     slots: nextSlots,
     dayTokens: collectDayTokens(nextSlots),
     updatedAt: now,
+    ruleVersion: TIMESHEET_TOKEN_RULE_VERSION,
   };
   await backend.putDay(nextDay, {
     removed: removedTokens.map((token) => ({ token, ref: { dateKey, hour } })),
@@ -602,6 +708,7 @@ export async function saveTimesheetSlot(
 export async function deleteTimesheetSlot(dateKey: string, hour: number): Promise<TimesheetDay | null> {
   assertDateKey(dateKey);
   assertHour(hour);
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   const prevDay = await backend.getDay(dateKey);
   if (!prevDay) return null;
@@ -619,6 +726,7 @@ export async function deleteTimesheetSlot(dateKey: string, hour: number): Promis
     slots: nextSlots.map(cloneSlot),
     dayTokens: collectDayTokens(nextSlots),
     updatedAt: new Date().toISOString(),
+    ruleVersion: TIMESHEET_TOKEN_RULE_VERSION,
   };
   await backend.putDay(nextDay, { removed, added: [] });
   return cloneDay(nextDay);
@@ -626,6 +734,7 @@ export async function deleteTimesheetSlot(dateKey: string, hour: number): Promis
 
 /** 기록이 있는 날짜 목록 — 최신순(`dateKey` 내림차순) */
 export async function listTimesheetDates(): Promise<string[]> {
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   const days = await backend.getAllDays();
   return days
@@ -639,6 +748,7 @@ export async function listTimesheetDates(): Promise<string[]> {
  * PR #91 — 스티커 집계(`syncBscStickerRollups`)가 전체 슬롯의 `stickerRefs`·`status` 를 읽을 때 쓴다.
  */
 export async function listTimesheetDays(): Promise<TimesheetDay[]> {
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   const days = await backend.getAllDays();
   return days
@@ -693,6 +803,7 @@ export async function searchTimesheet(query: TimesheetSearchQuery = {}): Promise
   if (priorityFilter !== undefined) assertPriority(priorityFilter);
   if (statusFilter !== undefined) assertStatus(statusFilter);
 
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   let tokenRecords: TimesheetTokenIndexRecord[] | null = null;
   const records = async () => {
@@ -798,6 +909,7 @@ export async function searchTimesheet(query: TimesheetSearchQuery = {}): Promise
 
 /** 역색인 기반 자주 쓰인 명사 토큰 Top N — count 내림차순, 같으면 토큰 알파벳순 */
 export async function getTopTimesheetTokens(limit = 20): Promise<TimesheetTokenCount[]> {
+  await ensureTokenIndexFresh();
   const backend = await getBackend();
   const records = await backend.getAllTokenRecords();
   const max = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 20;

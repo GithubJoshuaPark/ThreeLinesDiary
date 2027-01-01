@@ -11,6 +11,15 @@
  */
 
 import type { TimesheetPriority, TimesheetStatus } from './timesheet';
+import { NOUN_TOKENIZER_RULE_VERSION } from '../lib/nounTokenizer';
+import { isCurrentRuleVersion } from './ruleVersion';
+
+/**
+ * P1-C — 버킷 항목 `tokens` · `tokenIndex` 파생 색인의 규칙 버전(RuleVersionedProjection).
+ *  `title` + `plainText` + S.M.A.R.T. 4개 텍스트 필드의 `tokenizeNouns` 결과는 규칙이 바뀌면 옛 결과가 남는다.
+ *  저장된 항목의 `ruleVersion` 이 다르거나 없는 레거시 데이터는 첫 접근에서 자동 재색인된다.
+ */
+export const BUCKET_TOKEN_RULE_VERSION = NOUN_TOKENIZER_RULE_VERSION;
 
 /** 타임시트 타입 재사용 — 기표 5종 상태 · A/B/C 순위 · 1탭 순환 헬퍼 · 기표 메타 */
 export type { TimesheetPriority, TimesheetStatus } from './timesheet';
@@ -223,6 +232,23 @@ export interface BucketItem {
   updatedAt: number;
   /** `status === 'done'` 으로 전환된 시각(ms epoch), 아니면 null */
   completedAt?: number | null;
+  /**
+   * P1-C — 이 항목의 토큰 색인(`tokens`·`tokenIndex`)을 만든 규칙 버전(RuleVersionedProjection).
+   *  `BUCKET_TOKEN_RULE_VERSION` 과 다르거나 없으면 재색인 대상이다(재색인은 `updatedAt` 을 건드리지 않는다).
+   */
+  ruleVersion?: number;
+}
+
+/** 저장된 항목의 토큰 파생 색인이 현재 규칙 버전인가? */
+export function isBucketTokenRuleVersionCurrent(ruleVersion: unknown): boolean {
+  return isCurrentRuleVersion(ruleVersion, BUCKET_TOKEN_RULE_VERSION);
+}
+
+/** 이 항목의 tokens·tokenIndex 재색인이 필요한가? (ruleVersion 누락 레거시 → true) */
+export function needsBucketTokenReindex(
+  item: Pick<BucketItem, 'ruleVersion'> | null | undefined,
+): boolean {
+  return !isBucketTokenRuleVersionCurrent(item?.ruleVersion);
 }
 
 /** `saveBucketItem` 이 받는 입력 — 기존 항목은 준 필드만 바뀐다. */
