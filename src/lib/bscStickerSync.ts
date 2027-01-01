@@ -9,6 +9,15 @@
  *      `computeStickerRollups` 결과(`totalValue`)를 해당 PBSC 목표의 `currentValue` 로 안전하게 동기화한다.
  *      · 예외를 던지지 않는다 — 실패해도 로컬 타임시트 저장을 막지 않는다.
  *      · 스티커가 켜진(`enabled`) 목표만 갱신한다. 끈 스티커의 `currentValue` 는 건드리지 않는다.
+ *      · **P1-A — 스티커 비활성 동결 정책(일관된 규칙)**:
+ *          - `sticker.enabled === false` 인 목표는 자동 집계를 **멈춘다**(건너뜀 — `skippedDisabled` 로 보고).
+ *            마지막으로 집계된 `currentValue` 는 **보존**한다(0 리셋·삭제 같은 파괴적 동작 없음 — 사용자가
+ *            끄기 전까지 쌓은 기록이 사라지지 않는다). 다시 켜면 타임시트 기록 전체에서 즉시 재계산된다.
+ *          - 수동 입력 값은 `currentValue` 가 아니라 `BscReview.metrics[objectiveId]`(분기 수동 입력)에 따로 저장된다 —
+ *            이 동기화는 `currentValue`(스티커 파생 값)만 다루므로 수동 기록을 절대 0으로 덮지 않는다.
+ *          - `sticker` 레코드 자체가 없는 목표는 이 함수의 대상이 아니다(무엇도 건드리지 않는다).
+ *          - 그려서 “동결된 옛 숫자”를 현재 값으로 오해하지 않도록 `BscView` 가 비활성 스티커 배지에
+ *            `⏸`(일시정지) 표시 + 진행 바 `is-sticker-off` · `data-sticker-off="1"` 스타일을 붙인다.
  *      · `currentValue` 가 이미 같으면 저장하지 않는다(불필요한 쓰기 0).
  *      · Firestore push 결과(`{synced, reason}`)는 로컬 저장을 막지 않도록 삼킨다(비로그인·오프라인 무해).
  *      · **PR #144 — 기준년도(기간) 필터**: 목표마다 자기 `ownerRef.periodKey` 컨테이너의 기간
@@ -76,6 +85,8 @@ export interface StickerSyncResult {
   /** `currentValue` 가 바뀌어 저장한 목표 수 */
   updated: number;
   rollups: Record<string, StickerRollup>;
+  /** P1-A — 비활성(`enabled === false`) 스티커라 자동 집계를 건너뛴(마지막 값 보존) 목표 수 */
+  skippedDisabled?: number;
   reason?: string;
 }
 
@@ -264,10 +275,15 @@ export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
 
     const rollups = computeStickerRollups(defs, events);
     let updated = 0;
+    let skippedDisabled = 0;
     for (const def of defs) {
-      if (!def.enabled) continue;
       const obj = objectiveBySticker.get(def.id);
       if (!obj) continue;
+      /* P1-A — 비활성 스티커: 자동 집계 중지 · 마지막 currentValue 보존(0 리셋 없음). 재활성 시 전체 재계산. */
+      if (!def.enabled) {
+        skippedDisabled += 1;
+        continue;
+      }
       const total = rollups[def.id]?.totalValue ?? 0;
       if (obj.currentValue === total) continue;
       try {
@@ -281,7 +297,7 @@ export async function syncBscStickerRollups(): Promise<StickerSyncResult> {
         /* 개별 목표 저장 실패는 다음 동기화에서 다시 시도된다 */
       }
     }
-    return { synced: true, updated, rollups };
+    return { synced: true, updated, rollups, skippedDisabled };
   } catch (err) {
     return {
       synced: false,

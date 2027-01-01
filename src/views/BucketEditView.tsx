@@ -45,6 +45,7 @@ import type {
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import { deleteBucketItem, getBucketItem, saveBucketItem } from '../lib/bucketStore';
+import { detachBucketLinks } from '../lib/referenceAudit';
 import {
   TIMESHEET_STATUS_META,
   countSmartFilled,
@@ -473,7 +474,10 @@ export default function BucketEditView() {
     }
     setSaving(true);
     try {
-      await deleteBucketItem(bucketId);
+      const removed = await deleteBucketItem(bucketId);
+      /* P1-A — 버킷 삭제 시 이 버킷을 연결한 BSC 목표의 linkedBucketIds 에서 이 id 하나만 멱등 정리
+       * (다른 버킷·목표 필드는 그대로 · 바뀐 목표만 저장 + Firestore 동기화). 실패해도 삭제는 유지된다. */
+      if (removed) await detachBucketLinks(bucketId, { uid: uid ?? undefined }).catch(() => undefined);
       setDeleteArmed(false);
       showToast(t('bucketDeletedToast') || '버킷리스트에서 삭제했어요', { type: 'info' });
       goBucket();
@@ -482,7 +486,7 @@ export default function BucketEditView() {
     } finally {
       setSaving(false);
     }
-  }, [bucketId, saving, deleteArmed, goBucket, showToast, t]);
+  }, [bucketId, saving, deleteArmed, goBucket, showToast, t, uid]);
 
   const headingText = editing
     ? t('bucketEditorEdit') || '버킷리스트 수정'

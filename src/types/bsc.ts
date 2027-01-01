@@ -336,6 +336,8 @@ export interface BscObjective {
    * PR #91 — 스티커 집계 엔진이 동기화하는 현재 값(선택 · 수치 목표의 미니 진행 바)
    * P0-2 — **파생 값**: `putObjectiveDerived` / `pushObjectiveDerivedToFirestore`(`updateDoc` 부분 패치)만 쓴다.
    *        파생 쓰기는 정본 `updatedAt`(사용자 편집 시각 · LWW 기준) 불가침.
+   * P1-A — 스티커 비활성(`sticker.enabled === false`)이면 자동 집계를 멈추고 마지막 파생 값을 **보존**한다
+   *        (0 리셋 없음 · 다시 켜면 전체 재계산). 분기 수동 입력 값은 이 필드가 아니라 `BscReview.metrics[objectiveId]` 에 따로 저장된다.
    */
   currentValue?: number;
 }
