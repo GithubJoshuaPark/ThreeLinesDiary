@@ -732,7 +732,7 @@ export default function DiaryView() {
     done: t('priorityStatusDone') || '✓ 완료',
     doing: t('priorityStatusDoing') || '● 진행 중',
     carry: t('priorityStatusCarry') || '→ 오늘의 세 째 줄: 내일 우선순위로 복사',
-    cancel: t('priorityStatusCancel') || '× 취소',
+    cancel: t('priorityStatusCancel') || '× 수정',
   };
   const priorityMenuAriaLabel = t('priorityMenuAria') || '오늘의 우선순위 상태 선택';
 
@@ -922,7 +922,7 @@ export default function DiaryView() {
       );
     } else if (next === 'doing') showToast(t('priorityToastDoing') || '오늘 우선순위 · ● 진행중으로 바꿨어요', { type: 'info' });
     else if (next === 'carry') showToast(t('priorityToastCarry') || '오늘 우선순위 · → 오늘의 세 째 줄: 내일 우선순위로 복사했어요', { type: 'info' });
-    else if (next === 'cancel') showToast(t('priorityToastCancel') || '오늘 우선순위 · × 취소로 표시했어요', { type: 'error' });
+    else if (next === 'cancel') showToast(t('priorityToastCancel') || '오늘 우선순위 · × 수정으로 표시했어요', { type: 'error' });
     else showToast(t('priorityToastReset') || '오늘 우선순위 · ○ 기본으로 되돌렸어요', { type: 'info' });
     diary.reload();
     if (next === 'cancel') {
