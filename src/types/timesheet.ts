@@ -9,6 +9,16 @@
  * PR #91 — 범용 스티커: 슬롯 선택 필드 `stickerRefs?: StickerRef[]` (없는 기존 레코드 무변경).
  */
 import type { StickerRef } from './sticker';
+import { NOUN_TOKENIZER_RULE_VERSION } from '../lib/nounTokenizer';
+import { isCurrentRuleVersion } from './ruleVersion';
+
+/**
+ * P1-C — 명사 토큰 파생 색인의 규칙 버전(RuleVersionedProjection).
+ *  `TimesheetSlot.tokens` · `TimesheetDay.dayTokens` · `tokenIndex` 역색인은 `tokenizeNouns(plainText)` 로
+ *  언제든 다시 만들 수 있다. 토큰화 규칙이 바뀌면 `NOUN_TOKENIZER_RULE_VERSION` 과 함께 올라가며,
+ *  저장된 day 의 `ruleVersion` 이 다르거나 없는 레거시 데이터는 첫 접근에서 자동 재색인된다.
+ */
+export const TIMESHEET_TOKEN_RULE_VERSION = NOUN_TOKENIZER_RULE_VERSION;
 
 /** 시간대 슬롯 기표 5종 — 1탭 순환 순서: planned → in_progress → done → forwarded → canceled → planned */
 export type TimesheetStatus = 'planned' | 'forwarded' | 'in_progress' | 'done' | 'canceled';
@@ -108,6 +118,23 @@ export interface TimesheetDay {
   dayTokens: string[];
   /** ISO UTC */
   updatedAt: string;
+  /**
+   * P1-C — 이 day 의 토큰 색인(`tokens`·`dayTokens`·역색인)을 만든 규칙 버전(RuleVersionedProjection).
+   *  `TIMESHEET_TOKEN_RULE_VERSION` 과 다르거나 없으면 재색인 대상이다(재색인은 `updatedAt` 을 건드리지 않는다).
+   */
+  ruleVersion?: number;
+}
+
+/** 저장된 day 의 토큰 파생 색인이 현재 규칙 버전인가? */
+export function isTimesheetTokenRuleVersionCurrent(ruleVersion: unknown): boolean {
+  return isCurrentRuleVersion(ruleVersion, TIMESHEET_TOKEN_RULE_VERSION);
+}
+
+/** 이 day 의 tokens·dayTokens·tokenIndex 재색인이 필요한가? (ruleVersion 누락 레거시 → true) */
+export function needsTimesheetTokenReindex(
+  day: Pick<TimesheetDay, 'ruleVersion'> | null | undefined,
+): boolean {
+  return !isTimesheetTokenRuleVersionCurrent(day?.ruleVersion);
 }
 
 /** 검색 질의 — 모든 항목은 선택(AND 결합) */

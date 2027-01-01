@@ -73,6 +73,7 @@ import {
   groupBscObjectivesByPerspective,
   isValidPeriodKey,
   normalizeBscDueDate,
+  resolveObjectiveDisplayValue,
   type BscContainer,
   type BscMeasureType,
   type BscObjective,
@@ -1322,14 +1323,14 @@ export default function BscView() {
                                 obj.target.value > 0 ? (
                                   (() => {
                                     const targetV = obj.target.value as number;
-                                    const cur =
-                                      typeof obj.currentValue === 'number' && Number.isFinite(obj.currentValue)
-                                        ? obj.currentValue
-                                        : 0;
+                                    /* P1-C — 수치 목표 표시 값 단일 해석(스티커 파생 currentValue vs 수동 metrics):
+                                     * 스티커 연결 목표는 스티커 파생 값, 수동 목표는 선택 분기의 metrics 값이 정본이다. */
+                                    const resolved = resolveObjectiveDisplayValue(obj, activeReview);
+                                    const cur = resolved.value ?? 0;
                                     const pct = Math.round((cur / targetV) * 100);
                                     const width = Math.max(0, Math.min(100, pct));
                                     const unitSuffix = obj.target.unit ? ' ' + obj.target.unit : '';
-                                    const stickerPaused = !!obj.sticker && obj.sticker.enabled !== true;
+                                    const stickerPaused = resolved.stickerPaused;
                                     return (
                                       <div
                                         className={`bs-progress${stickerPaused ? ' is-sticker-off' : ''}`}
@@ -1338,6 +1339,9 @@ export default function BscView() {
                                         data-target={targetV}
                                         data-percent={pct}
                                         data-sticker-off={stickerPaused ? '1' : '0'}
+                                        data-value-source={resolved.source}
+                                        data-has-sticker-value={resolved.hasStickerValue ? '1' : '0'}
+                                        data-has-manual-value={resolved.hasManualValue ? '1' : '0'}
                                       >
                                         <div
                                           className="bs-progress-track"
@@ -1436,6 +1440,8 @@ export default function BscView() {
                     {objectives.map((obj) => {
                       const signal = activeReview?.signals?.[obj.id] ?? null;
                       const metricValue = activeReview?.metrics?.[obj.id];
+                      /* P1-C — 표시 해석은 진행 바와 같은 단일 헬퍼(수동 입력 칸 자체는 metrics 를 그대로 편집한다). */
+                      const displayValue = resolveObjectiveDisplayValue(obj, activeReview);
                       const mm = MEASURE_META[obj.measureType];
                       return (
                         <div
@@ -1445,6 +1451,8 @@ export default function BscView() {
                           data-testid={`bsc-review-row-${obj.id}`}
                           data-objective={obj.id}
                           data-measure-type={obj.measureType}
+                          data-value-source={displayValue.source}
+                          data-has-manual-value={displayValue.hasManualValue ? '1' : '0'}
                         >
                           <div className="bs-rev-head">
                             <span className="bs-rev-title">{obj.title || '—'}</span>

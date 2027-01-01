@@ -20,11 +20,20 @@
  *    · `BscObjective.currentValue?: number` — 스티커 집계(`stickerEngine`)가 동기화하는 현재 값
  */
 import type { StickerDefinition } from './sticker';
+import { isCurrentRuleVersion } from './ruleVersion';
 
 export const BSC_SCHEMA_VERSION = 1;
 export const BSC_PERIOD_YEAR_MIN = 1900;
 export const BSC_PERIOD_YEAR_MAX = 2200;
 export const BSC_LINKED_BUCKET_IDS_MAX = 50;
+
+/**
+ * P1-C — 목표 파생 값(`currentValue` = 스티커 rollup) 계산 규칙 버전(RuleVersionedProjection).
+ *  · 이 상수와 저장된 목표의 `ruleVersion` 이 다르거나 `ruleVersion` 이 없는 레거시 레코드는
+ *    다음 `syncBscStickerRollups()` 때 값이 우연히 같아도 한 번 다시 계산해 저장하며 버전을 찍는다.
+ *  · 스티커 rollup 계산 규칙(`stickerEngine` · 기간 필터 등)이 바뀌면 이 값을 올린다(bump).
+ */
+export const BSC_OBJECTIVE_ROLLUP_RULE_VERSION = 1;
 
 /* ── 신호(signal) ─────────────────────────────────────── */
 
@@ -340,6 +349,12 @@ export interface BscObjective {
    *        (0 리셋 없음 · 다시 켜면 전체 재계산). 분기 수동 입력 값은 이 필드가 아니라 `BscReview.metrics[objectiveId]` 에 따로 저장된다.
    */
   currentValue?: number;
+  /**
+   * P1-C — 파생 값(`currentValue`)을 계산한 규칙 버전(RuleVersionedProjection).
+   *  `BSC_OBJECTIVE_ROLLUP_RULE_VERSION` 과 다르거나 없는 레거시 레코드는 자동 재계산 대상이다.
+   *  `putObjectiveDerived` 만 이 값을 현재 버전으로 찍는다(정본 `updatedAt` · 제목 · 링크 불가침).
+   */
+  ruleVersion?: number;
 }
 
 /** `putObjective` 입력 */
@@ -485,6 +500,20 @@ export function auditBscPerspectiveOrphans(
   return out;
 }
 
+/* ── 목표 파생 값 규칙 버전 판정 (P1-C · RuleVersionedProjection) ── */
+
+/** 저장된 목표 `ruleVersion` 이 현재 스티커 rollup 규칙 버전인가? */
+export function isBscObjectiveRollupRuleVersionCurrent(ruleVersion: unknown): boolean {
+  return isCurrentRuleVersion(ruleVersion, BSC_OBJECTIVE_ROLLUP_RULE_VERSION);
+}
+
+/** 이 목표의 `currentValue` 가 규칙 버전 불일치로 재계산 대상인가? (레거시 누락 → true) */
+export function needsBscObjectiveRollupReindex(
+  objective: Pick<BscObjective, 'ruleVersion'> | null | undefined,
+): boolean {
+  return !isBscObjectiveRollupRuleVersionCurrent(objective?.ruleVersion);
+}
+
 /* ── 회고(review) ──────────────────────────────────────── */
 
 /**
@@ -511,6 +540,72 @@ export interface BscReviewInput {
   signals?: Record<string, BscSignal | null>;
   metrics?: Record<string, number | null>;
   reflection?: string;
+}
+
+/* ── 수치 목표 표시 값 단일 해석 (P1-C) ───────────────────
+ *  하나의 수치 목표에 값이 두 곳에 있을 수 있다.
+ *    · `BscObjective.currentValue` — 스티커 집계 파생 값(P) · `putObjectiveDerived` 만 쓴다
+ *    · `BscReview.metrics[objectiveId]` — 분기 점검에서 사용자가 직접 입력한 수동 값(W)
+ *  표시 · 해석은 이 하나의 순수 함수만 쓴다(두 값 모두 읽기만 하고 지우거나 덮어쓰지 않는다).
+ *  정본 우선순위:
+ *    ① 스티커가 연결된 목표(`sticker` 존재) + 유효한 `currentValue` → 스티커 파생 값(자동 집계 정본 · 비활성 동결 포함)
+ *    ② 수동 입력 `BscReview.metrics[objectiveId]` → 수동 값
+ *    ③ 스티커 정의 없이 남은 `currentValue`(레거시 파생) → 그 값
+ *    ④ 둘 다 없음 → null
+ *  값 `0` 은 유효한 값이다(존재 여부는 유한한 수 여부로 판정 — truthy 검사 금지).
+ */
+export type BscObjectiveDisplayValueSource = 'sticker' | 'manual' | 'legacy' | 'none';
+
+export interface BscObjectiveDisplayValue {
+  /** 표시할 값 (없으면 null) */
+  value: number | null;
+  /** 어느 값이 정본으로 채택됐는지 */
+  source: BscObjectiveDisplayValueSource;
+  hasStickerValue: boolean;
+  hasManualValue: boolean;
+  /** `currentValue` 가 규칙 버전 불일치로 재계산 대상인지 */
+  needsReindex: boolean;
+  /** 스티커가 연결돼 있으나 비활성(`enabled === false`)이라 동결된 값인지 */
+  stickerPaused: boolean;
+}
+
+function finiteObjectiveValue(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+}
+
+/**
+ * 수치 목표의 표시 현재 값 단일 해석 — `currentValue` vs `BscReview.metrics[objectiveId]`.
+ *  · 스티커가 연결된 목표는 스티커 파생 값(`currentValue`)이 정본 — 수동 값이 함께 있어도 스티커 값이 이긴다.
+ *  · 스티커가 없으면 수동 값(`metrics`)이 정본 — 스티커 없이 남은 `currentValue` 는 수동 값이 없을 때만 마지막 폴백.
+ *  · 비활성 스티커의 동결 값은 그대로 `sticker` 정본이며 `stickerPaused` 로 표시한다.
+ *  · 입력 객체를 변형하지 않는다(읽기 전용 순수 함수).
+ */
+export function resolveObjectiveDisplayValue(
+  objective: Pick<BscObjective, 'id' | 'sticker' | 'currentValue' | 'ruleVersion'> | null | undefined,
+  review?: Pick<BscReview, 'metrics'> | null,
+): BscObjectiveDisplayValue {
+  const stickerValue = finiteObjectiveValue(objective?.currentValue);
+  const manualRaw =
+    objective && review && review.metrics && typeof review.metrics === 'object'
+      ? review.metrics[objective.id]
+      : undefined;
+  const manualValue = finiteObjectiveValue(manualRaw);
+  const hasStickerValue = stickerValue !== null;
+  const hasManualValue = manualValue !== null;
+  const hasSticker = !!objective?.sticker;
+  const stickerPaused = hasSticker && objective?.sticker?.enabled !== true;
+  const needsReindex = objective ? needsBscObjectiveRollupReindex(objective) : false;
+
+  if (hasSticker && hasStickerValue) {
+    return { value: stickerValue, source: 'sticker', hasStickerValue, hasManualValue, needsReindex, stickerPaused };
+  }
+  if (hasManualValue) {
+    return { value: manualValue, source: 'manual', hasStickerValue, hasManualValue, needsReindex, stickerPaused };
+  }
+  if (hasStickerValue) {
+    return { value: stickerValue, source: 'legacy', hasStickerValue, hasManualValue, needsReindex, stickerPaused };
+  }
+  return { value: null, source: 'none', hasStickerValue, hasManualValue, needsReindex, stickerPaused };
 }
 
 /* ── 검증 · 정규화 유틸 ────────────────────────────────── */

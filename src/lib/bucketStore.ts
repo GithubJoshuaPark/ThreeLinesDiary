@@ -17,11 +17,13 @@
 import {
   BUCKET_SMART_FIELDS,
   BUCKET_SMART_TEXT_FIELDS,
+  BUCKET_TOKEN_RULE_VERSION,
   TIMESHEET_STATUS_DEFAULT,
   createBucketId,
   emptyBucketSmart,
   isBucketTargetTime,
   isBucketTargetYear,
+  needsBucketTokenReindex,
   normalizeTargetTime,
   parseBucketTargetYear,
   type BucketItem,
@@ -38,6 +40,7 @@ import {
 } from '../types/bucket';
 import { tokenizeNouns } from './nounTokenizer';
 import { isLexicalSerializedJson } from './lexicalPlain';
+import { normalizeRuleVersion } from '../types/ruleVersion';
 
 export const BUCKET_DB_NAME = 'tld_bucket_v1';
 export const BUCKET_DB_VERSION = 1;
@@ -55,6 +58,8 @@ interface BucketBackend {
   putItem(item: BucketItem, removedTokenIds: readonly string[], addedTokens: readonly string[]): Promise<void>;
   /** item 삭제 + 그 항목이 가진 토큰 역색인 참조 제거 */
   deleteItem(id: string, tokens: readonly string[]): Promise<void>;
+  /** P1-C — 재색인: 바뀐 item 들을 저장하고 `tokenIndex` 역색인을 통째로 다시 만든다(IndexedDB 단일 트랜잭션) */
+  reindexItems(items: BucketItem[]): Promise<void>;
   getAllTokenRecords(): Promise<BucketTokenIndexRecord[]>;
 }
 
@@ -149,7 +154,7 @@ function cloneSmartLexical(smartLexical: BucketSmartLexical | undefined): Bucket
 }
 
 function cloneBucketItem(item: BucketItem): BucketItem {
-  return {
+  const copy: BucketItem = {
     id: item.id,
     title: item.title,
     plainText: item.plainText,
@@ -164,6 +169,10 @@ function cloneBucketItem(item: BucketItem): BucketItem {
     updatedAt: item.updatedAt,
     completedAt: item.completedAt ?? null,
   };
+  if (typeof item.ruleVersion === 'number' && Number.isFinite(item.ruleVersion)) {
+    copy.ruleVersion = item.ruleVersion;
+  }
+  return copy;
 }
 
 function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
@@ -193,7 +202,7 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
   const updatedAt = toFiniteNumber(rec.updatedAt) ?? createdAt;
   const completedAt = status === 'done' ? toFiniteNumber(rec.completedAt) : null;
 
-  return {
+  const item: BucketItem = {
     id,
     title,
     plainText,
@@ -208,6 +217,10 @@ function normalizeBucketItemRecord(raw: unknown): BucketItem | null {
     updatedAt,
     completedAt,
   };
+  /* P1-C — 파생 값 규칙 버전(RuleVersionedProjection): 없으면 레거시(재색인 대상) */
+  const ruleVersion = normalizeRuleVersion(rec.ruleVersion);
+  if (ruleVersion !== null) item.ruleVersion = ruleVersion;
+  return item;
 }
 
 /** 항목 전체에서 토큰 역색인 레코드 목록을 다시 만든다(폴백 백엔드 · 검증용) */
@@ -362,7 +375,18 @@ function createIdbBackend(db: IDBDatabase): BucketBackend {
     await done;
   };
 
-  return { kind: 'indexeddb', getItem, getAllItems, putItem, deleteItem, getAllTokenRecords };
+  const reindexItems = async (nextItems: BucketItem[]): Promise<void> => {
+    const tx = db.transaction([BUCKET_ITEMS_STORE, BUCKET_TOKEN_STORE], 'readwrite');
+    const done = transactionDone(tx);
+    const itemStore = tx.objectStore(BUCKET_ITEMS_STORE);
+    const tokenStore = tx.objectStore(BUCKET_TOKEN_STORE);
+    for (const item of nextItems) itemStore.put(item);
+    tokenStore.clear();
+    for (const rec of buildTokenRecords(nextItems)) tokenStore.put(rec);
+    await done;
+  };
+
+  return { kind: 'indexeddb', getItem, getAllItems, putItem, deleteItem, reindexItems, getAllTokenRecords };
 }
 
 /* ── 폴백 백엔드 (인메모리 + localStorage 자동 미러) ─────── */
@@ -432,6 +456,12 @@ function createFallbackBackend(): BucketBackend {
       items.delete(id);
       persist();
     },
+    async reindexItems(nextItems) {
+      ensureLoaded();
+      items.clear();
+      for (const item of nextItems) items.set(item.id, cloneBucketItem(item));
+      persist();
+    },
     async getAllTokenRecords() {
       ensureLoaded();
       return buildTokenRecords(items.values());
@@ -458,11 +488,73 @@ function getBackend(): Promise<BucketBackend> {
   return backendPromise;
 }
 
+/* ── P1-C — RuleVersionedProjection: 명사 토큰 색인 자동 재색인 ── */
+
+/** 항목 `tokens` 를 현재 토큰화 규칙으로 다시 계산한 사본 — 정본 필드(`updatedAt` 등)는 그대로 보존한다. */
+function refreshItemTokens(item: BucketItem): BucketItem {
+  const copy = cloneBucketItem(item);
+  copy.tokens = computeBucketTokens(copy.title, copy.plainText, copy.smart);
+  copy.ruleVersion = BUCKET_TOKEN_RULE_VERSION;
+  return copy;
+}
+
+let bucketIndexFreshPromise: Promise<void> | null = null;
+
+/**
+ * 저장된 모든 항목의 `ruleVersion` 을 현재 `BUCKET_TOKEN_RULE_VERSION` 과 비교해,
+ * 다르거나 없는 레거시 항목이 있으면 `tokens` 를 다시 계산하고 `tokenIndex` 를 통째로 재구성한다.
+ *  · 성공한 세션에서는 다시 검사하지 않는다(신선하면 저장 호출 0). 실패는 삼키고 다음 접근에서 다시 시도한다.
+ */
+async function ensureBucketTokenIndexFresh(): Promise<void> {
+  if (!bucketIndexFreshPromise) {
+    bucketIndexFreshPromise = (async () => {
+      const backend = await getBackend();
+      const items = await backend.getAllItems();
+      if (!items.some((item) => needsBucketTokenReindex(item))) return;
+      const fresh = items.map((item) =>
+        needsBucketTokenReindex(item) ? refreshItemTokens(item) : cloneBucketItem(item),
+      );
+      await backend.reindexItems(fresh);
+    })().catch(() => {
+      bucketIndexFreshPromise = null;
+    });
+  }
+  return bucketIndexFreshPromise;
+}
+
+export interface BucketReindexResult {
+  /** 검사한 항목 수 */
+  scannedItems: number;
+  /** 규칙 버전이 달라 재계산한 항목 수 */
+  reindexedItems: number;
+  /** 다시 만든 tokenIndex 레코드 수 */
+  tokenRecords: number;
+}
+
+/**
+ * 수동 재색인(진단 · 테스트용) — 버전과 무관하게 모든 항목을 현재 규칙으로 다시 계산하고 역색인을 재구성한다.
+ * `updatedAt` 등 정본 필드는 보존한다.
+ */
+export async function reindexBucketTokens(): Promise<BucketReindexResult> {
+  const backend = await getBackend();
+  const items = await backend.getAllItems();
+  const reindexedItems = items.filter((item) => needsBucketTokenReindex(item)).length;
+  const fresh = items.map((item) => refreshItemTokens(item));
+  await backend.reindexItems(fresh);
+  bucketIndexFreshPromise = Promise.resolve();
+  return {
+    scannedItems: items.length,
+    reindexedItems,
+    tokenRecords: buildTokenRecords(fresh).length,
+  };
+}
+
 /* ── 공개 API ─────────────────────────────────────────── */
 
 /** 버킷 항목 1건 읽기 — 없으면 null */
 export async function getBucketItem(id: string): Promise<BucketItem | null> {
   if (typeof id !== 'string' || id.trim() === '') return null;
+  await ensureBucketTokenIndexFresh();
   const backend = await getBackend();
   const item = await backend.getItem(id);
   return item ? cloneBucketItem(item) : null;
@@ -482,6 +574,7 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
   if (!input || typeof input !== 'object') {
     throw new TypeError('버킷 항목 입력이 필요합니다');
   }
+  await ensureBucketTokenIndexFresh();
   const backend = await getBackend();
   const rawId = typeof input.id === 'string' ? input.id.trim() : '';
   const id = rawId || createBucketId();
@@ -594,6 +687,7 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
     createdAt,
     updatedAt,
     completedAt,
+    ruleVersion: BUCKET_TOKEN_RULE_VERSION,
   };
   await backend.putItem(next, removedTokens, addedTokens);
   return cloneBucketItem(next);
@@ -602,6 +696,7 @@ export async function saveBucketItem(input: BucketItemInput): Promise<BucketItem
 /** 버킷 항목 삭제 — 지웠으면 true, 없던 id 면 false (`items` + `tokenIndex` 원자 제거) */
 export async function deleteBucketItem(id: string): Promise<boolean> {
   if (typeof id !== 'string' || id.trim() === '') return false;
+  await ensureBucketTokenIndexFresh();
   const backend = await getBackend();
   const prev = await backend.getItem(id);
   if (!prev) return false;
@@ -657,6 +752,7 @@ export async function listBucketItems(filter: BucketListFilter = {}): Promise<Bu
   const query = typeof f.query === 'string' ? f.query.trim() : '';
   const queryTokens = query ? tokenizeNouns(query) : [];
 
+  await ensureBucketTokenIndexFresh();
   const backend = await getBackend();
   let items: BucketItem[];
 
@@ -738,6 +834,7 @@ export async function listBucketItems(filter: BucketListFilter = {}): Promise<Bu
 
 /** 역색인 기반 자주 쓰인 명사 토큰 Top N — count 내림차순, 같으면 토큰 알파벳순 */
 export async function getTopBucketTokens(limit = 20): Promise<BucketTokenCount[]> {
+  await ensureBucketTokenIndexFresh();
   const backend = await getBackend();
   const records = await backend.getAllTokenRecords();
   const max = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 20;
@@ -756,6 +853,7 @@ export async function getTopBucketTokens(limit = 20): Promise<BucketTokenCount[]
  *  · `total`: 항목 전체 건수 (상태 무관)
  */
 export async function countBucketByYear(): Promise<BucketYearSummary> {
+  await ensureBucketTokenIndexFresh();
   const backend = await getBackend();
   const items = await backend.getAllItems();
   const counts = new Map<number, number>();
