@@ -1152,6 +1152,23 @@ html[data-theme="dark"] [data-view="bsc"] .bs-add-chip {
   box-shadow: inset 0 0 0 1px var(--bs-accent);
 }
 
+/* v65 — `…` 더 보기 버튼 + 공용 EmojiCategoryPicker 를 BSC 테마 토큰에 연결 */
+[data-view="bsc"] .bs-sticker-more {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+[data-view="bsc"] .bs-sticker-palette {
+  --ecp-bg: var(--bs-input-bg);
+  --ecp-surface: var(--bs-card-bg);
+  --ecp-border: var(--bs-input-border);
+  --ecp-accent: var(--bs-accent);
+  --ecp-accent-soft: var(--bs-chip-bg);
+  --ecp-text: var(--ink);
+  --ecp-muted: var(--bs-soft-chip-ink);
+  margin-top: 6px;
+}
+
 [data-view="bsc"] .bs-sticker-hint {
   margin: 0;
 }
