@@ -134,6 +134,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         today={diary.today}
         lines={diary.lines}
         flush={diary.flush}
+        reload={diary.reload}
       />
       <FontSelectModal
         open={font.fontOpen}
