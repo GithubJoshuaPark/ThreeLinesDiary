@@ -4,10 +4,17 @@
  *
  *  우선순위
  *    1) 기기 localStorage `{projectId}_i18n_v1` — 동기 로드(0ms 깜빡임 없음)
- *    2) Firebase RTDB `…/i18n/{projectId}` — `/version.json` 조회 → 버전이 다르면 `/{projectId}.json` 전체를 받아
+ *    2) Firebase RTDB `…/i18n/{projectId}` — `/version.json` 조회 → **더 높은 버전일 때만** `/{projectId}.json` 전체를 받아
  *       localStorage 갱신 후 onUpdate(data, meta)
  *    3) RTDB 오프라인/오류/미적재 시 정적 `{projectId}_i18n.json`
  *    4) 내장 기본 사전(builtin) 폴백
+ *
+ *  P1-B — **버전 단조 증가 가드(다운그레이드 방지)**:
+ *    · `remoteVersion > localVersion` 일 때만 새 번들을 수용한다. 같은 버전·구버전 응답은 현재 데이터를 유지한다.
+ *    · 구버전 RTDB 응답·구버전 정적 JSON·구버전 캐시가 신버전 데이터를 덮어쓰지 못하게 하는 단일 관문이
+ *      `shouldAcceptI18nVersion()` 이며, 실제 반영은 `applyPayload()` 한 곳에서만 한다.
+ *    · 버전이 NaN·누락·음수·비숫자면 수용하지 않는다(0 으로 떨어뜨려 덮어쓰지 않는다).
+ *    · 오프라인 초기 로더(캐시 → 내장 → 정적 JSON)는 살아 있는 폴백이므로 그대로 둔다.
  *
  *  브라우저 콘솔 에러를 내지 않는다 — 실패는 status/meta 로만 기록한다.
  */
@@ -56,12 +63,39 @@ export function isValidPayload(p: unknown): p is I18nPayload {
   return isPlainObject(p) && isPlainObject(p.strings) && Object.keys(p.strings as object).length > 0;
 }
 
+/**
+ * i18n 버전 정규화 — 0 이상의 유한한 정수(또는 숫자 문자열)만 인정한다.
+ * NaN · Infinity · 누락(undefined/null/'') · 음수 · 비숫자 문자열은 `null`(판단 불가 = 거부).
+ */
+export function normalizeI18nVersion(value: unknown): number | null {
+  let n: number;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && value.trim() !== '') n = Number(value.trim());
+  else return null;
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
+/**
+ * 단조 증가 버전 가드 — 원격·정적·번들 페이로드가 현재 로컬 데이터를 **덮어써도 되는지** 판정한다.
+ *  · 원격 버전이 NaN · 누락 · 음수 · 비숫자면 거부(0 으로 떨어뜨려 덮어쓰지 않는다).
+ *  · 로컬 데이터가 없으면(`localVersion < 0` 또는 비정상) 유효한 원격 버전을 수용한다.
+ *  · 로컬 데이터가 있으면 `remote > local` 일 때만 수용 — 같은 버전 · 구버전(다운그레이드)은 유지한다.
+ */
+export function shouldAcceptI18nVersion(remoteVersion: unknown, localVersion: unknown): boolean {
+  const remote = normalizeI18nVersion(remoteVersion);
+  if (remote === null) return false;
+  const local = normalizeI18nVersion(localVersion);
+  if (local === null) return true;
+  return remote > local;
+}
+
 export function normalizePayload(p: Partial<I18nPayload>, projectId: string): I18nPayload {
   const strings = isPlainObject(p.strings) ? (p.strings as Record<string, Record<string, string>>) : {};
   const langs = Array.isArray(p.langs) && p.langs.length ? p.langs.slice() : Object.keys(strings);
   return {
     projectId: p.projectId || projectId,
-    version: Number(p.version) || 0,
+    version: normalizeI18nVersion(p.version) ?? 0,
     updatedAt: p.updatedAt || null,
     defaultLang: p.defaultLang || (langs.indexOf('ko') >= 0 ? 'ko' : langs[0] || 'ko'),
     langs,
@@ -187,16 +221,13 @@ export function createRtdbI18n(config: RtdbI18nConfig): RtdbI18nInstance {
 
   function applyPayload(payload: unknown, from?: I18nSource): boolean {
     if (!isValidPayload(payload)) return false;
+    // 누락 · NaN · 음수 버전 payload 는 버전을 비교할 수 없으므로 받지 않는다(P1-B)
+    const nextVersion = normalizeI18nVersion(payload.version);
+    if (nextVersion === null) return false;
+    // 단조 증가 가드 — 같은 버전 · 구버전 · 비정상 버전은 현재 데이터를 덮어쓰지 않는다(다운그레이드 방지)
+    if (data && !shouldAcceptI18nVersion(nextVersion, currentVersion())) return false;
     const next = normalizePayload(payload, projectId);
-    const changed =
-      !data || Number(next.version) !== Number(data.version) || JSON.stringify(next.strings) !== JSON.stringify(data.strings);
-    if (!changed) {
-      if (from && source !== from && source !== 'cache' && data) {
-        source = from;
-        writeCache(cacheKey, data, from);
-      }
-      return false;
-    }
+    next.version = nextVersion;
     data = next;
     source = from || 'static';
     writeCache(cacheKey, next, source);
@@ -209,22 +240,26 @@ export function createRtdbI18n(config: RtdbI18nConfig): RtdbI18nInstance {
     const meta: I18nMeta = { rtdbVersion: null, rtdbStatus: 'skipped', staticStatus: 'skipped' };
     let rtdbReachable = false;
 
-    // 2순위: RTDB `/version.json` — 버전이 다르면 `/i18n/{projectId}.json` 전체를 받는다
+    // 2순위: RTDB `/version.json` — **더 높은 버전일 때만** `/i18n/{projectId}.json` 전체를 받는다
     try {
-      const remoteVersion = (await withTimeout(
+      const rawRemoteVersion = await withTimeout(
         fetchJson(rtdbBase + '/' + projectId + '/version.json', { cache: 'no-store' }),
         timeoutMs,
         'rtdb-version',
-      )) as number | null;
+      );
       rtdbReachable = true;
-      meta.rtdbVersion = remoteVersion;
-      if (remoteVersion === null || remoteVersion === undefined) {
+      if (rawRemoteVersion === null || rawRemoteVersion === undefined) {
+        meta.rtdbVersion = null;
         meta.rtdbStatus = 'missing';
         status = 'rtdb-missing';
       } else {
-        const sameVersion = !!data && Number(remoteVersion) === Number(currentVersion());
-        const primed = source === 'cache' || source === 'rtdb';
-        if (sameVersion && primed) {
+        const remoteVersion = normalizeI18nVersion(rawRemoteVersion);
+        meta.rtdbVersion = remoteVersion;
+        if (remoteVersion === null) {
+          // NaN · 비숫자 · 음수 버전 — 원격 버전으로 판단할 수 없으므로 전체 번들을 받지 않는다
+          meta.rtdbStatus = 'invalid';
+        } else if (data && !shouldAcceptI18nVersion(remoteVersion, currentVersion())) {
+          // 단조 증가 가드 — 같은 버전 · 구버전 원격 응답은 현재 데이터를 유지한다(다운그레이드 방지)
           meta.rtdbStatus = 'unchanged';
           status = 'unchanged';
         } else {
@@ -356,5 +391,12 @@ export function createRtdbI18n(config: RtdbI18nConfig): RtdbI18nInstance {
   return inst;
 }
 
-export const RtdbI18n = { VERSION: '1.0.0', RTDB_BASE, isValidPayload, normalizePayload };
+export const RtdbI18n = {
+  VERSION: '1.1.0',
+  RTDB_BASE,
+  isValidPayload,
+  normalizePayload,
+  normalizeI18nVersion,
+  shouldAcceptI18nVersion,
+};
 export default RtdbI18n;
