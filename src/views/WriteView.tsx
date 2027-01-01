@@ -60,6 +60,8 @@ import type { EssayBodyFormat, EssayImage, EssayPost, EssayVisibility } from '..
  *    보관하고 반딧불이 위치에 컴팩트 이모지 팔레트(`EmojiPalette` · 36개 6열 + 최근 사용 `tld_recent_emojis_v1` 최대 6개)를
  *    띄운다. 이모지 탭 → 스냅샷의 정확한 커서 위치(선택 텍스트는 치환)에 삽입 · 입력란 포커스 + 커서를 이모지 바로 뒤로 ·
  *    최근 사용 갱신 · 팔레트 닫기. Escape · 바깥 클릭 · 닫기(×) → 입력란으로 포커스 복귀.
+ *  · 이모지 창 Bottom Sheet — WriteView 의 이모지 팔레트 두 곳(레거시 반딧불이 팔레트 · Lexical 툴바/빠른 메뉴 `😊`)을
+ *    `variant="sheet"` 하단 고정 시트로 띄운다(딤 백드롭 · 그랩 핸들 · Escape/백드롭/× 닫기 · 이모지 삽입 동일).
  *  · 반딧불이 메뉴 `💾 발행하기` / `💾 수정 저장` (PR #52 · 사용자 추가 요청) — 기존 `submitSave` 검증·저장 흐름을
  *    그대로 호출한다(새 글 → 발행하기 · 고치기 → 수정 저장 · `saving` 중엔 비활성으로 중복 제출 방지).
  *  · 인라인 이미지 삽입 · 크기 조절 · 지연 업로드/삭제 (Step 3 · PR #21):
@@ -1903,6 +1905,7 @@ export default function WriteView() {
                   onFocusChange={setLexicalFocused}
                   typingFxEnabled={typingFxEnabled}
                   onDecorateRequest={openLexicalDecorate}
+                  emojiVariant="sheet"
                   onInsertPhoto={() => {
                     /* PR #85 — 툴바 📷: 클릭 직전에 저장한 커서(`cursorRef`) 자리에 사진 토큰을 넣는다. */
                     pendingInsertRef.current = null;
@@ -2238,6 +2241,7 @@ export default function WriteView() {
         closeLabel={t('close') || '닫기'}
         onSelect={insertEmojiFromPalette}
         onClose={closeEmojiPalette}
+        variant="sheet"
       />
 
       <EmojiPopup
