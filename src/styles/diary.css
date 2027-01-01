@@ -186,7 +186,10 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .face-stage.
   perspective-origin: 50% 45%;
   touch-action: pan-y;}
 :is([data-view="diary"],[data-view="past"]) .glass {position: relative;
-  padding: 20px 22px 18px;
+  /* PR #146 — 풀블리드 리본: 카드 좌우 패딩을 걷어내 리본이 카드 테두리에 딱 붙고,
+   * 본문 줄은 `.line-field` 의 좌우 12px 인셋으로 최대 폭을 쓴다(기존 22px×2=44px → 12px×2=24px).
+   * overflow: hidden 은 쓰지 않는다 — 3D 플립·리플·SaveBorderBeam 간섭 0, 둥근 모서리는 리본 자체 border-radius 로 맞춘다. */
+  padding: 0 0 14px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   backdrop-filter: blur(20px) saturate(140%);
@@ -360,7 +363,9 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-stac
   appearance: none;
   -webkit-appearance: none;
   transition: border-color .2s ease;}
-:is([data-view="diary"],[data-view="past"]) .line-field + .line-field {margin-top: 12px;}
+/* PR #146 — 본문 줄 좌우 12px 인셋(최대 폭) · 리본은 좌우 -12px 로 빠져나가 카드 테두리에 풀블리드로 붙는다 */
+:is([data-view="diary"],[data-view="past"]) .line-field {padding: 0 12px;}
+:is([data-view="diary"],[data-view="past"]) .line-field + .line-field {margin-top: 10px;}
 /* PR #117 — 각 줄 헤더(.line-title-row)를 상단 `오늘의 우선순위` 배너(머리)와 한 벌로 코디되는
  * 상태 연동 유리 리본으로. 톤 변수(--rib-*)는 카드(.glass)가 배너 상태·등급 전략(`src/lib/bannerThemeStrategy.ts`
  * · resolveBannerTheme 의 cssVars)으로 정해 style 로 내려 주고, 줄 헤더는 자기 상태(빈 줄 점선 / 작성 민트)로 소비한다.
@@ -370,13 +375,29 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .riffle-stac
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 34px;
-  margin: 0 0 6px;
-  padding: 6px 8px 6px 12px;
+  /* PR #146 — 풀블리드 + 슬림 리본: 상단·좌우 테두리에 딱 붙는 밴드(좌우 -12px 로 `.line-field` 인셋을 되돌림),
+   * 세 리본 모두 28px 안팎으로 얇게(이전 34px+ → 각 줄에 공간을 내 준다). 좌우 테두리 없음 · 라운드 없음. */
+  min-height: 28px;
+  margin: 0 -12px 4px;
+  padding: 3px 10px 3px 12px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
   background-color: transparent;
   transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;}
+/* PR #146 — 첫 번째 줄의 리본만 카드 상단 둥근 모서리(카드 24px − 테두리 1px = 23px)에 딱 맞춘 캡 모양.
+ * `.glass` 의 첫 자식이 `.line-field`(1번째 줄)임을 DiaryView DOM 순서로 확인(:first-child). */
+:is([data-view="diary"],[data-view="past"]) .line-field:first-child .line-title-row {border-top: 0;
+  border-radius: 23px 23px 0 0;
+  padding-top: 4px;}
+/* PR #146 — 슬림 리본(28px) 안에서도 × 버튼·타임시트 칩은 세로 중앙 정렬 유지 · 터치 영역(::after 44px)은 그대로.
+ * 시각 높이만 22px → 20px 로 줄여 리본이 불룩해지지 않게 한다(내용 20 + 상하 패딩 3+3 + 테두리 → 28px). */
+:is([data-view="diary"],[data-view="past"]) .line-title-row .timesheet-entry-chip {height: 20px;}
+:is([data-view="diary"],[data-view="past"]) .line-title-row .line-clear-btn {width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;}
 :is([data-view="diary"],[data-view="past"]) .line-title-row.is-empty {border-style: dashed;
   border-color: var(--rib-dash, rgba(11, 143, 122, .38));
   background-color: var(--rib-empty-bg, rgba(11, 143, 122, .03));
@@ -1116,7 +1137,9 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-me
 :is([data-view="diary"],[data-view="past"]) .emoji-deco-row {display: flex;
   justify-content: flex-end;
   margin-top: 6px;
-  margin-bottom: -6px;}
+  margin-bottom: 0;
+  /* PR #146 — 카드 패딩 0 이 되어도 ✨ 버튼이 벽에 붙지 않게 본문과 같은 12px 인셋 */
+  padding-right: 12px;}
 :is([data-view="diary"],[data-view="past"]) #emojiDecoBtn {appearance: none;
   -webkit-appearance: none;
   width: 44px;
