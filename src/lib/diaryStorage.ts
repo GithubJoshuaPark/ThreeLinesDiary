@@ -447,6 +447,14 @@ export function collectIndexableDates(): string[] {
 }
 
 /* 전체 내보내기·백업용 목록 — 기존 collectAllEntries 모양 */
+/* P1-A — 백업 누락 수정: 줄 본문만이 아니라 그 날짜의 우선순위 메타(rank · status ·
+ * goalOverride · goalOverrideStatus)까지 함께 내보낸다.
+ *  · `rank`  = `j|dk|rank` (getRank — 저장값이 없으면 기본 'A')
+ *  · `status`= 그 날의 **유효 상태** SSOT `resolveEffectiveGoalStatus(dk)`
+ *    (override 가 있으면 override 상태 · 없으면 원본 `j|dk|status` — P0-4 규칙 그대로 ·
+ *     원본 getStatus 직접 호출 0건 유지로 통계·배너와 같은 상태를 백업한다)
+ *  · `goalOverride` / `goalOverrideStatus` = 값이 있을 때만 포함(없으면 키 생략 — 구형 백업과 같은 모양 유지)
+ *  · 기존 반환 모양 `{ date, label, lines }` 는 그대로 — 필드만 더해진다(하위 호환 100%). */
 export function collectAllEntries(lang: UiLang = 'ko'): DiaryEntry[] {
   const dates: Record<string, Partial<Record<1 | 2 | 3, string>>> = {};
   try {
@@ -469,11 +477,165 @@ export function collectAllEntries(lang: UiLang = 'ko'): DiaryEntry[] {
   return Object.keys(dates)
     .sort()
     .reverse()
-    .map((dk) => ({
-      date: dk,
-      label: formatPastDate(dk, lang),
-      lines: [dates[dk][1] || '', dates[dk][2] || '', dates[dk][3] || ''] as [string, string, string],
-    }));
+    .map((dk) => {
+      const entry: DiaryEntry = {
+        date: dk,
+        label: formatPastDate(dk, lang),
+        lines: [dates[dk][1] || '', dates[dk][2] || '', dates[dk][3] || ''] as [string, string, string],
+        rank: getRank(dk),
+        status: resolveEffectiveGoalStatus(dk),
+      };
+      const override = getGoalOverride(dk);
+      if (override) entry.goalOverride = override;
+      const overrideStatus = getGoalOverrideStatus(dk);
+      if (overrideStatus) entry.goalOverrideStatus = overrideStatus;
+      return entry;
+    });
+}
+
+/* ── P1-A — JSON 백업 복원(import) · 구형 백업 하위 호환 100% ────────────────
+ *  · 입력은 ExportSheet 가 저장하는 백업 JSON 그대로 — `{ exportedAt, count, entries }` 객체 ·
+ *    entries 배열만 있는 객체 · entries 배열 · JSON 문자열 모두 받아들인다.
+ *  · 구형 백업(`{ date, label, lines }` — rank/status/goalOverride 없음)도 에러 없이 100% 복원:
+ *    없는 필드는 **건드리지 않는다**(기존 상태 키를 빈 값으로 덮어쓰지 않음).
+ *  · 잘못된 항목(날짜 형식 오류 · 잘못된 rank/status 값)은 조용히 건너뛴다 — 예외를 던지지 않는다.
+ *  · 쓰기는 기존 세터·키 그대로(`j|dk|1..3` · `setRank` · `setStatus` · `setGoalOverride` ·
+ *    `setGoalOverrideStatus`) — 라이브 바닐라 앱과 100% 같은 저장소 모양.
+ *  · 멱등: 같은 백업을 두 번 복원해도 저장소 최종 상태는 같다. */
+export interface DiaryBackupEntry {
+  /** `YYYY-MM-DD` */
+  date: string;
+  label?: string;
+  lines?: unknown;
+  rank?: unknown;
+  status?: unknown;
+  goalOverride?: unknown;
+  goalOverrideStatus?: unknown;
+}
+
+export interface DiaryBackupParseResult {
+  entries: DiaryBackupEntry[];
+  total: number;
+  invalid: number;
+}
+
+export interface DiaryBackupImportResult {
+  /** 한 개 이상의 필드를 실제로 복원한 날짜 수 */
+  imported: number;
+  /** 복원한 줄 수 */
+  lines: number;
+  rank: number;
+  status: number;
+  goalOverride: number;
+  goalOverrideStatus: number;
+  /** 형식이 맞지 않아 건너뛴 항목 수 */
+  skipped: number;
+  restoredDateKeys: string[];
+}
+
+function isDiaryStatusValue(value: unknown): value is DiaryStatus {
+  return value === '' || value === 'done' || value === 'doing' || value === 'carry' || value === 'cancel';
+}
+
+/** 백업 payload(문자열·객체·배열) → 유효 항목만 추린 목록(순수 · 예외 없음) */
+export function parseDiaryBackup(payload: unknown): DiaryBackupParseResult {
+  let parsed: unknown = payload;
+  if (typeof payload === 'string') {
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      return { entries: [], total: 0, invalid: 1 };
+    }
+  }
+  let list: unknown[] = [];
+  if (Array.isArray(parsed)) list = parsed;
+  else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { entries?: unknown }).entries)) {
+    list = (parsed as { entries: unknown[] }).entries;
+  }
+  const entries: DiaryBackupEntry[] = [];
+  let invalid = 0;
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') {
+      invalid += 1;
+      continue;
+    }
+    const rec = raw as Record<string, unknown>;
+    const date = typeof rec.date === 'string' ? rec.date.trim() : '';
+    if (!isRealDateKey(date)) {
+      invalid += 1;
+      continue;
+    }
+    entries.push({ ...(rec as Partial<DiaryBackupEntry>), date });
+  }
+  return { entries, total: list.length, invalid };
+}
+
+/**
+ * JSON 백업 복원 — `{ entries }` · 배열 · JSON 문자열 모두 허용. 예외를 던지지 않는다.
+ *  · 줄 1~3 : 비어 있지 않은 줄만 `j|dk|n` 으로 복원
+ *  · rank   : 'A'|'B'|'C' 일 때만 `setRank` — 구형 백업(없음)은 건너뜀
+ *  · status : ''|done|doing|carry|cancel 일 때만 `setStatus` — 구형 백업(없음)은 건너뜀
+ *  · goalOverride(비어 있지 않은 문자열) · goalOverrideStatus(유효 상태) — 있을 때만 `setGoalOverride*`
+ */
+export function importDiaryBackup(payload: unknown): DiaryBackupImportResult {
+  const out: DiaryBackupImportResult = {
+    imported: 0,
+    lines: 0,
+    rank: 0,
+    status: 0,
+    goalOverride: 0,
+    goalOverrideStatus: 0,
+    skipped: 0,
+    restoredDateKeys: [],
+  };
+  try {
+    const { entries, invalid } = parseDiaryBackup(payload);
+    out.skipped = invalid;
+    const restored: string[] = [];
+    for (const entry of entries) {
+      const dk = entry.date;
+      let touched = false;
+      const lines = Array.isArray(entry.lines) ? entry.lines : [];
+      for (let n = 1; n <= 3; n++) {
+        const rawLine = lines[n - 1];
+        const value = typeof rawLine === 'string' ? rawLine.trim() : '';
+        if (!value) continue;
+        writeItem(storageKey(dk, n as 1 | 2 | 3), value);
+        out.lines += 1;
+        touched = true;
+      }
+      if (entry.rank === 'A' || entry.rank === 'B' || entry.rank === 'C') {
+        setRank(dk, entry.rank);
+        out.rank += 1;
+        touched = true;
+      }
+      if (isDiaryStatusValue(entry.status)) {
+        setStatus(dk, entry.status);
+        out.status += 1;
+        touched = true;
+      }
+      const overrideText = typeof entry.goalOverride === 'string' ? entry.goalOverride.trim() : '';
+      if (overrideText) {
+        setGoalOverride(dk, overrideText);
+        out.goalOverride += 1;
+        touched = true;
+        if (isDiaryStatusValue(entry.goalOverrideStatus)) {
+          setGoalOverrideStatus(dk, entry.goalOverrideStatus);
+          out.goalOverrideStatus += 1;
+        }
+      }
+      if (!touched) {
+        out.skipped += 1;
+        continue;
+      }
+      out.imported += 1;
+      restored.push(dk);
+    }
+    out.restoredDateKeys = restored;
+    return out;
+  } catch {
+    return out;
+  }
 }
 
 /* Step 2 — 미니 월간 달력 마크 */

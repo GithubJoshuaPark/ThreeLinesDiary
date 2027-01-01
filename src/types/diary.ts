@@ -76,7 +76,16 @@ export type DiaryStatus = '' | 'done' | 'doing' | 'carry' | 'cancel';
 export const DIARY_RANKS: readonly DiaryRank[] = ['A', 'B', 'C'];
 export const DIARY_STATUS_ORDER: readonly DiaryStatus[] = ['', 'done', 'doing', 'carry', 'cancel'];
 
-/** 하루치 일기 — `DiaryEntry.lines` 는 [1번 줄, 2번 줄, 3번 줄] (기존 collectAllEntries 모양). */
+/**
+ * 하루치 일기 — `DiaryEntry.lines` 는 [1번 줄, 2번 줄, 3번 줄] (기존 collectAllEntries 모양).
+ *
+ * P1-A — 전체 백업(JSON)에 그 날짜의 우선순위 메타까지 담는다:
+ *  · `rank` = `j|dk|rank` (기본 A) · `status` = 그 날의 **유효 상태** SSOT `resolveEffectiveGoalStatus(dk)`
+ *    (override 가 있으면 override 상태 · 없으면 원본 `j|dk|status`)
+ *  · `goalOverride` = `j|dk|goalOverride` (그 날 전용 새 목표 · 없으면 생략)
+ *  · `goalOverrideStatus` = `j|dk|goalOverrideStatus` (override 상태 · 없으면 생략)
+ *  구형 백업(필드 없음)도 `importDiaryBackup` 이 그대로 복원한다 — 없는 필드는 건드리지 않는다.
+ */
 export interface DiaryEntry {
   /** `YYYY-MM-DD` */
   date: string;
@@ -85,6 +94,10 @@ export interface DiaryEntry {
   lines: [string, string, string];
   rank?: DiaryRank;
   status?: DiaryStatus;
+  /** P1-A — 그 날 전용 새 목표(우선순위 배너 override) — 없으면 생략 */
+  goalOverride?: string;
+  /** P1-A — override 목표의 상태 — 없으면 생략 */
+  goalOverrideStatus?: DiaryStatus;
 }
 
 /** 지난 일기 목록 항목 — 기존 collectPast 모양 `{ date, lines: { 1?, 2?, 3? } }`. */

@@ -55,7 +55,7 @@ import {
   syncStickerEmojiDrift,
   syncStickerEmojiInTimesheet,
 } from '../lib/bscStickerSync';
-import { countObjectiveStickerRefs, detachStickerRefs } from '../lib/referenceAudit';
+import { countObjectiveStickerRefs, detachStickerRefs, pruneOrphanBucketLinks } from '../lib/referenceAudit';
 import {
   STICKER_EMOJI_MAX,
   STICKER_EMOJI_PRESETS,
@@ -294,6 +294,8 @@ export default function BscView() {
 
   const activeKeyRef = useRef<string | null>(null);
   activeKeyRef.current = activeKey;
+  const uidRef = useRef<string | null>(null);
+  uidRef.current = uid;
   const quarterRef = useRef<BscReviewQuarter>(quarter);
   quarterRef.current = quarter;
   const manualCreateRef = useRef(false);
@@ -332,6 +334,19 @@ export default function BscView() {
       await syncStickerEmojiDrift();
     } catch {
       /* ignore */
+    }
+    /* P1-A — 버킷 목록을 매번 최신 재조회: 다른 탭/창에서 바꾼 버킷 제목·삭제가 BSC 목표 칩에 즉시 반영된다.
+     * 목록 조회에 성공했을 때만 레거시 고아 연결(삭제된 버킷 id)을 멱등 정리한다 — 조회 실패를 빈 목록으로
+     * 오인해 멀쩡한 linkedBucketIds 를 지우지 않도록 catch 에서는 건너린다. */
+    try {
+      const bks = await listBucketItems({});
+      setBuckets(bks);
+      await pruneOrphanBucketLinks(
+        bks.map((b) => b.id),
+        { uid: uidRef.current ?? undefined },
+      ).catch(() => undefined);
+    } catch {
+      /* 버킷 재조회 실패 — 기존 목록 유지 · 링크 정리 안 함 */
     }
     const key = preferredKey ?? activeKeyRef.current;
     if (!key) return;
@@ -1255,15 +1270,32 @@ export default function BscView() {
                                   <span className="bs-chip" data-measure-type={obj.measureType}>
                                     {tr(mm.labelKey, mm.fallback)}
                                   </span>
-                                  {obj.sticker && obj.sticker.enabled ? (
-                                    <span
-                                      className="bs-sticker-badge"
-                                      data-testid={`bsc-sticker-badge-${obj.id}`}
-                                      data-sticker-id={obj.sticker.id}
-                                    >
-                                      <span aria-hidden="true">{obj.sticker.emoji}</span>{' '}
-                                      {obj.sticker.label}
-                                    </span>
+                                  {obj.sticker ? (
+                                    obj.sticker.enabled ? (
+                                      <span
+                                        className="bs-sticker-badge"
+                                        data-testid={`bsc-sticker-badge-${obj.id}`}
+                                        data-sticker-id={obj.sticker.id}
+                                        data-sticker-enabled="1"
+                                      >
+                                        <span aria-hidden="true">{obj.sticker.emoji}</span>{' '}
+                                        {obj.sticker.label}
+                                      </span>
+                                    ) : (
+                                      /* P1-A — 스티커 비활성(enabled=false): 자동 집계 중지·마지막 값 보존을
+                                       * ⏸ 표시로 명시해 동결된 숫자를 현재 값으로 오해하지 않게 한다(재활성 시 전체 재계산). */
+                                      <span
+                                        className="bs-sticker-badge is-off"
+                                        data-testid={`bsc-sticker-badge-${obj.id}`}
+                                        data-sticker-id={obj.sticker.id}
+                                        data-sticker-enabled="0"
+                                        data-sticker-paused="1"
+                                      >
+                                        <span aria-hidden="true">⏸</span>{' '}
+                                        <span aria-hidden="true">{obj.sticker.emoji}</span>{' '}
+                                        {obj.sticker.label}
+                                      </span>
+                                    )
                                   ) : null}
                                   {targetText ? <span className="bs-chip">{targetText}</span> : null}
                                   {linked.length > 0 ? (
@@ -1292,13 +1324,15 @@ export default function BscView() {
                                     const pct = Math.round((cur / targetV) * 100);
                                     const width = Math.max(0, Math.min(100, pct));
                                     const unitSuffix = obj.target.unit ? ' ' + obj.target.unit : '';
+                                    const stickerPaused = !!obj.sticker && obj.sticker.enabled !== true;
                                     return (
                                       <div
-                                        className="bs-progress"
+                                        className={`bs-progress${stickerPaused ? ' is-sticker-off' : ''}`}
                                         data-testid={`bsc-progress-${obj.id}`}
                                         data-current={cur}
                                         data-target={targetV}
                                         data-percent={pct}
+                                        data-sticker-off={stickerPaused ? '1' : '0'}
                                       >
                                         <div
                                           className="bs-progress-track"
@@ -1326,6 +1360,15 @@ export default function BscView() {
                                             .replace('{{target}}', formatNumber(targetV))
                                             .replace('{{unit}}', unitSuffix)
                                             .replace('{{percent}}', String(pct))}
+                                          {stickerPaused ? (
+                                            <span
+                                              className="bs-progress-paused"
+                                              data-testid={`bsc-progress-paused-${obj.id}`}
+                                              aria-hidden="true"
+                                            >
+                                              {' '}⏸
+                                            </span>
+                                          ) : null}
                                         </span>
                                       </div>
                                     );
