@@ -35,19 +35,23 @@
 import {
   BSC_DEFAULT_CYCLE_RULE,
   BSC_SCHEMA_VERSION,
+  buildBscPerspectiveRegistry,
   buildReviewKey,
   createBscId,
   isBscContainerStatus,
   isBscMeasureType,
   isBscReviewQuarter,
   isBscSignal,
+  isKnownBscPerspectiveKey,
   isValidPeriodKey,
   isValidReviewKey,
   normalizeBscCycleRule,
   normalizeBscObjectiveTarget,
   normalizeBscPerspectiveDefs,
+  normalizeBscPerspectiveKey,
   normalizeLinkedBucketIds,
   parseReviewKey,
+  resolveBscPerspectiveKey,
   type BscContainer,
   type BscContainerInput,
   type BscMeasureType,
@@ -1003,6 +1007,10 @@ export async function listObjectives(periodKey?: string): Promise<BscObjective[]
 /**
  * 목표 저장(생성 · 갱신).
  *  · 부모 컨테이너(`periodKey`)가 없으면 `RangeError` · 관점 키(`perspectiveKey`)가 비면 `TypeError`
+ *  · P1-B — 관점 키 검증 가드(LiveRefResolver): 컨테이너 정본 목록(`perspectiveDefs`)에 없는
+ *    미등록 · 옛 키로 **새로** 저장할 때는 정본의 첫 관점으로 폴백한다(고아 관점 생성 0).
+ *    단, 기존 레코드가 이미 같은 미등록 키를 들고 있으면 그대로 보존한다(기존 데이터 무손실 · 수정 가능).
+ *    정본 목록이 비어 있는 컨테이너는 판단 기준이 없으므로 비어 있지 않은 키를 그대로 둔다.
  *  · 새 목표의 `order` 를 생략하면 같은 컨테이너의 마지막 order + 1
  *  · `linkedBucketIds` 는 `normalizeLinkedBucketIds`(공백 제거 · 중복 제거 · 최대 50개)로 정규화
  */
@@ -1021,13 +1029,26 @@ export async function putObjective(input: BscObjectiveInput): Promise<BscObjecti
   const rawId = typeof input.id === 'string' ? input.id.trim() : '';
   const id = rawId || createBscId('obj');
   const prev = await backend.getObjective(id);
-  const perspectiveKey =
+  const requestedPerspectiveKey = normalizeBscPerspectiveKey(
     input.perspectiveKey !== undefined
-      ? String(input.perspectiveKey ?? '').trim()
+      ? String(input.perspectiveKey ?? '')
       : prev
         ? prev.perspectiveKey
-        : '';
-  if (perspectiveKey === '') throw new TypeError('관점 키(perspectiveKey)가 필요합니다');
+        : '',
+  );
+  if (requestedPerspectiveKey === '') throw new TypeError('관점 키(perspectiveKey)가 필요합니다');
+  /* P1-B — 정본(컨테이너 perspectiveDefs)에 없는 미등록 · 옛 키는 첫 관점으로 폴백한다.
+   * 기존 레코드가 같은 미등록 키를 그대로 들고 있으면 보존(수정 시 덮어쓰기 금지). */
+  const perspectiveRegistry = buildBscPerspectiveRegistry(container.perspectiveDefs);
+  let perspectiveKey = requestedPerspectiveKey;
+  if (
+    perspectiveRegistry.size > 0 &&
+    !isKnownBscPerspectiveKey(requestedPerspectiveKey, perspectiveRegistry) &&
+    !(prev && prev.perspectiveKey === requestedPerspectiveKey)
+  ) {
+    perspectiveKey =
+      resolveBscPerspectiveKey(requestedPerspectiveKey, perspectiveRegistry).key ?? requestedPerspectiveKey;
+  }
 
   const measureType: BscMeasureType =
     input.measureType !== undefined ? input.measureType : prev ? prev.measureType : 'signal';
