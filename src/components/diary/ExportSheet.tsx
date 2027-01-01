@@ -1,15 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import ConfirmDialog from '../common/ConfirmDialog';
 import { useApp } from '../../context/AppContext';
-import { addDaysKey, collectAllEntries, dateFromKey, labelOfDate, pad2 } from '../../lib/diaryStorage';
+import {
+  addDaysKey,
+  collectAllEntries,
+  dateFromKey,
+  importDiaryBackup,
+  labelOfDate,
+  pad2,
+  parseDiaryBackup,
+} from '../../lib/diaryStorage';
 import type { DiaryEntry, UiLang } from '../../types/diary';
 
 /**
  * 📤 일기 내보내기 시트 (Step 3 · index.html #exportBackdrop · #calPickBackdrop 이관)
  *
- *  · 📝 전체 텍스트 복사 · 📄 .txt 저장 · 💾 JSON 백업
+ *  · 📝 전체 텍스트 복사 · 📄 .txt 저장 · 💾 JSON 백업 · 📥 JSON 백업 복원(i18n v67 — PR #158 API 연결)
  *  · 📆 내일 캘린더에 넣기 — 3번째 줄(내일의 우선순위)을 내일 08:30–09:00 KST 일정으로
  *      🍎 Apple/기본 캘린더(.ics) · 🗓 Google 캘린더 (서버 전송 0 · 전부 기기 안에서 만든다)
  *  PR #84 — 모든 문구(제목·버튼·설명·토스트·ICS 제목/메모)를 t() 로 연결 (ko/en/ja).
+ *
+ *  📥 JSON 백업 복원 (i18n v67) — 💾 JSON 백업 저장 바로 아래에서 로컬 `.json` 백업을 골라 복원한다.
+ *   1) 파일을 고르면 `parseDiaryBackup` 으로 **선검증만** 한다(아직 저장소에 쓰지 않는다).
+ *   2) 유효 항목 수(및 건너뛴 항목 수)를 공용 `ConfirmDialog` 로 안내하고, 사용자가 확인해야만
+ *      `importDiaryBackup` 을 실행한다(실수 덮어쓰기 방지).
+ *   3) 잘못된 JSON · 빈 백업 · 읽기 실패는 예외 없이 에러 토스트로 안내한다.
+ *   4) 복원이 끝나면 결과 건수 토스트를 띄우고 `reload()` 로 현재 뷰·통계·검색 인덱스를 즉시 갱신한다.
  */
 export interface ExportSheetProps {
   open: boolean;
@@ -18,6 +34,8 @@ export interface ExportSheetProps {
   today: string;
   lines: [string, string, string];
   flush: () => void;
+  /** 복원 완료 후 현재 뷰·통계를 즉시 다시 읽는다 (useDiaryStore.reload) */
+  reload: () => void;
 }
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -169,16 +187,22 @@ function googleCalendarUrl(lines: [string, string, string], sourceDateKey: strin
   return 'https://calendar.google.com/calendar/render?' + params.join('&');
 }
 
-export default function ExportSheet({ open, onClose, activeDateKey, today, lines, flush }: ExportSheetProps) {
-  const { t, lang } = useApp();
+export default function ExportSheet({ open, onClose, activeDateKey, today, lines, flush, reload }: ExportSheetProps) {
+  const { t, lang, showToast } = useApp();
   const [status, setStatus] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickStatus, setPickStatus] = useState('');
+  /** 📥 백업 복원 확인 대기 — 파일에서 읽은 원문과 선검증 결과(유효·건너뜀) */
+  const [pendingImport, setPendingImport] = useState<{ text: string; valid: number; skipped: number } | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) {
       setPickerOpen(false);
       setPickStatus('');
+      setPendingImport(null);
+      setImportBusy(false);
       return undefined;
     }
     setStatus('');
@@ -203,6 +227,65 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
     flush();
     return collectAllEntries(lang);
   };
+
+  /* ── 📥 JSON 백업 복원 — 파일 선택 → 선검증 → ConfirmDialog 확인 → importDiaryBackup ── */
+  const onImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files && input.files[0] ? input.files[0] : null;
+    /* 같은 파일을 다시 골라도 change 가 다시 오도록 초기화 */
+    input.value = '';
+    if (!file) return;
+    file
+      .text()
+      .then((text) => {
+        const parsed = parseDiaryBackup(text);
+        if (!parsed.entries.length) {
+          setPendingImport(null);
+          /* parseDiaryBackup 은 JSON 파싱 실패도 예외 없이 total 0 · invalid 1 로 돌려준다 */
+          const parseFailed = parsed.total === 0 && parsed.invalid > 0;
+          showToast(parseFailed ? t('importInvalidToast') : t('importEmptyToast'), { type: 'error', duration: 4200 });
+          return;
+        }
+        setImportBusy(false);
+        setPendingImport({ text, valid: parsed.entries.length, skipped: parsed.invalid });
+      })
+      .catch(() => {
+        setPendingImport(null);
+        showToast(t('importReadFailToast'), { type: 'error', duration: 4200 });
+      });
+  };
+
+  const confirmImport = () => {
+    const pending = pendingImport;
+    if (!pending || importBusy) return;
+    setImportBusy(true);
+    try {
+      /* 디바운스 대기 중인 입력을 먼저 내려보낸 뒤 복원 — 복원 후 늦게 도착한 입력이 백업 내용을 덮지 않게 */
+      flush();
+      const result = importDiaryBackup(pending.text);
+      reload();
+      setPendingImport(null);
+      if (result.imported > 0) {
+        const doneText = t('importDoneToast', { n: result.imported });
+        setStatus(doneText);
+        showToast(doneText, { type: 'success' });
+      } else {
+        const emptyText = t('importEmptyToast');
+        setStatus(emptyText);
+        showToast(emptyText, { type: 'error', duration: 4200 });
+      }
+    } catch {
+      setPendingImport(null);
+      showToast(t('importFailToast'), { type: 'error', duration: 4200 });
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const importMessage = pendingImport
+    ? t('importConfirmMessage', { n: pendingImport.valid }) +
+      (pendingImport.skipped > 0 ? ' ' + t('importConfirmSkipped', { skipped: pendingImport.skipped }) : '')
+    : '';
 
   return (
     <>
@@ -301,6 +384,31 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
                   {t('exportJson')}
                 </span>
                 <span className="fs-desc">{t('exportJsonDesc')}</span>
+              </span>
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              id="importJsonFile"
+              data-testid="import-json-input"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={onImportFileChange}
+            />
+            <button
+              type="button"
+              className="fs-item prj-btn"
+              id="importJsonBtn"
+              data-testid="import-json"
+              onClick={() => importInputRef.current?.click()}
+            >
+              <span className="fs-item-main">
+                <span className="fs-sample" style={{ fontSize: 17 }}>
+                  {t('importJson')}
+                </span>
+                <span className="fs-desc">{t('importJsonDesc')}</span>
               </span>
             </button>
             <button
@@ -426,6 +534,21 @@ export default function ExportSheet({ open, onClose, activeDateKey, today, lines
           </p>
         </div>
       </div>
+
+      {/* 📥 JSON 백업 복원 확인 — 유효 항목 수를 보여 주고 확인해야만 importDiaryBackup 실행 */}
+      <ConfirmDialog
+        open={!!pendingImport}
+        title={t('importConfirmTitle')}
+        message={importMessage}
+        confirmLabel={t('importConfirmOk') || '복원하기'}
+        cancelLabel={t('confirmCancel') || '취소'}
+        busy={importBusy}
+        lang={lang}
+        onConfirm={confirmImport}
+        onCancel={() => {
+          if (!importBusy) setPendingImport(null);
+        }}
+      />
     </>
   );
 }

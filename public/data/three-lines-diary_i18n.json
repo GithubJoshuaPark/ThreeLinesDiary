@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 66,
-  "updatedAt": "2027-01-01T18:53:45+09:00",
+  "version": 67,
+  "updatedAt": "2027-01-01T21:51:06+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -902,7 +902,18 @@
       "borderBeamLabel": "테두리 라이트링",
       "borderBeamAria": "테두리 라이트링 켜기/끄기",
       "borderBeamOn": "켜짐",
-      "borderBeamOff": "꺼짐"
+      "borderBeamOff": "꺼짐",
+      "importJson": "📥 JSON 백업 복원 (.json)",
+      "importJsonDesc": "내보낸 백업 파일에서 일기를 되살려요 · 확인 후 복원",
+      "importConfirmTitle": "백업을 복원할까요?",
+      "importConfirmMessage": "유효한 일기 {{n}}일치를 복원해요. 같은 날짜의 줄은 백업 내용으로 바뀌어요.",
+      "importConfirmSkipped": "형식이 맞지 않는 항목 {{skipped}}개는 건너뛰어요.",
+      "importConfirmOk": "복원하기",
+      "importDoneToast": "백업에서 일기 {{n}}일치를 복원했어요 ✓",
+      "importEmptyToast": "복원할 수 있는 일기 항목이 없어요 — 세 줄 일기 백업 파일인지 확인해 주세요.",
+      "importInvalidToast": "백업 파일을 읽지 못했어요 — JSON 형식이 올바르지 않아요.",
+      "importReadFailToast": "파일을 열지 못했어요. 다시 선택해 주세요.",
+      "importFailToast": "백업을 복원하지 못했어요. 잠시 후 다시 시도해 주세요."
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1797,7 +1808,18 @@
       "borderBeamLabel": "Border light ring",
       "borderBeamAria": "Toggle border light ring",
       "borderBeamOn": "On",
-      "borderBeamOff": "Off"
+      "borderBeamOff": "Off",
+      "importJson": "📥 Restore JSON backup (.json)",
+      "importJsonDesc": "Bring your diary back from an exported backup file · asks before restoring",
+      "importConfirmTitle": "Restore this backup?",
+      "importConfirmMessage": "Restore {{n}} valid diary day(s). Lines on the same dates will be replaced with the backup.",
+      "importConfirmSkipped": "{{skipped}} invalid item(s) will be skipped.",
+      "importConfirmOk": "Restore",
+      "importDoneToast": "Restored {{n}} diary day(s) from the backup ✓",
+      "importEmptyToast": "No diary entries to restore — please check that this is a Three Lines Diary backup file.",
+      "importInvalidToast": "Could not read the backup file — the JSON is not valid.",
+      "importReadFailToast": "Could not open the file. Please choose it again.",
+      "importFailToast": "Could not restore the backup. Please try again."
     },
     "ja": {
       "appTitle": "三行",
@@ -2692,7 +2714,18 @@
       "borderBeamLabel": "枠のライトリング",
       "borderBeamAria": "枠のライトリングの切替",
       "borderBeamOn": "オン",
-      "borderBeamOff": "オフ"
+      "borderBeamOff": "オフ",
+      "importJson": "📥 JSONバックアップを復元（.json）",
+      "importJsonDesc": "エクスポートしたバックアップファイルから日記を復元 · 確認後に復元",
+      "importConfirmTitle": "バックアップを復元しますか？",
+      "importConfirmMessage": "有効な日記{{n}}日分を復元します。同じ日付の行はバックアップの内容に置き換わります。",
+      "importConfirmSkipped": "形式が合わない{{skipped}}件はスキップします。",
+      "importConfirmOk": "復元する",
+      "importDoneToast": "バックアップから日記{{n}}日分を復元しました ✓",
+      "importEmptyToast": "復元できる日記の項目がありません — 三行日記のバックアップファイルか確認してください。",
+      "importInvalidToast": "バックアップファイルを読み込めません — JSON形式が正しくありません。",
+      "importReadFailToast": "ファイルを開けませんでした。もう一度選んでください。",
+      "importFailToast": "バックアップを復元できませんでした。しばらくしてからもう一度お試しください。"
     }
   }
 }
