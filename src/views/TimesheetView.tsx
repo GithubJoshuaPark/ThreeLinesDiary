@@ -65,12 +65,17 @@ import '../styles/timesheet.css';
  *      (대기 중인 디바운스 취소 → 로컬 `emptySlot` + Lexical 에디터 key 리셋 → `deleteTimesheetSlot`).
  *      4초 동안 `되돌리기` 토스트를 띄우고, 탭하면 `plainText`·`lexicalJson`·`status`·`priority`·`stickerRefs`
  *      스냅샷을 로컬·에디터·`saveTimesheetSlot` 으로 100% 복원한다. 빈 행은 버튼 자체를 렌더하지 않는다(0px).
+ *  · PR #129: 헤더 재배치 — `저장됨 HH:MM` · `단어 N개` 를 `.ts-head-top` 우측 2줄 초미니 스택(`.ts-head-meta`)으로 옮기고,
+ *      비워진 `.ts-date-nav` 아래 전폭 줄(`.ts-sticker-strip`)에 PBSC 활성 스티커 이모지를 최대 5개(탭 시 Personal BSC 이동),
+ *      활성 스티커가 없으면 `PBSC 목표 Sticker 생성` 링크(i18n v59 `timesheetStickerEmptyLink`)를 보여 준다.
  */
 
 const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
 const DAY_HOURS = Array.from({ length: 18 }, (_, i) => i + 6); // 06..23
 const SAVE_DEBOUNCE_MS = 500;
 const COMPACT_MAX_LENGTH = 500;
+/** PR #129: 타임시트 헤더 하단 스티커 줄에 이모지만 노출하는 최대 개수 */
+const STICKER_STRIP_MAX = 5;
 /** PR #93: 행 비우기 직후 `되돌리기` 토스트가 머무는 시간(ms) */
 const UNDO_TOAST_MS = 4000;
 
@@ -172,6 +177,7 @@ export default function TimesheetView() {
     route,
     navigate,
     goDiary,
+    goBsc,
     openAuth,
     authForced,
     lang,
@@ -234,8 +240,10 @@ export default function TimesheetView() {
   }, []);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [decorateHour, setDecorateHour] = useState<number | null>(null);
-  /** PR #91 — 활성 PBSC 목표 스티커 정의(팔레트 상단 `🧭 목표 스티커` 줄) */
+  /** PR #91 — 활성 PBSC 목표 스티커 정의(팔레트 상단 `🧭 목표 스티커` 줄 · PR #129 헤더 하단 스티커 줄) */
   const [activeStickers, setActiveStickers] = useState<StickerDefinition[]>([]);
+  /** PR #129 — 활성 스티커 목록을 한 번이라도 읽었는지(로딩 중 빈 상태 링크 깜빡임 방지) */
+  const [stickersLoaded, setStickersLoaded] = useState(false);
 
   const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const handleRefs = useRef<Record<number, LexicalForThreeLinesHandle | null>>({});
@@ -399,14 +407,19 @@ export default function TimesheetView() {
   useEffect(() => {
     if (!auth.state.ready || !uid) {
       setActiveStickers([]);
+      setStickersLoaded(false);
       return undefined;
     }
     let cancelled = false;
     listActiveStickers()
       .then((list) => {
-        if (!cancelled) setActiveStickers(list);
+        if (cancelled) return;
+        setActiveStickers(list);
+        setStickersLoaded(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setStickersLoaded(true);
+      });
     syncBscStickerRollups().catch(() => undefined);
     return () => {
       cancelled = true;
@@ -624,6 +637,12 @@ export default function TimesheetView() {
   }, [minDateKey, goDate, triggerFlip]);
 
   const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey), lang), [dateKey, lang]);
+
+  /* ── PR #129: 헤더 스티커 줄 — 탭하면 대기 저장을 흘려보내고 Personal BSC 로 이동 ── */
+  const goStickerPage = useCallback(() => {
+    flushAllPending();
+    goBsc();
+  }, [flushAllPending, goBsc]);
 
   /* ── 기표·우선순위 1탭 순환 — 즉시 저장 ───────────────────────────────── */
   /** PR #86: 기표 5종 1탭 순환 — 저장 직후 DiaryView ‘오늘의 우선순위’와 같은 토스트 톤 + ✓ 완료 팡파레 */
@@ -1219,6 +1238,20 @@ export default function TimesheetView() {
           <span className="ts-head-title" data-testid="timesheet-title" title={titleText}>
             {titleText}
           </span>
+          {/* PR #129 — `저장됨 HH:MM` / `단어 N개` 우측 2줄 초미니 스택 (구분점 `·` 없음) */}
+          <div className="ts-head-meta" data-testid="timesheet-head-meta">
+            <span
+              className="ts-saved"
+              data-testid="timesheet-saved"
+              aria-live="polite"
+              data-saved={savedAt ? '1' : '0'}
+            >
+              {savedAt ? t('timesheetSavedAt', { time: savedAt }) : ''}
+            </span>
+            <span className="ts-token-count" data-testid="timesheet-token-count">
+              {savedAt && dayTokens.length > 0 ? t('timesheetTokenCount', { count: dayTokens.length }) : ''}
+            </span>
+          </div>
         </div>
         <div className="ts-date-nav">
           <button
@@ -1275,16 +1308,51 @@ export default function TimesheetView() {
             <span aria-hidden="true">›</span>
           </button>
         </div>
-        <div className="ts-meta-line">
-          <span className="ts-saved" data-testid="timesheet-saved" aria-live="polite" data-saved={savedAt ? '1' : '0'}>
-            {savedAt ? t('timesheetSavedAt', { time: savedAt }) : ''}
-          </span>
-          {savedAt && dayTokens.length > 0 ? (
-            <span className="ts-token-count" data-testid="timesheet-token-count">
-              · {t('timesheetTokenCount', { count: dayTokens.length })}
-            </span>
-          ) : null}
-        </div>
+        {/* PR #129 — `.ts-date-nav` 아래 전폭 줄: PBSC 활성 스티커 이모지만 최대 5개 · 없으면 생성 링크 */}
+        {showBody ? (
+          <div
+            className="ts-sticker-strip"
+            data-testid="ts-sticker-strip"
+            data-empty={activeStickers.length > 0 ? '0' : '1'}
+            data-loaded={stickersLoaded ? '1' : '0'}
+            role="group"
+            aria-label={t('timesheetStickerStripAria') || 'PBSC 목표 스티커'}
+          >
+            {activeStickers.length > 0 ? (
+              activeStickers.slice(0, STICKER_STRIP_MAX).map((def) => {
+                const label = def.label || def.emoji;
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    className="ts-btn ts-sticker-chip"
+                    data-testid="ts-sticker-chip"
+                    data-sticker-id={def.id}
+                    aria-label={label}
+                    title={label}
+                    onClick={goStickerPage}
+                  >
+                    <span className="ts-sticker-emoji" aria-hidden="true">
+                      {def.emoji}
+                    </span>
+                  </button>
+                );
+              })
+            ) : stickersLoaded ? (
+              <a
+                className="ts-btn ts-sticker-empty-link"
+                data-testid="ts-sticker-empty-link"
+                href="bsc.html"
+                onClick={(event) => {
+                  event.preventDefault();
+                  goStickerPage();
+                }}
+              >
+                {t('timesheetStickerEmptyLink') || 'PBSC 목표 Sticker 생성'}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       {phase === 'checking' ? (
