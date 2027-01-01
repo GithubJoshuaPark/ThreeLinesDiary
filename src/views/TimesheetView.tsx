@@ -28,8 +28,19 @@ import {
   saveTimesheetSlot,
 } from '../lib/timesheetStore';
 import { listActiveStickers, syncBscStickerRollups } from '../lib/bscStickerSync';
+import {
+  buildStickerEventsFromSlots,
+  computeStickerRollups,
+  rollupFor,
+  type StickerSlotSource,
+} from '../lib/stickerEngine';
 import { playPageFlipSound } from '../lib/typingPulse';
-import { pruneStickerRefsByText, type StickerDefinition, type StickerRef } from '../types/sticker';
+import {
+  pruneStickerRefsByText,
+  type StickerDefinition,
+  type StickerRef,
+  type StickerRollup,
+} from '../types/sticker';
 import {
   TIMESHEET_STATUS_META,
   nextTimesheetPriority,
@@ -70,6 +81,11 @@ import '../styles/timesheet.css';
  *      활성 스티커가 없으면 `PBSC 목표 Sticker 생성` 링크(i18n v59 `timesheetStickerEmptyLink`)를 보여 준다.
  *  · PR #133: 스티커 줄 최대 6개 + `…` 오버플로 칩 — 현재 날짜 `slots[].stickerRefs` 정본만 `stickerId` 별로 집계해
  *      칩 우측 상단 `+N` 뱃지(`ts-sticker-count`)로 표시하고, 활성 스티커가 7개 이상이면 7번째 칩 `…`(탭 시 PBSC 이동).
+ *  · PR #133 후속(stickerEngine 정본 집계): 단순 개수 세기를 제거하고 `stickerEngine.ts` 의
+ *      `buildStickerEventsFromSlots` → `computeStickerRollups(activeStickers, events)` 결과(`StickerRollup`)를 그대로 쓴다.
+ *      `slot.status === 'done'` 만 인정(`completed: true`) · `capWindow === 'day'` → `{counted}/{max}` · `'none'` → `+{counted}` ·
+ *      `'week'` → ISO 주 상한(⚠️ 이 화면은 하루치 `slots` 만 들고 있으므로 오늘 슬롯 기준 — aria/title 에 `오늘 기준` 표기).
+ *      칩·뱃지에 `data-cap-state`(`none|under|full|over|pending`) 를 부여해 미달·도달·초과(`cappedEvents > 0`)·미완료 톤을 구분한다.
  */
 
 const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
@@ -173,6 +189,44 @@ interface PendingContent {
 }
 
 type Phase = 'checking' | 'locked' | 'loading' | 'ready';
+
+/* ── PR #133 후속: 스티커 칩 뱃지 상태 — `stickerEngine.ts` 정본 집계를 그대로 해석만 한다(중복 집계 로직 0) ── */
+type StickerCapState = 'none' | 'under' | 'full' | 'over' | 'pending';
+
+interface StickerChipState {
+  state: StickerCapState;
+  /** 뱃지에 표시할 짧은 문자열 — `+3` · `1/1` · `1/2` · `0/1` */
+  badgeText: string;
+  counted: number;
+  /** 상한 창(`day`·`week`)의 최대 인정 횟수 · 상한 없음(`none`)은 0 */
+  max: number;
+  capped: number;
+}
+
+/**
+ * 스티커 정의 규칙 + 정본 `StickerRollup` → 칩 뱃지 상태.
+ *  · 이벤트가 하나도 없으면 `null` (뱃지 숨김).
+ *  · `capWindow === 'none'` → `+{countedEvents}` (`none`) · 미완료만 있으면 `0` (`pending`).
+ *  · `capWindow === 'day'|'week'` → `{counted}/{max}` · `cappedEvents > 0` 은 `over`, `counted >= max` 는 `full`,
+ *    `counted === 0 && ignoredIncomplete > 0` 은 `pending`, 그 밖은 `under`.
+ */
+function stickerChipState(def: StickerDefinition, rollup: StickerRollup): StickerChipState | null {
+  const { countedEvents, cappedEvents, ignoredIncomplete } = rollup;
+  if (countedEvents === 0 && cappedEvents === 0 && ignoredIncomplete === 0) return null;
+  if (def.rule.capWindow === 'none') {
+    if (countedEvents > 0) {
+      return { state: 'none', badgeText: `+${countedEvents}`, counted: countedEvents, max: 0, capped: cappedEvents };
+    }
+    return { state: 'pending', badgeText: '0', counted: 0, max: 0, capped: 0 };
+  }
+  const max =
+    Number.isFinite(def.rule.maxPerWindow) && def.rule.maxPerWindow >= 1 ? Math.floor(def.rule.maxPerWindow) : 1;
+  const base = { counted: countedEvents, max, capped: cappedEvents };
+  if (cappedEvents > 0) return { state: 'over', badgeText: `${countedEvents}/${max}`, ...base };
+  if (countedEvents >= max) return { state: 'full', badgeText: `${countedEvents}/${max}`, ...base };
+  if (countedEvents === 0) return { state: 'pending', badgeText: `0/${max}`, ...base };
+  return { state: 'under', badgeText: `${countedEvents}/${max}`, ...base };
+}
 
 export default function TimesheetView() {
   const {
@@ -646,18 +700,23 @@ export default function TimesheetView() {
     goBsc();
   }, [flushAllPending, goBsc]);
 
-  /* ── PR #133: 현재 표시 날짜(`dateKey`)의 `slot.stickerRefs` 정본만 `stickerId` 별 사용 횟수로 집계 ──
-   *  한 슬롯에 같은 스티커가 여러 번 붙어 있으면 실제 `ref` 개수만큼 센다. 날짜를 옮기면 `slots` 가 그 날짜의 맵으로
-   *  교체되므로 카운트도 그 날짜 기준으로 따라 바뀐다. */
-  const stickerCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const slot of Object.values(slots)) {
-      for (const ref of slot.stickerRefs ?? []) {
-        counts.set(ref.stickerId, (counts.get(ref.stickerId) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [slots]);
+  /* ── PR #133 후속: 현재 표시 날짜(`dateKey`)의 `slots` → `stickerEngine.ts` 정본 집계(인정/한도) ──
+   *  `buildStickerEventsFromSlots` → `computeStickerRollups(activeStickers, events)` 를 그대로 재사용한다(중복 로직 0).
+   *  · `slot.status === 'done'` 인 슬롯만 `completed: true` 로 인정되고 나머지는 `ignoredIncomplete` 로 분리된다.
+   *  · 날짜를 옮기면 `slots` 가 그 날짜의 맵으로 교체되므로 집계도 그 날짜 기준으로 따라 바뀐다.
+   *  ⚠️ 이 화면은 하루치 `slots` 만 들고 있다 — `capWindow === 'week'` 스티커의 상한은 ISO 주(월~일) 기준이지만
+   *     여기서는 오늘 슬롯만으로 계산되므로, 칩의 aria/title 에 `오늘 기준`(`timesheetStickerTodayBasis`)을 덧붙여 정직하게 알린다.
+   *     (주간 전체 슬롯을 읽는 추가 fetch 는 넣지 않는다 — PBSC `syncBscStickerRollups` 가 전체 날짜로 따로 맞춘다.) */
+  const stickerRollups = useMemo(() => {
+    const sources: StickerSlotSource[] = Object.values(slots).map((slot) => ({
+      dateKey,
+      hour: slot.hour,
+      status: slot.status,
+      stickerRefs: slot.stickerRefs,
+    }));
+    const events = buildStickerEventsFromSlots(sources);
+    return computeStickerRollups(activeStickers, events);
+  }, [slots, dateKey, activeStickers]);
 
   /* ── 기표·우선순위 1탭 순환 — 즉시 저장 ───────────────────────────────── */
   /** PR #86: 기표 5종 1탭 순환 — 저장 직후 DiaryView ‘오늘의 우선순위’와 같은 토스트 톤 + ✓ 완료 팡파레 */
@@ -1337,8 +1396,29 @@ export default function TimesheetView() {
               <>
                 {activeStickers.slice(0, STICKER_STRIP_MAX).map((def) => {
                   const label = def.label || def.emoji;
-                  const count = stickerCounts.get(def.id) ?? 0;
-                  const labelWithCount = count > 0 ? `${label} (+${count})` : label;
+                  const chip = stickerChipState(def, rollupFor(def.id, stickerRollups));
+                  let labelWithCount = label;
+                  if (chip) {
+                    if (chip.state === 'over') {
+                      labelWithCount =
+                        t('timesheetStickerCapOver', {
+                          label,
+                          count: chip.counted,
+                          max: chip.max,
+                          capped: chip.capped,
+                        }) || `${label} (${chip.counted}/${chip.max} · 상한 초과 +${chip.capped})`;
+                    } else if (chip.state === 'pending') {
+                      const word = t('timesheetStickerPendingWord') || '미완료';
+                      labelWithCount = chip.max > 0 ? `${label} (0/${chip.max} · ${word})` : `${label} (0 · ${word})`;
+                    } else if (chip.state === 'none') {
+                      labelWithCount = `${label} (+${chip.counted})`;
+                    } else {
+                      labelWithCount = `${label} (${chip.counted}/${chip.max})`;
+                    }
+                    if (def.rule.capWindow === 'week') {
+                      labelWithCount += ` · ${t('timesheetStickerTodayBasis') || '오늘 기준'}`;
+                    }
+                  }
                   return (
                     <button
                       key={def.id}
@@ -1346,6 +1426,7 @@ export default function TimesheetView() {
                       className="ts-btn ts-sticker-chip"
                       data-testid="ts-sticker-chip"
                       data-sticker-id={def.id}
+                      data-cap-state={chip ? chip.state : undefined}
                       aria-label={labelWithCount}
                       title={labelWithCount}
                       onClick={goStickerPage}
@@ -1353,9 +1434,14 @@ export default function TimesheetView() {
                       <span className="ts-sticker-emoji" aria-hidden="true">
                         {def.emoji}
                       </span>
-                      {count > 0 ? (
-                        <span className="ts-sticker-count" data-testid="ts-sticker-count" aria-hidden="true">
-                          +{count}
+                      {chip ? (
+                        <span
+                          className="ts-sticker-count"
+                          data-testid="ts-sticker-count"
+                          data-cap-state={chip.state}
+                          aria-hidden="true"
+                        >
+                          {chip.badgeText}
                         </span>
                       ) : null}
                     </button>
