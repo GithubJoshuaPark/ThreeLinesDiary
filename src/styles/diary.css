@@ -911,14 +911,14 @@ html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChi
 :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: #047857;}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-done .pc-label {color: #6ee7b7;}
 :is([data-view="diary"],[data-view="past"]) #priorityChip.just-done .pc-check {animation: pcPop .42s cubic-bezier(.2, .9, .3, 1.5);}
-:is([data-view="diary"],[data-view="past"]) .priority-row.is-doing {border-color: rgba(15, 157, 124, .38);
-  background: rgba(235, 251, 246, .66);}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-doing {border-color: rgba(75, 224, 184, .40);
-  background: rgba(16, 42, 37, .60);}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-check {border-color: #0f9d7c; color: #0f9d7c;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-check {border-color: #4be0b8; color: #4be0b8;}
-:is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-label {color: #0f9d7c;}
-html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-label {color: #4be0b8;}
+:is([data-view="diary"],[data-view="past"]) .priority-row.is-doing {border-color: rgba(217, 119, 6, .38);
+  background: rgba(255, 247, 232, .66);}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-doing {border-color: rgba(251, 191, 36, .40);
+  background: rgba(48, 35, 12, .60);}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-check {border-color: #a84608; color: #a84608;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-check {border-color: #fcd34d; color: #fcd34d;}
+:is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-label {color: #a84608;}
+html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) #priorityChip.is-doing .pc-label {color: #fcd34d;}
 :is([data-view="diary"],[data-view="past"]) .priority-row.is-carry {border-color: rgba(122, 124, 232, .38);
   background: rgba(240, 240, 255, .62);}
 html[data-theme="dark"] :is([data-view="diary"],[data-view="past"]) .priority-row.is-carry {border-color: rgba(165, 166, 255, .40);
