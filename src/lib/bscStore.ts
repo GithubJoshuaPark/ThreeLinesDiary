@@ -25,6 +25,12 @@
  *    · 모든 동기화 함수는 예외를 던지지 않고 `{ synced, reason? }` 를 돌려준다 —
  *      비로그인(`not-signed-in`)·오프라인(`offline`)이면 조용히 로컬만 유지한다.
  *    · `pullPbscFromFirestore` 는 `updatedAt` 최신 우선(LWW)으로 로컬에 병합한다.
+ *
+ *  P0-2 — **파생 쓰기는 정본 `updatedAt` 불가침**:
+ *    · `updatedAt` 은 "사용자가 목표를 마지막으로 편집한 시각"이며 기기 간 LWW 의 유일한 기준이다.
+ *    · 스티커 rollup 이 동기화하는 `currentValue` 는 파생 값이므로 `putObjectiveDerived`(로컬 · `updatedAt` 보존)와
+ *      `pushObjectiveDerivedToFirestore`(`updateDoc` 로 `{ currentValue }` 한 필드만 부분 패치)만 쓴다.
+ *      파생 값이 `updatedAt` 을 올리면 오프라인 기기의 낡은 사본이 다른 기기의 편집(제목·목표값·연결)을 덮어쓴다.
  */
 import {
   BSC_DEFAULT_CYCLE_RULE,
@@ -1090,6 +1096,37 @@ export async function putObjective(input: BscObjectiveInput): Promise<BscObjecti
   return cloneObjective(next);
 }
 
+/**
+ * 파생 값(`currentValue`) 전용 로컬 갱신 — P0-2 · **정본 `updatedAt` 불가침**
+ *
+ *  · 기존 레코드의 정본 필드(`updatedAt`·`title`·`target`·`linkedBucketIds`·`sticker`·`order`·`createdAt`)를
+ *    **하나도 바꾸지 않고** `currentValue` 만 갱신한다. `updatedAt` 은 사용자 편집 시각 그대로 보존된다.
+ *  · 레코드가 없거나 · `periodKey` 가 그 레코드와 다르거나 · `currentValue` 가 유한한 수가 아니면
+ *    아무것도 하지 않고 `null` 을 돌려준다(예외 없음 · 로컬 저장 실패도 `null`).
+ *  · 반환값은 갱신된 목표의 복제본(저장에 성공했을 때만).
+ */
+export async function putObjectiveDerived(
+  id: string,
+  periodKey: string,
+  patch: { currentValue: number },
+): Promise<BscObjective | null> {
+  if (typeof id !== 'string' || id.trim() === '') return null;
+  if (!isValidPeriodKey(periodKey)) return null;
+  const value = toFiniteNumber(patch?.currentValue);
+  if (value === null) return null;
+  try {
+    const backend = await getBackend();
+    const prev = await backend.getObjective(id.trim());
+    if (!prev || prev.periodKey !== periodKey) return null;
+    const next = cloneObjective(prev);
+    next.currentValue = value;
+    await backend.putObjective(next);
+    return cloneObjective(next);
+  } catch {
+    return null;
+  }
+}
+
 /** 목표 삭제 — 지웠으면 true */
 export async function deleteObjective(id: string): Promise<boolean> {
   if (typeof id !== 'string' || id.trim() === '') return false;
@@ -1424,6 +1461,37 @@ export async function pushObjectiveToFirestore(
       pbscDocRef(ctx, targetUid, 'containers', rec.periodKey, 'objectives', rec.id),
       buildObjectivePayload(rec),
       { merge: true },
+    );
+  });
+}
+
+/**
+ * 목표 문서 **파생 필드 부분 패치** — P0-2 · `pbsc/{uid}/containers/{periodKey}/objectives/{objectiveId}`
+ *
+ *  · 전체 문서를 덮어쓰는 `setDoc` 대신 `updateDoc(ref, { currentValue })` 로 **`currentValue` 한 필드만** 보낸다.
+ *    → Firestore 문서의 `updatedAt`·`title`·`target`·`linkedBucketIds`·`sticker` 등 정본 필드는 손대지 않는다
+ *    (사용자 편집 버전 불가침 · 다른 기기의 최신 편집을 낡은 사본으로 덮어쓰지 않는다).
+ *  · Firestore 규칙 `isValidObjective(request.resource.data)` 는 부분 업데이트 후의 병합 문서를 검사하며
+ *    기존 필드를 그대로 통과한다(규칙 변경 불필요 · `currentValue` 는 규칙이 막지 않는 수치 필드).
+ *  · 문서가 없으면 Firestore 가 `not-found` 를 돌려준다 → `{ synced: false, reason: 'not-found' }` 로 조용히 삼킨다
+ *    (예외 없음 · 다음 정식 `pushObjectiveToFirestore` 에서 문서가 만들어진다).
+ */
+export async function pushObjectiveDerivedToFirestore(
+  id: string,
+  periodKey: string,
+  currentValue: number,
+  uid?: string,
+): Promise<BscSyncResult> {
+  if (!isValidPeriodKey(periodKey)) return { synced: false, reason: 'invalid-id' };
+  if (typeof id !== 'string' || id.trim() === '') return { synced: false, reason: 'invalid-id' };
+  if (typeof currentValue !== 'number' || !Number.isFinite(currentValue)) {
+    return { synced: false, reason: 'invalid-value' };
+  }
+  const cleanId = id.trim();
+  return runPush(uid, async (ctx, targetUid) => {
+    await ctx.fs.updateDoc(
+      pbscDocRef(ctx, targetUid, 'containers', periodKey, 'objectives', cleanId),
+      { currentValue },
     );
   });
 }
