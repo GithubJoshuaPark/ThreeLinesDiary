@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from 'react';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import EmojiPopup from '../components/common/EmojiPopup';
 import PriorityRankToggle from '../components/common/PriorityRankToggle';
 import SaveBorderBeam from '../components/SaveBorderBeam';
@@ -86,6 +87,15 @@ import '../styles/timesheet.css';
  *      `slot.status === 'done'` 만 인정(`completed: true`) · `capWindow === 'day'` → `{counted}/{max}` · `'none'` → `+{counted}` ·
  *      `'week'` → ISO 주 상한(⚠️ 이 화면은 하루치 `slots` 만 들고 있으므로 오늘 슬롯 기준 — aria/title 에 `오늘 기준` 표기).
  *      칩·뱃지에 `data-cap-state`(`none|under|full|over|pending`) 를 부여해 미달·도달·초과(`cappedEvents > 0`)·미완료 톤을 구분한다.
+ *  · i18n v64: 빈 슬롯 상태 차단 + ✕ 삭제 확인창
+ *      - `hasSlotContent(slot)` = 본문 글자(`plainText.trim()`) 또는 스티커(`stickerRefs`) 보유. 빈 슬롯의 `.ts-status` 는
+ *        `data-empty="true"`(disabled 속성·aria-disabled 없음 — 클릭은 살려 안내 토스트를 띄운다) 로 흐리게 표시하고,
+ *        `applyStatus` 는 즉시 return → 상태 변경·저장·팡파레·스티커 집계 없이 `timesheetToastNeedContent` info 토스트만 띄운다.
+ *      - `✕`(`ts-row-clear-{h}`) 는 곧바로 지우지 않고 공용 `ConfirmDialog` 로 한 번 확인한다(제목 `timesheetClearConfirmTitle` ·
+ *        본문 `timesheetClearConfirmBody` · 확인 `timesheetClearConfirmOk` · 취소 공용 `confirmCancel`). 취소는 무변경,
+ *        확인 시 기존 `clearRow`(`emptySlot` 리셋 + 저장소 삭제 + 스티커 재집계 + 4초 되돌리기 토스트) 그대로.
+ *      - 본문 에디터에서 사용자가 글자를 전부 지워 내용 0(글자·스티커 모두)이 되면 모달 없이 조용히 `status` 를 `'planned'` 로
+ *        자동 리셋한다(빈 ✓ 완료 좀비 상태 방지 · `PendingContent.resetStatus` 로 같은 디바운스 저장 패치에 실어 보낸다).
  */
 
 const NIGHT_HOURS = [0, 1, 2, 3, 4, 5] as const;
@@ -147,6 +157,12 @@ function hhmmFromIso(iso: string | undefined): string {
   return formatHHMM(d);
 }
 
+/** i18n v64 — 슬롯에 실제 내용(본문 글자 또는 스티커)이 있는지. 빈 슬롯은 상태(기표)를 바꿀 수 없다. */
+function hasSlotContent(slot: TimesheetSlot | undefined): boolean {
+  if (!slot) return false;
+  return (slot.plainText ?? '').trim().length > 0 || (slot.stickerRefs?.length ?? 0) > 0;
+}
+
 function slotIsActive(slot: TimesheetSlot | undefined): boolean {
   if (!slot) return false;
   return (
@@ -186,6 +202,8 @@ interface PendingContent {
   dateKey: string;
   plainText: string;
   lexicalJson: string;
+  /** i18n v64 — 내용·스티커가 모두 비어 `status` 를 `'planned'` 로 자동 리셋할 때만 true */
+  resetStatus?: boolean;
 }
 
 type Phase = 'checking' | 'locked' | 'loading' | 'ready';
@@ -378,6 +396,7 @@ export default function TimesheetView() {
           const day = await saveTimesheetSlot(pend.dateKey, hour, {
             plainText: pend.plainText,
             lexicalJson: pend.lexicalJson,
+            ...(pend.resetStatus ? { status: 'planned' as TimesheetStatus } : {}),
           });
           if ((slotEpochRef.current.get(hour) ?? 0) !== epoch) return;
           applySavedDay(pend.dateKey, hour, day);
@@ -723,6 +742,11 @@ export default function TimesheetView() {
   const applyStatus = useCallback(
     (hour: number) => {
       const cur = slotOf(hour);
+      /* i18n v64 — 빈 슬롯(글자·스티커 0)은 상태를 바꾸지 않는다: 저장·팡파레·스티커 집계 없이 안내 토스트만 */
+      if (!hasSlotContent(cur)) {
+        showToast(t('timesheetToastNeedContent') || '먼저 내용을 입력해 주세요', { type: 'info' });
+        return;
+      }
       const next: TimesheetStatus = nextTimesheetStatus(cur.status);
       const dk = dateKeyRef.current;
       const label = String(hour).padStart(2, '0');
@@ -856,9 +880,13 @@ export default function TimesheetView() {
       const prevRefs = prev?.stickerRefs ?? [];
       const nextRefs = pruneStickerRefsByText(prevRefs, plain);
       const refsChanged = nextRefs.length !== prevRefs.length;
+      /* i18n v64 — 사용자가 본문을 직접 다 지워 내용 0(글자·스티커 모두)이 되면 빈 ✓ 완료 좀비가 남지 않게 status 를 'planned' 로 리셋 */
+      const emptyNow = plain.trim().length === 0 && nextRefs.length === 0;
+      const resetStatus = emptyNow && (prev?.status ?? 'planned') !== 'planned';
       commitSlots((prevMap) => {
         const base = prevMap[hour] ?? emptySlot(hour);
         const nextSlot: TimesheetSlot = { ...base, plainText: plain, lexicalJson: json };
+        if (resetStatus) nextSlot.status = 'planned';
         if (refsChanged) {
           if (nextRefs.length > 0) nextSlot.stickerRefs = nextRefs;
           else delete nextSlot.stickerRefs;
@@ -876,7 +904,12 @@ export default function TimesheetView() {
           await syncBscStickerRollups().catch(() => undefined);
         });
       }
-      pendingRef.current.set(hour, { dateKey: dk, plainText: plain, lexicalJson: json });
+      pendingRef.current.set(hour, {
+        dateKey: dk,
+        plainText: plain,
+        lexicalJson: json,
+        ...(resetStatus ? { resetStatus: true } : {}),
+      });
       /* PR #107 — 입력 즉시 그 시간대 라이트링 ON (디바운스·저장이 끝나면 flushHour 가 OFF) */
       markHourSaving(hour, true);
       const existing = timersRef.current.get(hour);
@@ -917,6 +950,9 @@ export default function TimesheetView() {
     return next;
   }, []);
 
+  /** i18n v64 — ✕ 삭제 확인창 대상 시간대(null 이면 닫힘) */
+  const [clearConfirmHour, setClearConfirmHour] = useState<number | null>(null);
+
   const [undoState, setUndoState] = useState<UndoClearState | null>(null);
   const undoStateRef = useRef<UndoClearState | null>(null);
   const undoTimerRef = useRef<number | null>(null);
@@ -946,9 +982,10 @@ export default function TimesheetView() {
     }, UNDO_TOAST_MS);
   }, []);
 
-  /* 날짜를 옮다가 되돌리기 상태·타이머 정리 */
+  /* 날짜를 옮다가 되돌리기 상태·타이머·삭제 확인창 정리 */
   useEffect(() => {
     hideUndoToast();
+    setClearConfirmHour(null);
     return () => {
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
@@ -1159,6 +1196,7 @@ export default function TimesheetView() {
     const isNow = isToday && hour === nowHour;
     const isFocused = focusedHour === hour;
     const hasClear = slotIsActive(slots[hour]);
+    const hasContent = hasSlotContent(slot);
     const status = slot.status;
     const meta = TIMESHEET_STATUS_META[status];
     const priority = slot.priority;
@@ -1187,6 +1225,7 @@ export default function TimesheetView() {
           type="button"
           className="ts-btn ts-badge ts-status"
           data-status={status}
+          data-empty={hasContent ? undefined : 'true'}
           data-testid={`ts-status-${hour}`}
           aria-label={
             t('timesheetStatusAria', { hour: label, status: sText }) ||
@@ -1260,7 +1299,8 @@ export default function TimesheetView() {
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              clearRow(hour);
+              /* i18n v64 — 바로 지우지 않고 공용 ConfirmDialog 로 한 번 확인한다 */
+              setClearConfirmHour(hour);
             }}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1558,6 +1598,27 @@ export default function TimesheetView() {
         title={t('emojiDecoTitle') || '✨ 이모지 꾸미기'}
         onClose={closeDecorate}
         onApply={applyDecorate}
+      />
+
+      {/* i18n v64 — ✕ 행 삭제 확인창 (공용 ConfirmDialog · 취소는 무변경 · 확인 시 기존 clearRow 실행) */}
+      <ConfirmDialog
+        open={clearConfirmHour !== null}
+        title={
+          t('timesheetClearConfirmTitle', { hour: String(clearConfirmHour ?? 0).padStart(2, '0') }) ||
+          `${String(clearConfirmHour ?? 0).padStart(2, '0')}시 기록을 지울까요?`
+        }
+        message={
+          t('timesheetClearConfirmBody') || '내용과 스티커가 삭제되고 상태가 ○ 계획으로 초기화돼요.'
+        }
+        confirmLabel={t('timesheetClearConfirmOk') || '지우기'}
+        cancelLabel={t('confirmCancel') || '취소'}
+        danger
+        onCancel={() => setClearConfirmHour(null)}
+        onConfirm={() => {
+          const hour = clearConfirmHour;
+          setClearConfirmHour(null);
+          if (hour !== null) clearRow(hour);
+        }}
       />
 
       {/* PR #93: 행 비우기 직후 4초 되돌리기 토스트 — 공용 pk-toast 와 같은 유리 질감 · 자동 소멸 */}
