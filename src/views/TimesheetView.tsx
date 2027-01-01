@@ -19,6 +19,7 @@ import {
   keyOfDate,
   labelOfDate,
   pad2,
+  resolveMinSwipeDateKey,
   todayKey,
 } from '../lib/diaryStorage';
 import { celebrateGoalComplete } from '../lib/celebrateFanfare';
@@ -174,6 +175,20 @@ function slotIsActive(slot: TimesheetSlot | undefined): boolean {
   );
 }
 
+/**
+ * PR #140 — 타임시트 하한 날짜(가장 처음 날짜).
+ *  · `DiaryView` 와 같은 `resolveMinSwipeDateKey(today, signup)`(로컬 일기 최초 기록일 · 가입일 KST 날짜 중 이른 날,
+ *    둘 다 없으면 어제)을 기본으로 삼고, 타임시트 자체의 가장 이른 기록일(`timesheetEarliest`, IndexedDB)을
+ *    후보로 하나 더 얹어 그중 가장 이른 날을 하한으로 돌려준다.
+ *  · today 보다 뒤면 today 로 클램프. DiaryView 스와이프 하한과 같은 날짜면 두 화면의 `가장 처음 날짜`가 일치한다.
+ */
+function resolveTimesheetFloorKey(today: string, signupTimestamp: unknown, timesheetEarliest: string | null): string {
+  let floor = resolveMinSwipeDateKey(today, signupTimestamp);
+  if (timesheetEarliest && isDateKey(timesheetEarliest) && timesheetEarliest < floor) floor = timesheetEarliest;
+  if (floor > today) floor = today;
+  return floor;
+}
+
 /** PR #93: 행 비우기 직전 스냅샷 — 되돌리기(또는 실패 복원)에 그대로 쓴다. */
 interface ClearSnapshot {
   hour: number;
@@ -274,6 +289,13 @@ export default function TimesheetView() {
   const [minDateKey, setMinDateKey] = useState<string | null>(null);
   const [slideDir, setSlideDir] = useState<SlideDir | null>(null);
   const swipeStartRef = useRef<TsSwipeStart | null>(null);
+  /* ── PR #140: 하한/상한 날짜 가드 — 가입일(Auth `creationTime`)과 타임시트 최초 기록일(`minDateKey`)을 ref 로도
+   * 들고 다니며 클릭·스와이프 순간에 하한을 최신 값으로 다시 계산한다(DiaryView `resolveMinSwipeDateKey` 와 같은 소스). ── */
+  const signupCreationTime = auth.user ? auth.user.creationTime : '';
+  const signupCreationTimeRef = useRef(signupCreationTime);
+  signupCreationTimeRef.current = signupCreationTime;
+  const minDateKeyRef = useRef<string | null>(minDateKey);
+  minDateKeyRef.current = minDateKey;
 
   /* 현재 시각(30초마다 갱신) — 오늘 판정 · 현재 시각 행 민트 글로우 · 자동 스크롤 */
   const [now, setNow] = useState<Date>(() => new Date());
@@ -284,6 +306,16 @@ export default function TimesheetView() {
   const today = keyOfDate(now);
   const nowHour = now.getHours();
   const isToday = dateKey === today;
+
+  /* ── PR #140: 하한(가장 처음 날짜) · 상한(오늘) — DiaryView 와 같은 하한 규칙에 타임시트 최초 기록일을 얹는다 ──
+   *  · `floorDateKey` : `<` 가드 · `<< 처음` 칩 · `data-limit` 표시가 모두 이 한 값을 쓴다.
+   *  · `dateKey` 를 의존성에 두어 날짜를 옮길 때마다 localStorage 를 다시 읽어 하한을 새로 고친다. */
+  const floorDateKey = useMemo(
+    () => resolveTimesheetFloorKey(today, signupCreationTime, minDateKey),
+    [today, signupCreationTime, minDateKey, dateKey],
+  );
+  const atFirstLimit = dateKey <= floorDateKey;
+  const atTodayLimit = dateKey >= today;
 
   /* ── PR #119 — 그날의 타임시트도 배너(머리)의 코디를 따라간다: DiaryView 와 같은 공용 훅
    * `useDayBannerTheme(dateKey)` 가 전날 우선순위/오버라이드·색 모드를 읽어 돌려준 State+Strategy 결과를
@@ -572,6 +604,43 @@ export default function TimesheetView() {
     [flushAllPending, navigate],
   );
 
+  /* ── PR #140: 날짜 이동 한계 안내 — DiaryView 스와이프 한계와 같은 공용 토스트(i18n `swipeTodayLimit`·`swipeFirstLimit`) ── */
+  const showDateLimitToast = useCallback(
+    (dir: SlideDir) => {
+      showToast(
+        dir === 'next'
+          ? t('swipeTodayLimit') || '오늘이 가장 최근 날짜예요'
+          : t('swipeFirstLimit') || '가장 처음 날짜예요',
+        { type: 'info' },
+      );
+    },
+    [showToast, t],
+  );
+
+  /** PR #140: `<` — 하한(가장 처음 날짜)에 닿았으면 이동하지 않고 `가장 처음 날짜예요` 토스트만 (disabled 사용 안 함) */
+  const goPrevDate = useCallback(() => {
+    const cur = dateKeyRef.current;
+    const floor = resolveTimesheetFloorKey(keyOfDate(new Date()), signupCreationTimeRef.current, minDateKeyRef.current);
+    const target = addDaysKey(cur, -1);
+    if (cur <= floor || target < floor) {
+      showDateLimitToast('prev');
+      return;
+    }
+    goDate(target);
+  }, [goDate, showDateLimitToast]);
+
+  /** PR #140: `>` — 오늘 이상이면 이동하지 않고 `오늘이 가장 최근 날짜예요` 토스트만 (disabled 사용 안 함) */
+  const goNextDate = useCallback(() => {
+    const cur = dateKeyRef.current;
+    const todayNow = keyOfDate(new Date());
+    const target = addDaysKey(cur, 1);
+    if (cur >= todayNow || target > todayNow) {
+      showDateLimitToast('next');
+      return;
+    }
+    goDate(target);
+  }, [goDate, showDateLimitToast]);
+
   /* ── PR #75: 책장 넘김 효과음 — DiaryView 와 같은 `playPageFlipSound` · `✨ 효과음 · 리액션` 이 켜져 있을 때만 ── */
   const triggerFlip = useCallback(() => {
     if (!typingFxEnabled) return;
@@ -582,18 +651,33 @@ export default function TimesheetView() {
     }
   }, [typingFxEnabled]);
 
-  /** PR #75: 스와이프 날짜 전환 — 왼쪽으로 밀면 다음 날(+1) · 오른쪽으로 밀면 전날(−1) */
+  /** PR #75: 스와이프 날짜 전환 — 왼쪽으로 밀면 다음 날(+1) · 오른쪽으로 밀면 전날(−1) · PR #140 하한/상한 가드 */
   const swipeToDate = useCallback(
     (dir: SlideDir) => {
       if (phaseRef.current !== 'ready') return;
-      const target = addDaysKey(dateKeyRef.current, dir === 'next' ? 1 : -1);
-      if (!isDateKey(target) || target === dateKeyRef.current) return;
+      const cur = dateKeyRef.current;
+      const target = addDaysKey(cur, dir === 'next' ? 1 : -1);
       swipeStartRef.current = null;
+      if (!isDateKey(target) || target === cur) return;
+      /* PR #140 — 버튼(`<`·`>`)과 같은 하한·상한: 한계면 슬라이드·효과음 없이 안내 토스트만 */
+      if (dir === 'next') {
+        const todayNow = keyOfDate(new Date());
+        if (cur >= todayNow || target > todayNow) {
+          showDateLimitToast('next');
+          return;
+        }
+      } else {
+        const floor = resolveTimesheetFloorKey(keyOfDate(new Date()), signupCreationTimeRef.current, minDateKeyRef.current);
+        if (cur <= floor || target < floor) {
+          showDateLimitToast('prev');
+          return;
+        }
+      }
       setSlideDir(dir);
       triggerFlip();
       goDate(target);
     },
-    [goDate, triggerFlip],
+    [goDate, triggerFlip, showDateLimitToast],
   );
 
   /* ── PR #75: 터치·마우스 수평 스와이프 — 버튼/배지·텍스트 선택 드래그·세로 스크롤은 양보 ── */
@@ -702,14 +786,15 @@ export default function TimesheetView() {
     if (e.pointerType === 'mouse') swipeStartRef.current = null;
   };
 
-  /* ── PR #75: `<< 처음으로` — 가장 이른 기록 날짜로 이동 (effect sound 포함) ── */
+  /* ── PR #75: `<< 처음으로` — 가장 처음 날짜(PR #140 하한 `resolveTimesheetFloorKey`)로 이동 (effect sound 포함) ── */
   const goFirst = useCallback(() => {
-    if (!minDateKey || dateKeyRef.current <= minDateKey) return;
+    const floor = resolveTimesheetFloorKey(keyOfDate(new Date()), signupCreationTimeRef.current, minDateKeyRef.current);
+    if (dateKeyRef.current <= floor) return;
     if (phaseRef.current !== 'ready') return;
     setSlideDir('prev');
     triggerFlip();
-    goDate(minDateKey);
-  }, [minDateKey, goDate, triggerFlip]);
+    goDate(floor);
+  }, [goDate, triggerFlip]);
 
   const dateLabel = useMemo(() => labelOfDate(dateFromKey(dateKey), lang), [dateKey, lang]);
 
@@ -1322,7 +1407,8 @@ export default function TimesheetView() {
   /* i18n v58: 날짜 점프 칩 캡션 초단축 — `<< 처음` · `오늘 >>` (i18n v58 `timesheetBackFirst`·`timesheetToday`) */
   const firstText = (t('timesheetBackFirst') || '처음').trim() || '처음';
   const todayText = (t('timesheetToday') || '오늘').trim() || '오늘';
-  const showFirstChip = !!(minDateKey && dateKey > minDateKey);
+  /* PR #140: `<< 처음` 칩 — `<` 가드와 같은 하한(`floorDateKey`) 기준. 하한 날짜에 있으면 숨고, 로그인 전에도 숨는다 */
+  const showFirstChip = !!uid && dateKey > floorDateKey;
   const listClass = `ts-list${slideDir ? ` is-slide-${slideDir}` : ''}`;
 
   return (
@@ -1372,8 +1458,9 @@ export default function TimesheetView() {
             type="button"
             className="ts-btn ts-nav-btn"
             data-testid="timesheet-prev"
+            data-limit={atFirstLimit ? 'true' : undefined}
             aria-label={t('timesheetPrevDay') || '전날'}
-            onClick={() => goDate(addDaysKey(dateKey, -1))}
+            onClick={goPrevDate}
           >
             <span aria-hidden="true">‹</span>
           </button>
@@ -1416,8 +1503,9 @@ export default function TimesheetView() {
             type="button"
             className="ts-btn ts-nav-btn"
             data-testid="timesheet-next"
+            data-limit={atTodayLimit ? 'true' : undefined}
             aria-label={t('timesheetNextDay') || '다음날'}
-            onClick={() => goDate(addDaysKey(dateKey, 1))}
+            onClick={goNextDate}
           >
             <span aria-hidden="true">›</span>
           </button>
