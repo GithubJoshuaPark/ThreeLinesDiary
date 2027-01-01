@@ -25,6 +25,7 @@
   --ts-accent-ink: #086354;
   --ts-now-glow: rgba(11, 143, 122, .16);
   --ts-focus-ring: rgba(11, 143, 122, .42);
+  --ts-sticker-badge-ink: #ffffff;
 }
 
 html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) {
@@ -44,6 +45,7 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   --ts-accent-ink: #4fd6ba;
   --ts-now-glow: rgba(62, 201, 174, .18);
   --ts-focus-ring: rgba(62, 201, 174, .52);
+  --ts-sticker-badge-ink: #0b1220;
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) main {
@@ -274,21 +276,23 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   color: var(--hint);
 }
 
-/* ── PR #129 — `.ts-date-nav` 아래 전폭 PBSC 스티커 줄 ─────────────────
- * 활성 스티커는 이모지만 최대 5개(38px 터치 타겟 · 탭 시 Personal BSC 이동),
- * 0개면 점선 유리 알약 링크(`PBSC 목표 Sticker 생성`). 색은 헤더와 같은 --rib-* 토큰. */
+/* ── PR #129 · #133 — `.ts-date-nav` 아래 전폭 PBSC 스티커 줄 ───────────
+ * 활성 스티커는 이모지만 최대 6개(38px 터치 타겟 · 탭 시 Personal BSC 이동) + 7개 이상이면 `…` 오버플로 칩,
+ * 0개면 점선 유리 알약 링크(`PBSC 목표 Sticker 생성`). 색은 헤더와 같은 --rib-* 토큰.
+ * 칩 우측 상단 `+N` 뱃지(`.ts-sticker-count`)는 그날 `stickerRefs` 사용 횟수(0이면 숨김). */
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-strip {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 44px;
   margin: 4px -10px 0;
-  padding: 4px 10px 0;
+  padding: 6px 10px 0;
   border-top: 1px solid var(--rib-border, var(--line));
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-chip {
+  position: relative;
   flex: none;
   width: 38px;
   height: 38px;
@@ -307,6 +311,49 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-chip:active {
   transform: scale(.92);
+}
+
+/* PR #133: 사용 횟수 `+N` 뱃지 — 칩 우측 상단 모서리 · --rib-fg 배경과 모드별 고대비 잉크 */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--rib-fg, #047857);
+  color: var(--ts-sticker-badge-ink, #ffffff);
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(11, 18, 32, .18);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* PR #133: 7번째 `…` 오버플로 칩 — 점선·부드러운 톤, 같은 38×38 원형 */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-chip.ts-sticker-more {
+  border-style: dashed;
+  border-color: var(--rib-dash, rgba(11, 143, 122, .38));
+  background: var(--rib-empty-bg, transparent);
+  color: var(--soft);
+  font-weight: 700;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-more-dots {
+  display: block;
+  line-height: 1;
+  font-size: inherit;
+  letter-spacing: 1px;
+  pointer-events: none;
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-emoji {
