@@ -22,15 +22,12 @@ import { disposeFaceReaction, playMissionSavedTone, playPageFlipSound, playRiffl
 import {
   addDaysKey,
   dateFromKey,
-  getGoalOverride,
-  getGoalOverrideStatus,
-  getRank,
-  getStatus,
   labelOfDate,
   nextRank,
   readItem,
   removeCarriedText,
   removeItem,
+  resolveDayBannerGoal,
   resolveMinSwipeDateKey,
   setGoalOverride,
   setGoalOverrideStatus,
@@ -709,13 +706,15 @@ export default function DiaryView() {
    *  PR #55: `× 취소` 뒤 새 오늘의 목표를 적으면 어제 원본(`j|어제|3`)은 그대로 두고
    *  오늘 전용 `j|오늘|goalOverride` · `j|오늘|goalOverrideStatus` 를 배너에 표시한다.
    *  PR #88: 기준 날짜를 `activeDateKey` 로 확장 — 과거 날짜에서도 그 날(`activeDateKey`)의 전날 3번째 줄과
-   *  그 날의 `goalOverride`·상태·등급을 배너에 표시한다(today 고정 금지). */
+   *  그 날의 `goalOverride`·상태·등급을 배너에 표시한다(today 고정 금지).
+   *  P0-4: 표시할 목표(텍스트·유효 상태·등급)는 `resolveDayBannerGoal(activeDateKey)` SSOT 하나로 읽는다 —
+   *  `useDayBannerTheme`·달력·월간/연간 회고 집계도 같은 유효 상태(override 우선)를 본다. */
   const yKey = addDaysKey(activeDateKey, -1);
-  const overrideText = getGoalOverride(activeDateKey);
-  const hasOverride = !!overrideText;
-  const yText = hasOverride ? overrideText : (readItem(storageKey(yKey, 3)) || '').trim();
-  const yStatus = hasOverride ? getGoalOverrideStatus(activeDateKey) : getStatus(yKey);
-  const yRank = hasOverride ? getRank(activeDateKey) : getRank(yKey);
+  const bannerGoal = resolveDayBannerGoal(activeDateKey);
+  const hasOverride = bannerGoal.source === 'override';
+  const yText = bannerGoal.text;
+  const yStatus = bannerGoal.status;
+  const yRank = bannerGoal.rank;
   void revision;
   /* PR #87 — 우선순위가 비어 있어도 같은 자리에 빈칸 배너를 노출한다 · PR #88 — 과거 날짜 포함 모든 날짜 */
   const showPriority = true;

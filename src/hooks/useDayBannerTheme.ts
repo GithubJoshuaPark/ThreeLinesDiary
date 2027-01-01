@@ -4,10 +4,11 @@
  *
  *  · `DiaryView` 와 `TimesheetView` 가 **이 훅 하나**를 import 해 쓴다 — 같은 날짜면 두 화면이 한 벌의
  *    `--rib-*` 토큰 · `data-banner-state` · `data-banner-rank` 를 받는다(세 줄 ↔ 타임시트 코디 align).
- *  · 읽는 데이터 규칙은 기존 `DiaryView` 와 100% 같다(PR #55·#88 그대로):
- *      - 기준 날짜 `dateKey` 의 `goalOverride` 가 있으면 그 텍스트·`goalOverrideStatus`·`rank(dateKey)`
+ *  · 읽는 데이터 규칙은 `diaryStorage.resolveDayBannerGoal(dateKey)` 하나에 모여 있다(P0-4 SSOT):
+ *      - 기준 날짜 `dateKey` 의 `goalOverride` 가 있으면 그 텍스트·`goalOverrideStatus`(유효 상태)·`rank(dateKey)`
  *      - 없으면 전날(`dateKey - 1`) 세 번째 줄(`j|yKey|3`) · `status(yKey)` · `rank(yKey)`
  *      - 텍스트가 비면 `empty` 상태
+ *    `DiaryView` 도 같은 함수를 쓰므로 배너 표시와 통계 집계가 같은 유효 상태를 본다.
  *  · 재계산 트리거: `dateKey` · 일기 저장 revision(`useDiaryContext`) · 현재 색 모드(`html[data-theme]` MutationObserver)
  *    · 다른 탭의 `storage` 이벤트. 배너 상태·등급이 바뀌면 두 화면이 즉시 같은 코디로 다시 그려진다.
  *  · 순수 로직(`readDayBannerPriority`)은 이 파일에서 export 해 단위 점검에도 그대로 쓴다(DOM 은 localStorage 읽기뿐).
@@ -15,15 +16,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useDiaryContext } from '../context/DiaryContext';
-import {
-  addDaysKey,
-  getGoalOverride,
-  getGoalOverrideStatus,
-  getRank,
-  getStatus,
-  readItem,
-  storageKey,
-} from '../lib/diaryStorage';
+import { resolveDayBannerGoal } from '../lib/diaryStorage';
 import { resolveBannerContext } from '../lib/bannerThemeState';
 import type { BannerThemeDescriptor, BannerThemeMode } from '../lib/bannerThemeStrategy';
 import type { DiaryRank, DiaryStatus } from '../types/diary';
@@ -35,16 +28,13 @@ export interface DayBannerPriority {
   rank: DiaryRank;
 }
 
-/** `dateKey` 의 배너 우선순위 데이터를 로컬 저장소에서 읽는다 — 순수 판정(React 0) */
+/** `dateKey` 의 배너 우선순위 데이터를 로컬 저장소에서 읽는다 — 순수 판정(React 0) · P0-4 SSOT `resolveDayBannerGoal` */
 export function readDayBannerPriority(dateKey: string): DayBannerPriority {
-  const yKey = addDaysKey(dateKey, -1);
-  const overrideText = getGoalOverride(dateKey);
-  const hasOverride = !!overrideText;
-  const text = hasOverride ? overrideText : (readItem(storageKey(yKey, 3)) || '').trim();
+  const goal = resolveDayBannerGoal(dateKey);
   return {
-    isEmpty: !text,
-    status: hasOverride ? getGoalOverrideStatus(dateKey) : getStatus(yKey),
-    rank: hasOverride ? getRank(dateKey) : getRank(yKey),
+    isEmpty: !goal.text,
+    status: goal.status,
+    rank: goal.rank,
   };
 }
 
