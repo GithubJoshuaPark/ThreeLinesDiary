@@ -1375,6 +1375,7 @@ export default function TimesheetView() {
               onDecorateRequest={() => openDecorate(hour)}
               activeStickers={activeStickers}
               onSelectSticker={(def) => applySticker(hour, def)}
+              emojiVariant="sheet"
             />
           </Suspense>
         </div>

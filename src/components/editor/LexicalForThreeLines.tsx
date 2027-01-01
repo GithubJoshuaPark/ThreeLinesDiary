@@ -690,6 +690,8 @@ export interface LexicalForThreeLinesProps {
   activeStickers?: StickerDefinition[];
   /** PR #91 — 스티커 1탭 — 이모지 삽입 뒤에 호출된다(선택) */
   onSelectSticker?: (def: StickerDefinition) => void;
+  /** EmojiPalette 표시 방식 — 'popover'(기본) | 'sheet'(타임시트 전용 하단 Bottom Sheet) */
+  emojiVariant?: 'popover' | 'sheet';
 }
 
 export const DEFAULT_LEXICAL_MAX_LENGTH = 20000;
@@ -762,6 +764,7 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
       onInsertPhoto,
       activeStickers,
       onSelectSticker,
+      emojiVariant,
     }: LexicalForThreeLinesProps,
     ref,
   ) {
@@ -950,6 +953,7 @@ const LexicalForThreeLines = forwardRef<LexicalForThreeLinesHandle, LexicalForTh
               visible={toolbarVisible}
               activeStickers={activeStickers}
               onSelectSticker={onSelectSticker}
+              emojiVariant={emojiVariant}
             />
           ) : null}
           <div className="tld-lexical-body" data-testid="lexical-body">
