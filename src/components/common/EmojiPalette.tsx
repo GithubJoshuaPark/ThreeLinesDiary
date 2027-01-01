@@ -12,6 +12,12 @@
  *  PR #91 — 범용 스티커 연동(선택 prop · 기존 사용처 무영향):
  *    · `activeStickers` + `onSelectSticker` 가 주어지면 팔레트 상단에 `🧭 목표 스티커` 줄(이모지 + 짧은 라벨 알약)을 띄운다.
  *    · 스티커를 1탭하면 일반 이모지처럼 `onSelect` 로 이모지를 넣은 뒤 `onSelectSticker(def)` 를 호출한다.
+ *
+ *  variant="sheet" (선택 prop · 기본 'popover' → 기존 WriteView 동작 100% 동일):
+ *    · 앵커 좌표 계산(클램핑)을 타지 않고 `data-state="open"` 즉시 렌더한다.
+ *    · 반투명 딤 백드롭(`.emoji-sheet-backdrop`) 안에 하단 고정 시트(`.emoji-palette.emoji-palette--sheet`)로 띄운다.
+ *      백드롭 탭 → `onClose()` · 시트 내부 탭은 `stopPropagation()` · 최상단 그립 핸들(`.emoji-sheet-grabber`).
+ *      스티커 줄 · 최근 사용 · 6열 그리드 · Escape · × 닫기 · onSelect 는 popover 와 동일하다.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StickerDefinition } from '../../types/sticker';
@@ -93,6 +99,8 @@ export interface EmojiPaletteProps {
   onSelectSticker?: (def: StickerDefinition) => void;
   /** PR #91 — 스티커 줄 라벨(기본 `🧭 목표 스티커`) */
   stickerLabel?: string;
+  /** 표시 방식 — 'popover'(기본 · 반딧불이 근처 유리 팝오버) | 'sheet'(타임시트 전용 하단 Bottom Sheet) */
+  variant?: 'popover' | 'sheet';
 }
 
 export default function EmojiPalette({
@@ -107,7 +115,9 @@ export default function EmojiPalette({
   activeStickers,
   onSelectSticker,
   stickerLabel,
+  variant = 'popover',
 }: EmojiPaletteProps) {
+  const isSheet = variant === 'sheet';
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const onCloseRef = useRef(onClose);
@@ -117,7 +127,7 @@ export default function EmojiPalette({
 
   /* 팔레트 위치 — 반딧불이(anchor) 근처에 띄우되 뷰포트 안으로 클램핑 (390px 가로 넘침 0px) */
   useLayoutEffect(() => {
-    if (!open) {
+    if (!open || isSheet) {
       setPos(null);
       return undefined;
     }
@@ -150,7 +160,7 @@ export default function EmojiPalette({
       window.removeEventListener('resize', place);
       vv?.removeEventListener('resize', place);
     };
-  }, [open, anchor, recents, stickerSig]);
+  }, [open, anchor, recents, stickerSig, isSheet]);
 
   /* Escape · 바깥 클릭(캡처 pointerdown)으로 닫기 */
   useEffect(() => {
@@ -195,17 +205,27 @@ export default function EmojiPalette({
       </button>
     ));
 
-  return (
+  const panel = (
     <div
-      className="emoji-palette"
+      className={isSheet ? 'emoji-palette emoji-palette--sheet' : 'emoji-palette'}
       ref={panelRef}
       role="dialog"
+      aria-modal={isSheet ? 'true' : undefined}
       aria-label={title}
       data-testid="emoji-palette"
-      data-state={pos ? 'open' : 'measuring'}
-      style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: 'hidden' }}
+      data-variant={variant}
+      data-state={isSheet || pos ? 'open' : 'measuring'}
+      style={
+        isSheet
+          ? undefined
+          : pos
+            ? { left: pos.left, top: pos.top }
+            : { left: 0, top: 0, visibility: 'hidden' }
+      }
       onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
     >
+      {isSheet ? <div className="emoji-sheet-grabber" aria-hidden="true" /> : null}
       <div className="emoji-palette-head">
         <span className="emoji-palette-title">{title}</span>
         <button
@@ -268,4 +288,22 @@ export default function EmojiPalette({
       </div>
     </div>
   );
+
+  if (isSheet) {
+    return (
+      <div
+        className="emoji-sheet-backdrop"
+        data-testid="emoji-sheet-backdrop"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }}
+      >
+        {panel}
+      </div>
+    );
+  }
+
+  return panel;
 }

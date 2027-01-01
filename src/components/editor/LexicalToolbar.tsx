@@ -91,6 +91,8 @@ export interface LexicalToolbarProps {
   activeStickers?: StickerDefinition[];
   /** PR #91 — 스티커 1탭 — 이모지 삽입 뒤에 호출된다(선택) */
   onSelectSticker?: (def: StickerDefinition) => void;
+  /** EmojiPalette 표시 방식 — 'popover'(기본 · 기존 WriteView) | 'sheet'(타임시트 전용 하단 Bottom Sheet) */
+  emojiVariant?: 'popover' | 'sheet';
 }
 
 interface ToolbarState {
@@ -157,7 +159,7 @@ function sameToolbarState(a: ToolbarState, b: ToolbarState): boolean {
 }
 
 const LexicalToolbar = forwardRef<LexicalToolbarHandle, LexicalToolbarProps>(function LexicalToolbar(
-  { composingRef, onDecorate, onInsertPhoto, cursorRef, mode = 'full', visible = true, activeStickers, onSelectSticker }: LexicalToolbarProps,
+  { composingRef, onDecorate, onInsertPhoto, cursorRef, mode = 'full', visible = true, activeStickers, onSelectSticker, emojiVariant }: LexicalToolbarProps,
   ref,
 ) {
   const compact = mode === 'compact';
@@ -567,6 +569,7 @@ const LexicalToolbar = forwardRef<LexicalToolbarHandle, LexicalToolbarProps>(fun
           activeStickers={activeStickers}
           onSelectSticker={onSelectSticker}
           stickerLabel={t('tsStickerRowLabel') || '🧭 목표 스티커'}
+          variant={emojiVariant}
         />,
         document.body,
       )}
