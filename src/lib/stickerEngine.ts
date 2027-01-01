@@ -12,6 +12,11 @@
  *
  *  `getIsoWeekKey('YYYY-MM-DD')` — ISO 8601 주 키(`YYYY-Www`, 월요일 시작 · 목요일이 속한 해 기준).
  *  `buildStickerEventsFromSlots(...)` — 타임시트 슬롯에서 이벤트 목록을 만드는 순수 변환.
+ *
+ *  PR #144 — 정본 key 레지스트리(이모지 단일 원천 · Single Source of Truth):
+ *    · `buildStickerRegistry(defs)` → `{ byId: Map<stickerId, StickerDefinition>, keys: Set<stickerId> }`
+ *    · `resolveStickerEmoji(registry, stickerId, fallback)` — key 로 O(1) 조회해 현재 이모지를 돌려준다.
+ *      타임시트 본문·슬롯 `stickerRefs` 는 언제나 이 정본 key(`stickerId`)를 기준으로 이모지를 맞춘다.
  */
 import {
   normalizeStickerRefs,
@@ -143,6 +148,49 @@ export function computeStickerRollups(
   }
 
   return out;
+}
+
+/* ── 정본 key 레지스트리 — 스티커 이모지의 단일 원천(SSOT) ─────────────── */
+
+/**
+ * 스티커 정의 레지스트리 — `stickerId`(정본 key) 로 O(1) 조회하는 Map + key 집합 Set.
+ *  · `keys` 는 항상 `byId` 의 키 집합과 같다(불변식).
+ *  · 같은 `stickerId` 가 여러 번 들어오면 먼저 들어온 정의가 이긴다(`computeStickerRollups` 와 같은 규칙).
+ */
+export interface StickerRegistry {
+  readonly byId: Map<string, StickerDefinition>;
+  readonly keys: Set<string>;
+}
+
+/** 스티커 정의 목록 → 정본 key 레지스트리(순수 · 원본 배열을 변형하지 않는다) */
+export function buildStickerRegistry(
+  defs: readonly StickerDefinition[] | null | undefined,
+): StickerRegistry {
+  const byId = new Map<string, StickerDefinition>();
+  for (const def of defs ?? []) {
+    if (!def || typeof def.id !== 'string') continue;
+    const id = def.id.trim();
+    if (id === '' || byId.has(id)) continue;
+    byId.set(id, def);
+  }
+  return { byId, keys: new Set(byId.keys()) };
+}
+
+/**
+ * 정본 key(`stickerId`) → 현재 이모지 O(1) 조회.
+ *  · 레지스트리에 key 가 있고 이모지가 비어 있지 않으면 그 이모지가 항상 이긴다(단일 원천).
+ *  · key 가 없으면 `fallback`(호출자 문맥값 · 예: 저장 중인 새 이모지) → 그것도 없으면 기본 `⭐`.
+ */
+export function resolveStickerEmoji(
+  registry: StickerRegistry | null | undefined,
+  stickerId: string,
+  fallback: string = '⭐',
+): string {
+  const fb = typeof fallback === 'string' && fallback.trim() ? fallback.trim() : '⭐';
+  if (!registry || typeof stickerId !== 'string') return fb;
+  const def = registry.byId.get(stickerId.trim());
+  const emoji = def && typeof def.emoji === 'string' ? def.emoji.trim() : '';
+  return emoji || fb;
 }
 
 /** 특정 스티커 하나의 집계(없으면 0 집계) — 편의 헬퍼 */
