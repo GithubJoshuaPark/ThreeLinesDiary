@@ -332,7 +332,11 @@ export interface BscObjective {
   updatedAt: number;
   /** PR #91 — 발행한 범용 스티커 정의(선택 · 없으면 미발행) */
   sticker?: StickerDefinition;
-  /** PR #91 — 스티커 집계 엔진이 동기화하는 현재 값(선택 · 수치 목표의 미니 진행 바) */
+  /**
+   * PR #91 — 스티커 집계 엔진이 동기화하는 현재 값(선택 · 수치 목표의 미니 진행 바)
+   * P0-2 — **파생 값**: `putObjectiveDerived` / `pushObjectiveDerivedToFirestore`(`updateDoc` 부분 패치)만 쓴다.
+   *        파생 쓰기는 정본 `updatedAt`(사용자 편집 시각 · LWW 기준) 불가침.
+   */
   currentValue?: number;
 }
 
