@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 65,
-  "updatedAt": "2027-01-01T16:34:59+09:00",
+  "version": 66,
+  "updatedAt": "2027-01-01T18:53:45+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -817,6 +817,7 @@
       "bscObjectiveDeleteFailedToast": "목표를 삭제하지 못했어요",
       "bscObjectiveDeleteTitle": "이 목표를 삭제할까요?",
       "bscObjectiveDeleteMsg": "삭제하면 되돌릴 수 없어요.",
+      "bscObjectiveDeleteRefsMsg": "타임시트 {{count}}곳에 붙은 이 목표의 스티커는 자동으로 정리되고, 적어 둔 글은 그대로 남아요.",
       "bscObjectiveEditAria": "{{title}} 목표 수정",
       "bscObjectiveDeleteAria": "{{title}} 목표 삭제",
       "bscTargetSummaryMetric": "목표 {{value}}{{unit}}",
@@ -1711,6 +1712,7 @@
       "bscObjectiveDeleteFailedToast": "Could not delete the objective",
       "bscObjectiveDeleteTitle": "Delete this objective?",
       "bscObjectiveDeleteMsg": "This cannot be undone.",
+      "bscObjectiveDeleteRefsMsg": "This goal's sticker on {{count}} timesheet slot(s) will be detached automatically, and what you wrote stays as it is.",
       "bscObjectiveEditAria": "Edit objective {{title}}",
       "bscObjectiveDeleteAria": "Delete objective {{title}}",
       "bscTargetSummaryMetric": "Target {{value}}{{unit}}",
@@ -2605,6 +2607,7 @@
       "bscObjectiveDeleteFailedToast": "目標を削除できませんでした",
       "bscObjectiveDeleteTitle": "この目標を削除しますか？",
       "bscObjectiveDeleteMsg": "削除すると元に戻せません。",
+      "bscObjectiveDeleteRefsMsg": "タイムシート{{count}}か所に付けたこの目標のステッカーは自動で外れ、書いた文章はそのまま残ります。",
       "bscObjectiveEditAria": "{{title}}の目標を編集",
       "bscObjectiveDeleteAria": "{{title}}の目標を削除",
       "bscTargetSummaryMetric": "目標 {{value}}{{unit}}",
