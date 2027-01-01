@@ -4,7 +4,7 @@
  *  - 정본 `data/three-lines-diary_i18n.json` 을 빌드에 내장(builtin)하고, 같은 JSON 의 배출 URL 을 정적 폴백으로 둔다.
  *  - 기기 localStorage 캐시 키 `three-lines-diary_i18n_v1` (라이브 `assets/rtdb-i18n.js` 와 동일).
  *  - Firebase RTDB `https://joshua-24f46-default-rtdb.asia-southeast1.firebasedatabase.app/i18n/three-lines-diary`
- *    `/version.json` → 버전이 다르면 전체를 받아 캐시·상태를 갱신한다.
+ *    `/version.json` → **더 높은 버전일 때만** 전체를 받아 캐시·상태를 갱신한다(P1-B 단조 증가 가드).
  *  - `t(key, vars)` 는 현재 UI 언어 → 기본 언어(ko) 순으로 찾고 없으면 key 를 돌려준다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -55,7 +55,7 @@ export function useRtdbI18n(lang: UiLang = 'ko'): UseRtdbI18nResult {
       setTick((v) => v + 1);
     });
     let alive = true;
-    // 백그라운드: RTDB `/version.json` → (다르면) 전체 → 정적 JSON 폴백
+    // 백그라운드: RTDB `/version.json` → (더 높은 버전일 때만) 전체 → 정적 JSON 폴백
     inst
       .refresh()
       .then(() => {

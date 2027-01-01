@@ -70,6 +70,7 @@ import {
   BSC_REVIEW_QUARTERS,
   BSC_SIGNALS,
   createBscId,
+  groupBscObjectivesByPerspective,
   isValidPeriodKey,
   normalizeBscDueDate,
   type BscContainer,
@@ -937,6 +938,10 @@ export default function BscView() {
 
   const showBody = phase === 'ready' && !!uid && loaded;
   const perspectiveDefs = activeContainer?.perspectiveDefs ?? [];
+  /* P1-B — 관점 키 검증 가드(LiveRefResolver): 정본 관점 목록으로 목표를 묶는다.
+   * 정본에 없는 미등록 · 옛 · 공백 `perspectiveKey` 는 정본 첫 관점으로 폴백해
+   * 화면 · 집계에서 사라지는 고아 관점을 만들지 않는다(저장된 원본 키는 그대로 보존 · data-perspective-fallback 으로 표시). */
+  const perspectiveGroups = groupBscObjectivesByPerspective(objectives, perspectiveDefs);
   /* PR #107 — 입력 중(초안이 저장값과 다름) · 저장 중(saving) → `<SaveBorderBeam>` 라이트링의 단일 진실원 */
   const themeDirty = themeDraft !== (activeContainer?.themeLine ?? '');
   const reflectionDirty = reflectionDraft !== (activeReview?.reflection ?? '');
@@ -1173,8 +1178,7 @@ export default function BscView() {
                   </div>
                 ) : null}
 
-                {perspectiveDefs.map((def) => {
-                  const objs = objectives.filter((o) => o.perspectiveKey === def.key);
+                {perspectiveGroups.map(({ def, objectives: objs, fallbackIds }) => {
                   const desc = perspDesc(def);
                   return (
                     <section
@@ -1236,6 +1240,7 @@ export default function BscView() {
                                 data-objective={obj.id}
                                 data-measure-type={obj.measureType}
                                 data-title={obj.title}
+                                data-perspective-fallback={fallbackIds.includes(obj.id) ? '1' : '0'}
                               >
                                 <div className="bs-obj-main">
                                   <span className="bs-obj-title">{obj.title || '—'}</span>

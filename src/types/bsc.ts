@@ -360,6 +360,131 @@ export interface BscObjectiveInput {
   currentValue?: number | null;
 }
 
+/* ── 관점 키 가드 (P1-B · LiveRefResolver) ────────────────
+ *  R(정본) = 컨테이너 `perspectiveDefs` — 템플릿에서 떼어낸 그 해의 관점 목록
+ *  W(사용) = `BscObjective.perspectiveKey` — 목표가 어느 관점에 속하는지 가리키는 키
+ *  잘못된 · 옛 · 공백 키가 저장돼 있어도 **저장된 레코드는 지우거나 고쳐 쓰지 않고**,
+ *  읽기 시점에 정본 목록으로 해석해 폴백한다 → 화면 · 집계에서 사라지는 고아 관점 0.
+ */
+
+export type BscPerspectiveRegistry = ReadonlyMap<string, BscPerspectiveDef>;
+
+/** 관점 키 문자열 정규화 — 문자열만 · 앞뒤 공백 제거(레코드 원본은 바꾸지 않는다) */
+export function normalizeBscPerspectiveKey(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/** 정본 관점 정의 목록 → `key` 로 O(1) 조회하는 레지스트리(중복 · 빈 키는 첫 항목만) */
+export function buildBscPerspectiveRegistry(raw: unknown): Map<string, BscPerspectiveDef> {
+  const registry = new Map<string, BscPerspectiveDef>();
+  if (!Array.isArray(raw)) return registry;
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const def = entry as BscPerspectiveDef;
+    const key = normalizeBscPerspectiveKey(def.key);
+    if (!key || registry.has(key)) continue;
+    registry.set(key, def);
+  }
+  return registry;
+}
+
+/** 정본 관점 목록에 있는(또는 정규화 후 비어 있지 않은) 키인지 */
+export function isKnownBscPerspectiveKey(raw: unknown, registry: BscPerspectiveRegistry): boolean {
+  const key = normalizeBscPerspectiveKey(raw);
+  return key !== '' && registry.has(key);
+}
+
+export interface BscPerspectiveResolution {
+  /** 정본 목록에서 해석된 관점 키. 정본이 비어 있고 원본 키가 있으면 원본 키, 둘 다 없으면 null */
+  key: string | null;
+  /** 저장돼 있던 원본 키(정규화 후) */
+  rawKey: string;
+  /** 원본 키가 정본 목록에 없어 폴백했는지(고아 관점) */
+  fallback: boolean;
+}
+
+/**
+ * 관점 키 읽기 시점 해석(LiveRefResolver) — 정본 목록에 있으면 그 키를, 미등록 · 옛 키 · 공백이면
+ * 정본의 첫 관점으로 폴백한다. 정본 목록이 비어 있으면 판단 기준이 없으므로 원본 키를 그대로 해석한다(보존).
+ */
+export function resolveBscPerspectiveKey(
+  raw: unknown,
+  registry: BscPerspectiveRegistry,
+): BscPerspectiveResolution {
+  const rawKey = normalizeBscPerspectiveKey(raw);
+  if (rawKey !== '' && registry.has(rawKey)) return { key: rawKey, rawKey, fallback: false };
+  const first = registry.keys().next();
+  if (!first.done) return { key: first.value, rawKey, fallback: true };
+  return { key: rawKey || null, rawKey, fallback: false };
+}
+
+export interface BscPerspectiveGroup<T> {
+  def: BscPerspectiveDef;
+  objectives: T[];
+  /** 정본 목록에 없던 키로 이 관점에 폴백된 목표 id — 경고 · 감사용 */
+  fallbackIds: string[];
+}
+
+/**
+ * 목표를 정본 관점 순서대로 묶는다 — 정본 목록이 있는 한 모든 목표가 정확히 한 그룹에 나타난다(고아 0).
+ * 미등록 · 옛 · 공백 키는 정본 첫 관점으로 폴백하고 `fallbackIds` 로 보고한다.
+ */
+export function groupBscObjectivesByPerspective<
+  T extends { id: string; perspectiveKey: string },
+>(
+  objectives: readonly T[],
+  defs: readonly BscPerspectiveDef[] | null | undefined,
+): BscPerspectiveGroup<T>[] {
+  const registry = buildBscPerspectiveRegistry(defs);
+  const groups: BscPerspectiveGroup<T>[] = [];
+  const byKey = new Map<string, BscPerspectiveGroup<T>>();
+  for (const def of registry.values()) {
+    const group: BscPerspectiveGroup<T> = { def, objectives: [], fallbackIds: [] };
+    groups.push(group);
+    byKey.set(def.key, group);
+  }
+  if (groups.length === 0) return groups;
+  for (const objective of Array.isArray(objectives) ? objectives : []) {
+    const resolved = resolveBscPerspectiveKey(objective.perspectiveKey, registry);
+    const group = resolved.key ? byKey.get(resolved.key) : undefined;
+    if (!group) continue;
+    group.objectives.push(objective);
+    if (resolved.fallback) group.fallbackIds.push(objective.id);
+  }
+  return groups;
+}
+
+export interface BscPerspectiveOrphan {
+  objectiveId: string;
+  periodKey: string;
+  rawKey: string;
+  resolvedKey: string | null;
+}
+
+/**
+ * 고아 관점 감사(읽기 전용) — 정본 목록에 없거나 빈 `perspectiveKey` 를 가진 목표를 보고한다.
+ * 저장된 레코드는 바꾸지 않는다 — 보고를 바탕으로 화면은 폴백 표시, 필요 시 사용자가 수정한다.
+ */
+export function auditBscPerspectiveOrphans(
+  objectives: readonly Pick<BscObjective, 'id' | 'periodKey' | 'perspectiveKey'>[],
+  defs: readonly BscPerspectiveDef[] | null | undefined,
+): BscPerspectiveOrphan[] {
+  const registry = buildBscPerspectiveRegistry(defs);
+  if (registry.size === 0) return [];
+  const out: BscPerspectiveOrphan[] = [];
+  for (const objective of Array.isArray(objectives) ? objectives : []) {
+    if (isKnownBscPerspectiveKey(objective.perspectiveKey, registry)) continue;
+    const resolved = resolveBscPerspectiveKey(objective.perspectiveKey, registry);
+    out.push({
+      objectiveId: objective.id,
+      periodKey: objective.periodKey,
+      rawKey: normalizeBscPerspectiveKey(objective.perspectiveKey),
+      resolvedKey: resolved.key,
+    });
+  }
+  return out;
+}
+
 /* ── 회고(review) ──────────────────────────────────────── */
 
 /**
