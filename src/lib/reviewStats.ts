@@ -4,8 +4,10 @@
  *
  *  월간 회고 카드 통계는 `diaryStorage.collectMonthStats()` (Step 2 이관 사본)를 그대로 쓴다.
  *  모든 값은 localStorage `j|YYYY-MM-DD|*` 키에서만 읽는다 — 라이브와 같은 저장소 호환.
+ *  · P0-4 — 날짜별 상태는 원본 `getStatus` 가 아니라 `resolveEffectiveGoalStatus(dk)` SSOT 를 읽는다
+ *    (`goalOverrideStatus` 로 덮어쓴 완료/진행/이월/취소가 연간 회고 집계에도 똑같이 잡힌다).
  */
-import { addDaysKey, getMission, getRank, getStatus, readItem, storageKey } from './diaryStorage';
+import { addDaysKey, getMission, getRank, readItem, resolveEffectiveGoalStatus, storageKey } from './diaryStorage';
 import type {
   AnnualMonthStats,
   AnnualReport,
@@ -38,7 +40,7 @@ export function collectDayRecords(): Record<string, DayRecord> {
       const v = readItem(storageKey(dk, n as 1 | 2 | 3));
       if (v && v.trim()) linesWritten++;
     }
-    const st = getStatus(dk);
+    const st = resolveEffectiveGoalStatus(dk);
     if (!linesWritten && !st) return;
     records[dk] = {
       date: dk,
