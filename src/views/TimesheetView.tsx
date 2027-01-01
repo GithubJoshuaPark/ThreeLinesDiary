@@ -29,7 +29,11 @@ import {
   listTimesheetDates,
   saveTimesheetSlot,
 } from '../lib/timesheetStore';
-import { listActiveStickers, syncBscStickerRollups } from '../lib/bscStickerSync';
+import {
+  listActiveStickers,
+  reconcileStickerEmojisInDay,
+  syncBscStickerRollups,
+} from '../lib/bscStickerSync';
 import {
   buildStickerEventsFromSlots,
   computeStickerRollups,
@@ -480,17 +484,20 @@ export default function TimesheetView() {
     handleRefs.current = {};
     scrollDoneRef.current = '';
     getTimesheetDay(dateKey)
-      .then((day) => {
+      .then(async (day) => {
+        /* PR #144 — 정본 key(`stickerRefs[].stickerId`) → 현재 정의 이모지로 슬롯 본문·스냅샷을 먼저 맞춘 뒤
+         * 화면 상태에 넣는다(옛 이모지가 편집기에 남아 다시 덮어쓰는 경쟁 차단). 실패하면 원본 그대로. */
+        const ready = await reconcileStickerEmojisInDay(day).catch(() => day);
         if (cancelled) return;
         const map: Record<number, TimesheetSlot> = {};
-        const list = day ? day.slots : [];
+        const list = ready ? ready.slots : [];
         list.forEach((slot) => {
           map[slot.hour] = slot;
         });
         slotsRef.current = map;
         setSlots(map);
-        setDayTokens(day ? day.dayTokens : []);
-        setSavedAt(day ? hhmmFromIso(day.updatedAt) : '');
+        setDayTokens(ready ? ready.dayTokens : []);
+        setSavedAt(ready ? hhmmFromIso(ready.updatedAt) : '');
         const nightHasRecord = list.some((slot) => slot.hour <= 5 && slotIsActive(slot));
         setNightOpen(nightHasRecord || (hourHint !== null && hourHint <= 5));
         setPhase('ready');
@@ -919,8 +926,10 @@ export default function TimesheetView() {
   const applySticker = useCallback(
     (hour: number, def: StickerDefinition) => {
       const dk = dateKeyRef.current;
+      /* PR #144 — `stickerId`(정본 key = `st_${periodKey}_${objectiveId}`)를 그대로 기록한다.
+       * 이 키가 이모지 단일 원천(레지스트리) 조회·집계·과거 데이터 동기화의 기준이 된다. */
       const ref: StickerRef = {
-        stickerId: def.id,
+        stickerId: def.id.trim(),
         ownerType: def.ownerType,
         ownerRef: { ...def.ownerRef },
         emoji: def.emoji,
