@@ -37,6 +37,12 @@
  *      · 슬롯에 치환 대상 옛 글리프를 함께 참조하는 다른 `stickerId` 가 있으면 본문 글리프 일괄 치환을
  *        건너뛰고(누구의 글리프인지 구분 불가) 이 `stickerId` 의 `ref.emoji` 스냅샷만 정본으로 갱신한다.
  *      · 건너뛴 충돌 수는 `skippedConflicts` 로 반환한다(기존 호출부 하위 호환).
+ *
+ *  **P0-3 — 목표 삭제 시 고아 참조 정리(`src/lib/referenceAudit.ts`)**:
+ *      · `stickerIdsOfObjective(obj)` — 목표가 보유한 스티커 id 후보(정본 1순위 + 결정적 `buildStickerId` 별칭).
+ *        목표를 지울 때 이 id 들로 타임시트 `slot.stickerRefs` 의 고아 참조를 분리한다(`detachStickerRefs`).
+ *      · 삭제된 스티커의 잔여 참조는 `computeStickerRollups`(정의 없는 id 무시) · `buildStickerRegistry`(정의만 등록) ·
+ *        `syncStickerEmojiDrift`(레지스트리에 없는 key 건너뜀)가 모두 안전하게 무시한다.
  */
 import {
   getUserRoot,
@@ -73,13 +79,34 @@ export interface StickerSyncResult {
   reason?: string;
 }
 
+/** 목표가 보유한 스티커의 정본 id — `sticker.id` 가 비었으면 결정적 `buildStickerId(periodKey, objectiveId)` */
+function primaryStickerIdOf(obj: BscObjective): string {
+  const raw = obj.sticker && typeof obj.sticker.id === 'string' ? obj.sticker.id.trim() : '';
+  return raw || buildStickerId(obj.periodKey, obj.id);
+}
+
+/**
+ * P0-3 — 목표가 보유한 스티커 id 후보(중복 제거 · 스티커가 없으면 `[]`).
+ *  · 1순위 = 정본 id(`obj.sticker.id` 또는 결정적 `buildStickerId`).
+ *  · 2순위 = 결정적 `buildStickerId(periodKey, objectiveId)` — 정본이 사용자 지정 id 로 저장돼 서로 다를 때,
+ *    과거 ref 가 결정적 id 로 남아 있을 수 있어 목표 삭제 시 함께 분리한다.
+ */
+export function stickerIdsOfObjective(obj: BscObjective | null | undefined): string[] {
+  if (!obj || !obj.sticker) return [];
+  const primary = primaryStickerIdOf(obj);
+  const built = buildStickerId(obj.periodKey, obj.id);
+  const ids: string[] = [];
+  if (primary) ids.push(primary);
+  if (built && !ids.includes(built)) ids.push(built);
+  return ids;
+}
+
 /** 목표에 저장된 스티커 정의를 그 목표의 실제 소유자 참조에 맞춰 정규화한다. */
 function definitionOfObjective(obj: BscObjective): StickerDefinition | null {
   if (!obj || !obj.sticker) return null;
-  const id = obj.sticker.id && obj.sticker.id.trim() ? obj.sticker.id.trim() : buildStickerId(obj.periodKey, obj.id);
   return normalizeStickerDefinition({
     ...obj.sticker,
-    id,
+    id: primaryStickerIdOf(obj),
     ownerRef: { periodKey: obj.periodKey, objectiveId: obj.id },
   });
 }
