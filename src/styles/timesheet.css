@@ -537,6 +537,15 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   border-color: rgba(92, 101, 117, .34);
 }
 
+/* i18n v64 — 빈 슬롯(글자·스티커 0)의 기표 배지: 클릭은 살려 안내 토스트를 띄우고, 시각적으로만 절제되게 흐리게 */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-status[data-empty="true"] {
+  opacity: .42;
+  cursor: default;
+}
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-status[data-empty="true"]:active {
+  transform: none;
+}
+
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-status[data-status="in_progress"] {
   color: var(--ts-progress);
   background: var(--ts-progress-bg);
