@@ -1181,12 +1181,14 @@ export default function TimesheetView() {
 
   const showBody = phase === 'ready' && !!uid;
 
-  /* ── PR #75: 상단 타이틀 `{사용자명}님 타임시트` (빈 이름이면 `타임시트`) · `<< 처음으로` 노출 여부 ── */
+  /* ── PR #75: 상단 타이틀 `{사용자명}님 타임시트` (빈 이름이면 `타임시트`) · `<< 처음` 노출 여부 ── */
   const displayName = (user?.displayName || '').trim();
   const titleText = displayName
     ? t('timesheetTitleNamed', { name: displayName })
     : t('timesheetOpenChip') || '타임시트';
-  const firstText = (t('timesheetBackFirst') || '처음으로').trim() || '처음으로';
+  /* i18n v58: 날짜 점프 칩 캡션 초단축 — `<< 처음` · `오늘 >>` (i18n v58 `timesheetBackFirst`·`timesheetToday`) */
+  const firstText = (t('timesheetBackFirst') || '처음').trim() || '처음';
+  const todayText = (t('timesheetToday') || '오늘').trim() || '오늘';
   const showFirstChip = !!(minDateKey && dateKey > minDateKey);
   const listClass = `ts-list${slideDir ? ` is-slide-${slideDir}` : ''}`;
 
@@ -1252,9 +1254,14 @@ export default function TimesheetView() {
                 type="button"
                 className="ts-btn ts-today-chip"
                 data-testid="timesheet-today"
+                aria-label={`${todayText} >>`}
+                title={`${todayText} >>`}
                 onClick={() => goDate(today)}
               >
-                {t('timesheetToday') || '오늘로'}
+                <span className="ts-chip-txt">{todayText}</span>
+                <span className="ts-chip-arrow ts-chip-arrow-r" aria-hidden="true">
+                  {'>>'}
+                </span>
               </button>
             ) : null}
           </div>

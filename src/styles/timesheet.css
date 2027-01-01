@@ -193,14 +193,20 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   transition: transform .12s ease, background-color .16s ease;
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip .ts-chip-arrow {
+/* i18n v58: 화살표 span(`<<` · `>>`)·텍스트 span 을 두 칩이 대칭으로 공유한다 — `<< 처음`(화살표 왼쪽) · `오늘 >>`(화살표 오른쪽) */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-chip-arrow {
   display: inline-block;
   font-size: calc(10px * var(--font-scale, 1));
   letter-spacing: -.06em;
   transform: translateY(-.5px);
 }
 
-:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-first-chip .ts-chip-txt {
+/* `>>` 는 마지막 글자 뒤 음수 자간(−.06em)이 오른쪽 여백을 먹지 않도록 보정해 `<<` 와 시각 여백을 맞춘다 */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-chip-arrow-r {
+  margin-right: .06em;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-chip-txt {
   display: block;
   white-space: nowrap;
   overflow: hidden;
