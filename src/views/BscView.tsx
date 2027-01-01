@@ -19,7 +19,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import EmojiCategoryPicker, { type EmojiCategory } from '../components/common/EmojiCategoryPicker';
+import { RECENT_EMOJIS_KEY, RECENT_EMOJIS_MAX } from '../components/common/EmojiPalette';
 import SaveBorderBeam from '../components/SaveBorderBeam';
+import { BSC_STICKER_EMOJI_CATEGORIES } from '../data/bscStickerEmojis';
 import { useApp } from '../context/AppContext';
 import { useAuthContext } from '../context/AuthContext';
 import {
@@ -222,6 +225,17 @@ export default function BscView() {
     [t],
   );
 
+  /* v65 — PBSC 스티커 이모지 카테고리(공용 `EmojiCategoryPicker` 에 넘기는 라벨 매핑) */
+  const stickerCategories = useMemo<EmojiCategory[]>(
+    () =>
+      BSC_STICKER_EMOJI_CATEGORIES.map((cat) => ({
+        id: cat.id,
+        label: tr(cat.labelKey, cat.fallback),
+        items: cat.items,
+      })),
+    [tr],
+  );
+
   const [phase, setPhase] = useState<Phase>('checking');
   const [loaded, setLoaded] = useState(false);
 
@@ -243,6 +257,8 @@ export default function BscView() {
   const [syncState, setSyncState] = useState<BscSyncResult | null>(null);
 
   const [objModal, setObjModal] = useState<ObjectiveDraftState | null>(null);
+  /** v65 — `…` 버튼으로 여는 인라인 이모지 팔레트(목표 모달을 닫으면 초기화) */
+  const [stickerPaletteOpen, setStickerPaletteOpen] = useState(false);
   /** PR #107 — 목표 모듈 열 때의 초안 지문 — 달라졌으면(입력 중) 라이트링 ON */
   const objModalInitialRef = useRef<string>('');
   /** PR #107 — 저장(로컬 → Firestore push) 진행 중 — `<SaveBorderBeam>` 의 단일 진실원 */
@@ -508,6 +524,7 @@ export default function BscView() {
   /* ── 목표 추가/수정 모달 ── */
   const openAddObjective = (perspectiveKey: string) => {
     setObjError('');
+    setStickerPaletteOpen(false);
     const next: ObjectiveDraftState = {
       perspectiveKey,
       title: '',
@@ -528,6 +545,7 @@ export default function BscView() {
   };
   const openEditObjective = (obj: BscObjective) => {
     setObjError('');
+    setStickerPaletteOpen(false);
     const st = obj.sticker;
     const next: ObjectiveDraftState = {
       id: obj.id,
@@ -793,6 +811,11 @@ export default function BscView() {
   const themeDirty = themeDraft !== (activeContainer?.themeLine ?? '');
   const reflectionDirty = reflectionDraft !== (activeReview?.reflection ?? '');
   const objModalDirty = !!objModal && JSON.stringify(objModal) !== objModalInitialRef.current;
+
+  /* v65 — 목표 모달을 닫으면 인라인 이모지 팔레트도 함께 닫는다 */
+  useEffect(() => {
+    if (!objModal) setStickerPaletteOpen(false);
+  }, [objModal]);
 
   return (
     <section
@@ -1587,9 +1610,46 @@ export default function BscView() {
                             </button>
                           );
                         })}
+                        {/* v65 — `…` : 인라인 카테고리 이모지 팔레트 토글 */}
+                        <button
+                          type="button"
+                          className="bs-btn bs-sticker-preset bs-sticker-more"
+                          data-testid="bsc-sticker-more"
+                          aria-label={tr('bscStickerMoreAria', '이모지 더 보기')}
+                          aria-expanded={stickerPaletteOpen}
+                          aria-controls="bsc-sticker-palette"
+                          onClick={() => setStickerPaletteOpen((prev) => !prev)}
+                        >
+                          …
+                        </button>
                       </div>
                     </div>
                   </div>
+                  {stickerPaletteOpen ? (
+                    <EmojiCategoryPicker
+                      id="bsc-sticker-palette"
+                      className="bs-sticker-palette"
+                      value={objModal.stickerEmoji}
+                      categories={stickerCategories}
+                      labels={{
+                        searchPlaceholder: tr('bscStickerSearchPh', '이모지 검색 (예: 독서, 운동, 저축)'),
+                        searchClearAria: tr('bscStickerSearchClearAria', '검색어 지우기'),
+                        searchEmpty: tr('bscStickerSearchEmpty', '일치하는 이모지가 없어요'),
+                        recent: tr('bscStickerRecentLabel', '최근'),
+                        pickerAria: tr('bscStickerMoreAria', '이모지 더 보기'),
+                        tablistAria: tr('bscStickerMoreAria', '이모지 더 보기'),
+                      }}
+                      recentStorageKey={RECENT_EMOJIS_KEY}
+                      maxRecent={RECENT_EMOJIS_MAX}
+                      maxEmojiLength={STICKER_EMOJI_MAX}
+                      columns={6}
+                      testIdPrefix="bsc-sticker"
+                      onSelect={(emoji) => {
+                        setObjModal((prev) => (prev ? { ...prev, stickerEmoji: emoji } : prev));
+                        setStickerPaletteOpen(false);
+                      }}
+                    />
+                  ) : null}
                   <label className="bs-field">
                     <span className="bs-field-label">{tr('bscStickerLabelLabel', '짧은 라벨')}</span>
                     <input

@@ -1,0 +1,193 @@
+/**
+ * EmojiCategoryPicker.css — 자체 완결 스타일 (공용 이모지 선택기)
+ *
+ *  · 모든 색·간격은 `--ecp-*` 변수로만 칠한다. 변수가 없으면 아래 기본값(라이트)이 쓰이고,
+ *    `[data-theme="dark"]` 조상이 있으면 다크 값으로 자동 전환된다.
+ *  · 호스트 앱은 자기 테마 토큰을 `--ecp-bg`·`--ecp-surface`·`--ecp-border`·`--ecp-accent`·
+ *    `--ecp-accent-soft`·`--ecp-text`·`--ecp-muted` 에 덮어쓰기만 하면 된다(CSS 1블록).
+ *  · 열 수는 인라인 `--ecp-columns`(기본 6)로 정해지고, 터치 타깃은 최소 44px 높이다.
+ */
+.ecp {
+  --ecp-bg: #f5f7fa;
+  --ecp-surface: #ffffff;
+  --ecp-border: rgba(15, 23, 42, 0.14);
+  --ecp-accent: #0f766e;
+  --ecp-accent-soft: rgba(15, 118, 110, 0.12);
+  --ecp-text: #0f172a;
+  --ecp-muted: #5b6675;
+  --ecp-columns: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 9px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--ecp-border);
+  background: var(--ecp-bg);
+  color: var(--ecp-text);
+  font-family: inherit;
+  line-height: 1.3;
+}
+
+.ecp *,
+.ecp *::before,
+.ecp *::after {
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .ecp {
+  --ecp-bg: #141922;
+  --ecp-surface: #1b2230;
+  --ecp-border: rgba(255, 255, 255, 0.14);
+  --ecp-accent: #3ec9ae;
+  --ecp-accent-soft: rgba(62, 201, 174, 0.16);
+  --ecp-text: #e8edf5;
+  --ecp-muted: #9aa3b2;
+}
+
+.ecp-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ecp-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ecp-border);
+  background: var(--ecp-surface);
+  color: var(--ecp-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.2;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ecp-search::placeholder {
+  color: var(--ecp-muted);
+  font-size: 13px;
+  opacity: 1;
+}
+
+.ecp-search:focus {
+  outline: none;
+  border-color: var(--ecp-accent);
+  box-shadow: 0 0 0 2px var(--ecp-accent-soft);
+}
+
+.ecp-search::-webkit-search-cancel-button,
+.ecp-search::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ecp-search-clear {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--ecp-border);
+  background: var(--ecp-surface);
+  color: var(--ecp-muted);
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ecp-label {
+  display: block;
+  margin: 0 0 4px 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ecp-muted);
+}
+
+.ecp-recent {
+  display: flex;
+  flex-direction: column;
+}
+
+.ecp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ecp-tab {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ecp-border);
+  background: var(--ecp-surface);
+  color: var(--ecp-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ecp-tab.is-active {
+  border-color: var(--ecp-accent);
+  background: var(--ecp-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ecp-accent);
+}
+
+.ecp-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ecp-columns, 6), minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ecp-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 11px;
+  border: 1px solid var(--ecp-border);
+  background: var(--ecp-surface);
+  color: var(--ecp-text);
+  font-family: inherit;
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ecp-item:active {
+  transform: scale(0.96);
+}
+
+.ecp-item.is-active {
+  border-color: var(--ecp-accent);
+  background: var(--ecp-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ecp-accent);
+}
+
+.ecp-empty {
+  margin: 0;
+  padding: 16px 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ecp-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ecp-item:active {
+    transform: none;
+  }
+}
