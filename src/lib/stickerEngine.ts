@@ -3,6 +3,8 @@
  *
  *  `computeStickerRollups(defs, events)` — 스티커 정의와 이벤트 목록에서 스티커별 집계를 계산한다.
  *    · `trigger === 'slot_done'` → `completed === true` 인 이벤트만 인정(아니면 `ignoredIncomplete`)
+ *    · 1회 인정 값은 언제나 현재 정본 `rule.stepValue` 우선(PR #148 · SSOT) — `ref.value` 는 붙일 당시
+ *      스냅샷(하위 호환 폴백)일 뿐, 규칙을 바꾸면 `syncBscStickerRollups()` 재계산으로 과거 기록까지 즉시 반영된다.
  *    · `capWindow === 'day'`   → 같은 `dateKey` + 같은 스티커 기준 `maxPerWindow`(기본 1) 상한
  *    · `capWindow === 'week'`  → ISO 주(월~일, `getIsoWeekKey`) + 같은 스티커 기준 `maxPerWindow` 상한
  *    · `capWindow === 'none'`  → 상한 없이 전량 합산
@@ -137,11 +139,14 @@ export function computeStickerRollups(
       windowCounts.set(bucketKey, count + 1);
     }
 
+    /* PR #148 — 1회 인정 값 SSOT: 현재 정본 `rule.stepValue` 가 항상 1순위다.
+     * `ref.value` 는 붙일 당시 스냅샷(과거 데이터 호환 폴백)일 뿐 — 규칙을 1→10 으로 바꿔 저장하면
+     * `syncBscStickerRollups()` 재계산이 과거 완료 기록까지 즉시 10 으로 다시 합산한다. */
     const value =
-      typeof ref.value === 'number' && Number.isFinite(ref.value) && ref.value > 0
-        ? ref.value
-        : Number.isFinite(rule.stepValue) && rule.stepValue > 0
-          ? rule.stepValue
+      Number.isFinite(rule.stepValue) && rule.stepValue > 0
+        ? rule.stepValue
+        : typeof ref.value === 'number' && Number.isFinite(ref.value) && ref.value > 0
+          ? ref.value
           : 1;
     rollup.totalValue = roundValue(rollup.totalValue + value);
     rollup.countedEvents += 1;
