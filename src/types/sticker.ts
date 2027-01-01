@@ -254,14 +254,62 @@ export function normalizeStickerRefs(raw: unknown): StickerRef[] {
   return out;
 }
 
+/** 본문 안에서 `needle` 이 겹치지 않게 나타나는 횟수 */
+function countGlyphOccurrences(haystack: string, needle: string): number {
+  if (!haystack || !needle) return 0;
+  let count = 0;
+  let from = 0;
+  while (from <= haystack.length) {
+    const idx = haystack.indexOf(needle, from);
+    if (idx < 0) break;
+    count += 1;
+    from = idx + needle.length;
+  }
+  return count;
+}
+
 /**
  * 슬롯 본문에서 스티커 이모지가 사라진 참조를 떼어낸다 — 텍스트를 지우면 스티커도 함께 풀린다.
  * 이모지가 비어 있는 참조는 손대지 않는다.
+ *
+ * P0-1 — 같은 글리프를 쓰는 스티커가 여럿일 때 글리프 문자열만으로는 서로를 구분할 수 없다.
+ *  · 글리프별로 본문 출현 횟수(count)를 세고, 그 글리프를 참조하는 refs 중 **출현 횟수만큼만**
+ *    보존한다(우선순위 = `attachedAt` 오름차순, 같으면 배열 순서). 초과분만 제거한다.
+ *  · 글리프 출현 0회 → 그 글리프를 참조하는 refs 모두 제거(기존 동작 유지).
+ *  · 다른 글리프가 남아 있으면 그 글리프의 refs 는 글리프별 독립 카운트로 보존된다(무관한 ref 삭제 0건).
  */
 export function pruneStickerRefsByText(refs: readonly StickerRef[] | undefined, plainText: string): StickerRef[] {
   if (!Array.isArray(refs) || refs.length === 0) return [];
   const text = typeof plainText === 'string' ? plainText : '';
-  return refs.filter((ref) => !ref.emoji || text.includes(ref.emoji));
+  /** emoji → 남은 보존 가능 횟수(지연 계산) */
+  const remainingByGlyph = new Map<string, number>();
+  const remainingFor = (emoji: string): number => {
+    const cached = remainingByGlyph.get(emoji);
+    if (cached !== undefined) return cached;
+    const counted = countGlyphOccurrences(text, emoji);
+    remainingByGlyph.set(emoji, counted);
+    return counted;
+  };
+  const stampOf = (ref: StickerRef): number =>
+    ref && typeof ref.attachedAt === 'number' && Number.isFinite(ref.attachedAt) ? ref.attachedAt : 0;
+  const order = refs
+    .map((_, i) => i)
+    .sort((a, b) => stampOf(refs[a]) - stampOf(refs[b]) || a - b);
+  const keep = new Array<boolean>(refs.length).fill(false);
+  for (const i of order) {
+    const ref = refs[i];
+    if (!ref) continue;
+    if (!ref.emoji) {
+      keep[i] = true;
+      continue;
+    }
+    const remaining = remainingFor(ref.emoji);
+    if (remaining > 0) {
+      keep[i] = true;
+      remainingByGlyph.set(ref.emoji, remaining - 1);
+    }
+  }
+  return refs.filter((_, i) => keep[i]);
 }
 
 /* ── 타입 가드 ──────────────────────────────────────────── */
