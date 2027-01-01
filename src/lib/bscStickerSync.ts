@@ -25,6 +25,11 @@
  *      * `syncStickerEmojiDrift()` · `reconcileStickerEmojisInDay(day)` — 이미 어긋난 과거 슬롯
  *        (`ref.emoji !== 정본 def.emoji`)을 정본 key 기준으로 한 번 맞추는 동기화 패스.
  *      · 모두 예외를 삼킨다 — PBSC 저장·타임시트 열기를 절대 막지 않는다.
+ *
+ *  **P0-1 — 같은 글리프를 쓰는 스티커 2개의 교차 오염 차단**:
+ *      · 슬롯에 치환 대상 옛 글리프를 함께 참조하는 다른 `stickerId` 가 있으면 본문 글리프 일괄 치환을
+ *        건너뛰고(누구의 글리프인지 구분 불가) 이 `stickerId` 의 `ref.emoji` 스냅샷만 정본으로 갱신한다.
+ *      · 건너뛴 충돌 수는 `skippedConflicts` 로 반환한다(기존 호출부 하위 호환).
  */
 import {
   getUserRoot,
@@ -267,6 +272,11 @@ export interface StickerEmojiSlotPatch {
   textChanged: boolean;
   /** `stickerRefs[].emoji` 스냅샷이 바뀌었는지 */
   snapshotChanged: boolean;
+  /**
+   * P0-1 — 같은 옛 글리프를 참조하는 **다른 `stickerId`** 가 이 슬롯에 공존해
+   * 본문 글리프 일괄 치환을 건너뛴 횟수(공존하는 다른 스티커 수). 0 이면 정상 치환.
+   */
+  skippedConflicts: number;
 }
 
 export interface StickerEmojiSyncResult {
@@ -275,6 +285,8 @@ export interface StickerEmojiSyncResult {
   scannedSlots: number;
   /** 다시 저장한 슬롯 수 */
   updatedSlots: number;
+  /** P0-1 — 글리프 충돌로 본문 치환을 건너뛴 슬롯 수(없으면 0 · 하위 호환 optional) */
+  skippedConflicts?: number;
   reason?: string;
 }
 
@@ -336,7 +348,10 @@ function replaceEmojiInLexicalJson(json: string, tokens: readonly string[], next
  *    레지스트리에 없을 때만 `fallbackEmoji`(저장 중인 새 이모지)를 쓴다.
  *  · 치환 대상 옛 토큰 = `prevEmoji`(호출자가 알려준 이전 이모지) + 매칭 ref 의 `emoji` 스냅샷.
  *  · `slot.stickerRefs` 에 그 `stickerId` 가 없으면 아무것도 하지 않는다(null) — 무관한 이모지는 건드리지 않는다.
- *  · 바뀐 것이 없으면 null. 바뀌면 `{ plainText, lexicalJson, stickerRefs, textChanged, snapshotChanged }`.
+ *  · P0-1 글리프 충돌 가드 — 이 슬롯의 **다른 `stickerId`** ref 가 치환 대상 옛 글리프를 함께 참조하면
+ *    본문 글리프는 누구의 것인지 구분할 수 없으므로 일괄 치환을 건너뛰고(교차 오염 차단)
+ *    이 `stickerId` 의 `ref.emoji` 스냅샷만 정본으로 갱신한다. 건너뛴 다른 스티커 수를 `skippedConflicts` 로 보고.
+ *  · 바뀐 것이 없으면 null. 바뀌면 `{ plainText, lexicalJson, stickerRefs, textChanged, snapshotChanged, skippedConflicts }`.
  */
 export function applyStickerEmojiToSlot(
   slot: StickerSlotEmojiSource | null | undefined,
@@ -370,12 +385,27 @@ export function applyStickerEmojiToSlot(
   for (const ref of matchingRefs) pushToken(ref.emoji);
   const tokenList = Array.from(tokens);
 
+  /* P0-1 — 치환 대상 옛 글리프를 함께 참조하는 다른 스티커가 있는지 검사한다.
+   * 있으면 본문 글리프는 어느 스티커의 것인지 알 수 없으므로 본문 치환을 건너뛴다(교차 오염 0). */
+  const conflictStickerIds = new Set<string>();
+  if (tokenList.length > 0) {
+    const tokenSet = new Set(tokenList);
+    for (const ref of rawRefs) {
+      if (!ref || typeof ref !== 'object' || matchesKey(ref)) continue;
+      const refId = typeof ref.stickerId === 'string' ? ref.stickerId.trim() : '';
+      if (!refId || refId === key) continue;
+      const refEmoji = typeof ref.emoji === 'string' ? ref.emoji.trim() : '';
+      if (refEmoji && tokenSet.has(refEmoji)) conflictStickerIds.add(refId);
+    }
+  }
+  const skippedConflicts = conflictStickerIds.size;
+
   const plainText = typeof slot.plainText === 'string' ? slot.plainText : '';
   const lexicalJson = typeof slot.lexicalJson === 'string' ? slot.lexicalJson : '';
 
   let nextPlain = plainText;
   let nextJson = lexicalJson;
-  if (tokenList.length > 0) {
+  if (tokenList.length > 0 && skippedConflicts === 0) {
     nextPlain = replaceEmojiTokens(plainText, tokenList, nextEmoji);
     if (lexicalJson.trim() !== '') {
       const replacedJson = replaceEmojiInLexicalJson(lexicalJson, tokenList, nextEmoji);
@@ -394,7 +424,7 @@ export function applyStickerEmojiToSlot(
 
   const textChanged = nextPlain !== plainText || nextJson !== lexicalJson;
   if (!textChanged && !snapshotChanged) return null;
-  return { plainText: nextPlain, lexicalJson: nextJson, stickerRefs: nextRefs, textChanged, snapshotChanged };
+  return { plainText: nextPlain, lexicalJson: nextJson, stickerRefs: nextRefs, textChanged, snapshotChanged, skippedConflicts };
 }
 
 /** 슬롯 하나에서 참조된 모든 정본 key 스티커를 레지스트리 기준으로 한꺼번에 맞춘다(순수). */
@@ -419,6 +449,7 @@ function collectSlotEmojiFix(
   let changed = false;
   let textChanged = false;
   let snapshotChanged = false;
+  let skippedConflicts = 0;
   for (const key of keys) {
     const patch = applyStickerEmojiToSlot(working, registry, key, null, null);
     if (!patch) continue;
@@ -430,6 +461,7 @@ function collectSlotEmojiFix(
     changed = true;
     if (patch.textChanged) textChanged = true;
     if (patch.snapshotChanged) snapshotChanged = true;
+    skippedConflicts += patch.skippedConflicts ?? 0;
   }
   if (!changed) return null;
   return {
@@ -438,6 +470,7 @@ function collectSlotEmojiFix(
     stickerRefs: (working.stickerRefs ?? []) as StickerRef[],
     textChanged,
     snapshotChanged,
+    skippedConflicts,
   };
 }
 
@@ -477,17 +510,19 @@ export async function syncStickerEmojiInTimesheet(
 ): Promise<StickerEmojiSyncResult> {
   try {
     if (typeof stickerId !== 'string' || !stickerId.trim()) {
-      return { synced: false, scannedSlots: 0, updatedSlots: 0, reason: 'invalid_sticker_id' };
+      return { synced: false, scannedSlots: 0, updatedSlots: 0, skippedConflicts: 0, reason: 'invalid_sticker_id' };
     }
     const key = stickerId.trim();
     const [registry, days] = await Promise.all([buildObjectiveRegistry(), listTimesheetDays()]);
     let scannedSlots = 0;
     let updatedSlots = 0;
+    let skippedConflicts = 0;
     for (const day of days) {
       for (const slot of day.slots) {
         scannedSlots += 1;
         const patch = applyStickerEmojiToSlot(slot, registry, key, prevEmoji, nextEmoji);
         if (!patch) continue;
+        skippedConflicts += patch.skippedConflicts ?? 0;
         try {
           await saveSlotEmojiPatch(day.dateKey, slot.hour, patch);
           updatedSlots += 1;
@@ -496,12 +531,13 @@ export async function syncStickerEmojiInTimesheet(
         }
       }
     }
-    return { synced: true, scannedSlots, updatedSlots };
+    return { synced: true, scannedSlots, updatedSlots, skippedConflicts };
   } catch (err) {
     return {
       synced: false,
       scannedSlots: 0,
       updatedSlots: 0,
+      skippedConflicts: 0,
       reason: err instanceof Error ? err.message : 'error',
     };
   }
@@ -516,15 +552,17 @@ export async function syncStickerEmojiInTimesheet(
 export async function syncStickerEmojiDrift(): Promise<StickerEmojiSyncResult> {
   try {
     const registry = await buildObjectiveRegistry();
-    if (registry.keys.size === 0) return { synced: true, scannedSlots: 0, updatedSlots: 0 };
+    if (registry.keys.size === 0) return { synced: true, scannedSlots: 0, updatedSlots: 0, skippedConflicts: 0 };
     const days = await listTimesheetDays();
     let scannedSlots = 0;
     let updatedSlots = 0;
+    let skippedConflicts = 0;
     for (const day of days) {
       for (const slot of day.slots) {
         scannedSlots += 1;
         const patch = collectSlotEmojiFix(slot, registry);
         if (!patch) continue;
+        skippedConflicts += patch.skippedConflicts ?? 0;
         try {
           await saveSlotEmojiPatch(day.dateKey, slot.hour, patch);
           updatedSlots += 1;
@@ -533,12 +571,13 @@ export async function syncStickerEmojiDrift(): Promise<StickerEmojiSyncResult> {
         }
       }
     }
-    return { synced: true, scannedSlots, updatedSlots };
+    return { synced: true, scannedSlots, updatedSlots, skippedConflicts };
   } catch (err) {
     return {
       synced: false,
       scannedSlots: 0,
       updatedSlots: 0,
+      skippedConflicts: 0,
       reason: err instanceof Error ? err.message : 'error',
     };
   }
