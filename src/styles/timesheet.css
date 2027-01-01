@@ -32,6 +32,13 @@
   --ts-sticker-pending-bg: #eef1f5;
   --ts-sticker-pending-ink: #3f4959;
   --ts-sticker-pending-border: rgba(92, 101, 117, .55);
+  /* i18n v68 — 스티커 칩 좌하단 상한 창 태그: 일=민트 소프트 · 주=인디고 소프트 (라이트) */
+  --ts-sticker-cap-day-bg: #e6f7f2;
+  --ts-sticker-cap-day-ink: #0b6e57;
+  --ts-sticker-cap-day-border: rgba(11, 110, 87, .24);
+  --ts-sticker-cap-week-bg: #eef2ff;
+  --ts-sticker-cap-week-ink: #3730a3;
+  --ts-sticker-cap-week-border: rgba(55, 48, 163, .22);
 }
 
 html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manage"]) {
@@ -58,6 +65,13 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   --ts-sticker-pending-bg: rgba(203, 213, 225, .18);
   --ts-sticker-pending-ink: #e2e8f0;
   --ts-sticker-pending-border: rgba(203, 213, 225, .55);
+  /* i18n v68 — 다크: 어두운 민트/인디고 틴트 + 밝은 민트/라벤더 글자 */
+  --ts-sticker-cap-day-bg: rgba(45, 212, 191, .16);
+  --ts-sticker-cap-day-ink: #7ee8d0;
+  --ts-sticker-cap-day-border: rgba(126, 232, 208, .34);
+  --ts-sticker-cap-week-bg: rgba(129, 140, 248, .20);
+  --ts-sticker-cap-week-ink: #c7d2fe;
+  --ts-sticker-cap-week-border: rgba(199, 210, 254, .32);
 }
 
 :is([data-view="timesheet"], [data-view="timesheet-manage"]) main {
@@ -380,6 +394,38 @@ html[data-theme="dark"] :is([data-view="timesheet"], [data-view="timesheet-manag
   background: var(--ts-sticker-pending-bg, #eef1f5);
   color: var(--ts-sticker-pending-ink, #3f4959);
   box-shadow: inset 0 0 0 1px var(--ts-sticker-pending-border, rgba(92, 101, 117, .55));
+}
+
+/* i18n v68 — 스티커 칩 좌측 하단 상한 창 태그(초소형 원형 pill) — 우측 상단 `.ts-sticker-count` 와 대각 분리 ·
+ *   `day` 민트 소프트 · `week` 인디고 소프트 · `none` 은 렌더 자체를 하지 않는다. pointer-events none. */
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-cap-tag {
+  position: absolute;
+  bottom: -3px;
+  left: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  min-height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  border: 1px solid var(--ts-sticker-cap-day-border, rgba(11, 110, 87, .24));
+  background: var(--ts-sticker-cap-day-bg, #e6f7f2);
+  color: var(--ts-sticker-cap-day-ink, #0b6e57);
+  font-size: calc(9px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(11, 18, 32, .16);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:is([data-view="timesheet"], [data-view="timesheet-manage"]) .ts-sticker-cap-tag[data-cap-window="week"] {
+  border-color: var(--ts-sticker-cap-week-border, rgba(55, 48, 163, .22));
+  background: var(--ts-sticker-cap-week-bg, #eef2ff);
+  color: var(--ts-sticker-cap-week-ink, #3730a3);
 }
 
 /* PR #133: 7번째 `…` 오버플로 칩 — 점선·부드러운 톤, 같은 38×38 원형 */

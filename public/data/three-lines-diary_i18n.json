@@ -1,7 +1,7 @@
 {
   "projectId": "three-lines-diary",
-  "version": 67,
-  "updatedAt": "2027-01-01T21:51:06+09:00",
+  "version": 68,
+  "updatedAt": "2027-01-01T23:11:23+09:00",
   "defaultLang": "ko",
   "langs": [
     "ko",
@@ -913,7 +913,9 @@
       "importEmptyToast": "복원할 수 있는 일기 항목이 없어요 — 세 줄 일기 백업 파일인지 확인해 주세요.",
       "importInvalidToast": "백업 파일을 읽지 못했어요 — JSON 형식이 올바르지 않아요.",
       "importReadFailToast": "파일을 열지 못했어요. 다시 선택해 주세요.",
-      "importFailToast": "백업을 복원하지 못했어요. 잠시 후 다시 시도해 주세요."
+      "importFailToast": "백업을 복원하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      "timesheetStickerCapDayShort": "일",
+      "timesheetStickerCapWeekShort": "주"
     },
     "en": {
       "appTitle": "Three Lines",
@@ -1819,7 +1821,9 @@
       "importEmptyToast": "No diary entries to restore — please check that this is a Three Lines Diary backup file.",
       "importInvalidToast": "Could not read the backup file — the JSON is not valid.",
       "importReadFailToast": "Could not open the file. Please choose it again.",
-      "importFailToast": "Could not restore the backup. Please try again."
+      "importFailToast": "Could not restore the backup. Please try again.",
+      "timesheetStickerCapDayShort": "D",
+      "timesheetStickerCapWeekShort": "W"
     },
     "ja": {
       "appTitle": "三行",
@@ -2725,7 +2729,9 @@
       "importEmptyToast": "復元できる日記の項目がありません — 三行日記のバックアップファイルか確認してください。",
       "importInvalidToast": "バックアップファイルを読み込めません — JSON形式が正しくありません。",
       "importReadFailToast": "ファイルを開けませんでした。もう一度選んでください。",
-      "importFailToast": "バックアップを復元できませんでした。しばらくしてからもう一度お試しください。"
+      "importFailToast": "バックアップを復元できませんでした。しばらくしてからもう一度お試しください。",
+      "timesheetStickerCapDayShort": "日",
+      "timesheetStickerCapWeekShort": "週"
     }
   }
 }

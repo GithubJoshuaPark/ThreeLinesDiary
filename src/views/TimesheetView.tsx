@@ -92,6 +92,10 @@ import '../styles/timesheet.css';
  *      `slot.status === 'done'` 만 인정(`completed: true`) · `capWindow === 'day'` → `{counted}/{max}` · `'none'` → `+{counted}` ·
  *      `'week'` → ISO 주 상한(⚠️ 이 화면은 하루치 `slots` 만 들고 있으므로 오늘 슬롯 기준 — aria/title 에 `오늘 기준` 표기).
  *      칩·뱃지에 `data-cap-state`(`none|under|full|over|pending`) 를 부여해 미달·도달·초과(`cappedEvents > 0`)·미완료 톤을 구분한다.
+ *  · i18n v68: 스티커 칩 좌측 하단 상한 창 태그(`ts-sticker-cap-tag`) — `def.rule.capWindow === 'day'` → 민트 소프트 `일` ·
+ *      `'week'` → 인디고 소프트 `주` · `'none'` → 미표시. `data-fs-lock` 으로 글자 크기 +6px 에서도 38px 칩 안에서
+ *      우측 상단 뱃지와 겹치지 않는다. `aria-label`/`title` 에는 기존 문구를 해치지 않고 상한 창 정보를 덧붙인다
+ *      (`bscStickerCapDay`·`bscStickerCapWeek` 재사용 · 최대 1회가 아니면 짧은 태그 글자만).
  *  · i18n v64: 빈 슬롯 상태 차단 + ✕ 삭제 확인창
  *      - `hasSlotContent(slot)` = 본문 글자(`plainText.trim()`) 또는 스티커(`stickerRefs`) 보유. 빈 슬롯의 `.ts-status` 는
  *        `data-empty="true"`(disabled 속성·aria-disabled 없음 — 클릭은 살려 안내 토스트를 띄운다) 로 흐리게 표시하고,
@@ -1534,6 +1538,29 @@ export default function TimesheetView() {
                 {activeStickers.slice(0, STICKER_STRIP_MAX).map((def) => {
                   const label = def.label || def.emoji;
                   const chip = stickerChipState(def, rollupFor(def.id, stickerRollups));
+                  /* i18n v68 — 일·주 상한 창 태그: `day` 민트 `일` · `week` 인디고 `주` · `none` 미표시 */
+                  const capWindow = def.rule.capWindow;
+                  const capTagText =
+                    capWindow === 'day'
+                      ? t('timesheetStickerCapDayShort') || '일'
+                      : capWindow === 'week'
+                      ? t('timesheetStickerCapWeekShort') || '주'
+                      : '';
+                  /* 상한 창 설명 — 1회 상한은 기존 i18n 키(`하루 1회`/`주 1회`)를 재사용하고, 그 밖에는 태그 글자만 덧붙인다 */
+                  const capMax =
+                    Number.isFinite(def.rule.maxPerWindow) && def.rule.maxPerWindow >= 1
+                      ? Math.floor(def.rule.maxPerWindow)
+                      : 1;
+                  const capNote =
+                    capWindow === 'day'
+                      ? capMax === 1
+                        ? t('bscStickerCapDay') || '하루 1회'
+                        : capTagText
+                      : capWindow === 'week'
+                      ? capMax === 1
+                        ? t('bscStickerCapWeek') || '주 1회'
+                        : capTagText
+                      : '';
                   let labelWithCount = label;
                   if (chip) {
                     if (chip.state === 'over') {
@@ -1552,9 +1579,12 @@ export default function TimesheetView() {
                     } else {
                       labelWithCount = `${label} (${chip.counted}/${chip.max})`;
                     }
-                    if (def.rule.capWindow === 'week') {
-                      labelWithCount += ` · ${t('timesheetStickerTodayBasis') || '오늘 기준'}`;
-                    }
+                  }
+                  if (capNote) {
+                    labelWithCount += ` · ${capNote}`;
+                  }
+                  if (chip && capWindow === 'week') {
+                    labelWithCount += ` · ${t('timesheetStickerTodayBasis') || '오늘 기준'}`;
                   }
                   return (
                     <button
@@ -1579,6 +1609,17 @@ export default function TimesheetView() {
                           aria-hidden="true"
                         >
                           {chip.badgeText}
+                        </span>
+                      ) : null}
+                      {capWindow === 'day' || capWindow === 'week' ? (
+                        <span
+                          className="ts-sticker-cap-tag"
+                          data-testid="ts-sticker-cap-tag"
+                          data-cap-window={capWindow}
+                          data-fs-lock="1"
+                          aria-hidden="true"
+                        >
+                          {capTagText}
                         </span>
                       ) : null}
                     </button>
