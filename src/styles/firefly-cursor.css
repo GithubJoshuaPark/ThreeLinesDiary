@@ -327,3 +327,45 @@ html[data-theme="dark"] .emoji-pal-sticker-btn:active {background: rgba(79, 214,
   .emoji-pal-sticker-btn {transition: none;}
   .emoji-pal-sticker-btn:active {transform: none;}
 }
+
+/* ── 타임시트 전용 EmojiPalette Bottom Sheet (variant="sheet")
+ *  · 앵커 팝오버 대신 화면 진짜 하단에 붙는 반투명 딤 백드롭 + 하단 고정 시트.
+ *  · 백드롭 탭 → onClose() · 시트 내부 탭은 stopPropagation() · 최상단 그립 핸들 pill.
+ *  · 기존 .emoji-palette 유리 톤·라이트/다크·6열 그리드를 그대로 물려받는다.
+ */
+.emoji-sheet-backdrop {position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: rgba(11, 18, 32, .28);
+  animation: emojiBackdropIn .2s ease;}
+@keyframes emojiBackdropIn {from {opacity: 0;}
+  to {opacity: 1;}}
+html[data-theme="dark"] .emoji-sheet-backdrop {background: rgba(11, 18, 32, .46);}
+.emoji-palette.emoji-palette--sheet {position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  max-height: 78dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 22px 22px 0 0;
+  padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  transform-origin: bottom center;
+  animation: emojiSheetUp .24s cubic-bezier(.22, 1, .36, 1);}
+@keyframes emojiSheetUp {from {opacity: .85; transform: translateY(100%);}
+  to {opacity: 1; transform: translateY(0);}}
+.emoji-sheet-grabber {width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  margin: 2px auto 8px;
+  background: rgba(100, 116, 139, .35);}
+html[data-theme="dark"] .emoji-sheet-grabber {background: rgba(226, 232, 240, .28);}
+@media (prefers-reduced-motion: reduce) {
+  .emoji-sheet-backdrop {animation: none;}
+  .emoji-palette.emoji-palette--sheet {animation: none;}
+}
