@@ -19,7 +19,7 @@
   --btb-hover-bg: rgba(11, 143, 122, .07);
   --btb-ind-a: #0b8f7a;
   --btb-ind-b: #35c99a;
-  --btb-ripple: rgba(11, 143, 122, .10);
+  --btb-ripple: rgba(11, 143, 122, .18);
   --btb-shadow: 0 -6px 28px rgba(22, 26, 34, .08);
   --btb-dock-ring: rgba(11, 143, 122, .10);
 
@@ -54,7 +54,7 @@ html[data-theme="dark"] .btb {
   --btb-hover-bg: rgba(62, 201, 174, .08);
   --btb-ind-a: #2fa58f;
   --btb-ind-b: #8ff5df;
-  --btb-ripple: rgba(62, 201, 174, .12);
+  --btb-ripple: rgba(62, 201, 174, .24);
   --btb-shadow: 0 -6px 28px rgba(0, 0, 0, .36);
   --btb-dock-ring: rgba(62, 201, 174, .14);
 }
@@ -93,6 +93,7 @@ html[data-theme="dark"] .btb {
   line-height: 1.15;
   letter-spacing: -.01em;
   cursor: pointer;
+  overflow: hidden;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition: color .15s ease, background-color .15s ease, transform .15s ease;
@@ -122,6 +123,63 @@ html[data-theme="dark"] .btb {
 .btb-btn:focus-visible {
   outline: 2px solid var(--btb-ind-a);
   outline-offset: -2px;
+}
+
+/* ── PR #172: 탭 터치 효과 — 민트 리플 + 아이콘 탄력 팝 (typingFxEnabled ON 일 때만 BottomTabBar 가 부착) ── */
+.btb-btn > .btb-ind,
+.btb-btn > .btb-ico,
+.btb-btn > .btb-label {
+  position: relative;
+  z-index: 1;
+}
+
+.btb-ripple {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: var(--btb-ripple);
+  box-shadow: 0 0 0 1.5px var(--btb-ripple);
+  pointer-events: none;
+  animation: btb-ripple-out 320ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.btb-ico.is-fx-pop {
+  animation: btb-icon-pop 320ms cubic-bezier(.34, 1.56, .64, 1) both;
+}
+
+@keyframes btb-ripple-out {
+  0% {
+    transform: scale(.3);
+    opacity: .95;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: .5;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+@keyframes btb-icon-pop {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(.9);
+  }
+  62% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* 상단 활성 인디케이터 — 색상 단독 의존 방지(WCAG 1.4.1) */
@@ -239,5 +297,12 @@ html[data-theme="dark"] .btb {
   }
   .btb-btn:active {
     transform: none;
+  }
+  .btb-ripple {
+    display: none;
+    animation: none;
+  }
+  .btb-ico.is-fx-pop {
+    animation: none;
   }
 }
