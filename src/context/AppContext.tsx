@@ -139,6 +139,8 @@ export interface AppContextValue {
   goBucketEdit: (bucketId?: string | null) => void;
   /** PR #90: Personal BSC 독립 UI 로 이동 (`?view=bsc` · `/bsc.html`) */
   goBsc: () => void;
+  /** 월간 · 연간 회고 독립 페이지로 이동 (`?view=annual` · `/annual.html`) */
+  goAnnual: () => void;
 
   // 테마
   theme: Theme;
@@ -230,7 +232,7 @@ function routeFromLocation(
   const hasHint =
     location.search !== '' ||
     location.hash !== '' ||
-    /(blog|write|timesheet|timesheet-manage|bucket-edit|bucket|bsc)\.html$/i.test(location.pathname) ||
+    /(blog|write|timesheet|timesheet-manage|bucket-edit|bucket|bsc|annual)\.html$/i.test(location.pathname) ||
     /(^|\/)past\/?$/i.test(location.pathname);
   if (!hasHint && parsed.view === 'diary') return { view: initialView, postId: null, editId: null };
   return parsed;
@@ -532,6 +534,11 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
     () => navigate({ view: 'bsc', postId: null, editId: null }),
     [navigate],
   );
+  /* 월간 · 연간 회고 독립 페이지(`?view=annual`) — 더보기 `📊 월간 · 연간 회고` 에서 이동 */
+  const goAnnual = useCallback(
+    () => navigate({ view: 'annual', postId: null, editId: null }),
+    [navigate],
+  );
   /* PR #109 — 더보기 독립 페이지(`?view=more`) · openMore 는 같은 이동의 기존 이름(호환) */
   const goMore = useCallback(
     () => navigate({ view: 'more', postId: null, editId: null }),
@@ -631,6 +638,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goBucket,
       goBucketEdit,
       goBsc,
+      goAnnual,
       goMore,
       theme,
       isDark,
@@ -685,6 +693,7 @@ export function AppProvider({ children, initialView = 'diary' }: AppProviderProp
       goBucket,
       goBucketEdit,
       goBsc,
+      goAnnual,
       goMore,
       theme,
       isDark,

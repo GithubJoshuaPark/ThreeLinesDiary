@@ -28,7 +28,8 @@ export type AppView =
   | 'bucket'
   | 'bucket-edit'
   | 'bsc'
-  | 'more';
+  | 'more'
+  | 'annual';
 export type Theme = 'light' | 'dark';
 /** UI 언어 — 2026-12-20 정본 `data/three-lines-diary_i18n.json` 은 `langs: ["ko"]`. */
 export type UiLang = 'ko' | 'en' | 'ja';

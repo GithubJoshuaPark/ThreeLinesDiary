@@ -72,19 +72,20 @@ ThreeLinesDiary/
 ├── src/
 │   ├── main.tsx                # createRoot · 스타일 import · 프로덕션 SW 등록(BASE_URL + sw.js)
 │   ├── App.tsx                 # Provider 트리 + 현재 라우트 뷰 전환
-│   ├── views/                  # DiaryView · BlogView · WriteView
+│   ├── views/                  # DiaryView · BlogView · WriteView · AnnualReviewView(월간 · 연간 회고 · ?view=annual)
 │   ├── components/
 │   │   ├── common/             # MoreSheet · AuthModal · InAppGuard · Toast · EmojiPopup · FontSelectModal · FontSizeToggle · PwaSplash · FireflyCursor(공용 커서 반딧불이 · PR #18) · PwaInstallSheet(📲 앱 설치 안내 · PR #19) · MissionModal(🧭 사명 선언문 프리미엄 수정 모달 · PR #33)
-│   │   ├── diary/              # CalendarSheet · ExportSheet · FaceSheet · MonthlyReviewSheet · AnnualReviewSheet
+│   │   ├── diary/              # CalendarSheet · ExportSheet · FaceSheet · MonthlyReviewSheet
 │   │   └── blog/related.ts     # 이어서 읽기 · 비슷한 여백
 │   ├── context/                # AppContext · AuthContext · DiaryContext · EssayContext · EmojiContext · FontContext
 │   ├── hooks/                  # useTheme · useRtdbI18n · useAuth · useDiaryStore · useEssayStore · useEmojiDecorator · useFontSelect · useFontSize
 │   ├── lib/                    # routing · diaryStorage · essayStore · firebaseAuth · firebaseConfig · rtdbI18n · textSimilarity · imageCompress · imageCache · emojiDecorator · shareCard.js · blogShareCard.js · prjBtnStyle.js · reviewStats · reviewCard · clearCache · inAppBrowserGuard
-│   ├── styles/                 # base.css · firefly-cursor.css(공용 반딧불이 · PR #18) · mission-modal.css(🧭 사명 선언문 모달 · PR #33) · diary.css · blog.css · write.css([data-view] 스코프) · app.css · font-size.css · font-select.css · pwa-install.css(📲 앱 설치 안내 · PR #19)
+│   ├── styles/                 # base.css · firefly-cursor.css(공용 반딧불이 · PR #18) · mission-modal.css(🧭 사명 선언문 모달 · PR #33) · diary.css · blog.css · write.css([data-view] 스코프) · app.css · font-size.css · font-select.css · pwa-install.css(📲 앱 설치 안내 · PR #19) · annual.css(월간 · 연간 회고 독립 페이지 · `[data-view="annual"]` 스코프)
 │   └── types/diary.ts
 ├── public/                     # Vite 가 dist/ 로 그대로 복사
 │   ├── blog.html               # URL 호환 리다이렉트 → ./?view=blog(&post=…)
 │   ├── write.html              # URL 호환 리다이렉트 → ./?view=write(&edit=…)
+│   ├── annual.html             # URL 호환 리다이렉트 → ./?view=annual
 │   ├── sw.js                   # Service Worker (CACHE_NAME 은 빌드 시 'tld-YYYYMMDD-HHmmss-shortSha' 자동 주입)
 │   ├── manifest.webmanifest    # PWA 매니페스트
 │   ├── apple-touch-icon.png · icon-192.png · icon-512.png · favicon-32.png · og-image.png

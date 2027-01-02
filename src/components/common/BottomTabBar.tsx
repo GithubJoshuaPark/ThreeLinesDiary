@@ -35,7 +35,8 @@ export function shouldShowBottomNav(view: AppView): boolean {
     view === 'blog' ||
     view === 'bucket' ||
     view === 'bsc' ||
-    view === 'more'
+    view === 'more' ||
+    view === 'annual'
   );
 }
 
@@ -182,9 +183,9 @@ export default function BottomTabBar() {
     return raw && raw !== key ? raw : fallback;
   };
 
-  // 활성 탭은 현재 뷰 하나 — 더보기는 `?view=more` 독립 페이지(PR #109)
+  // 활성 탭은 현재 뷰 하나 — 더보기는 `?view=more` 독립 페이지(PR #109) · 회고 독립 페이지(`?view=annual`)도 더보기 계열이다
   const activeKey: TabKey | null =
-    view === 'more'
+    view === 'more' || view === 'annual'
       ? 'more'
       : view === 'diary' || view === 'past'
         ? 'diary'
