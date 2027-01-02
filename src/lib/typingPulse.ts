@@ -17,6 +17,9 @@
  *  - PR #40: `audioGate.ts` 공용 게이트의 AudioContext 1개를 `createFlipSoundEngine({ getContext })` 로 넘겨
  *    타이핑 계이름과 카드 넘김 효과음이 같은 컨텍스트를 쓴다. 상태 판정은 `state !== 'running'` 으로 통일하고,
  *    즉시성 소리(계이름)는 running 이 아닐 때 노드를 예약하지 않고 resume() 만 요청한다.
+ *  - PR #172: 하단 5탭 바(`BottomTabBar`) 터치 톡음 `playTabTapSound()` 추가 — 같은 공용 AudioContext 1개를
+ *    재사용하고, `tld_typing_fx_v1 === '0'` 이면 무음 · running 이 아니면 노드를 예약하지 않고 resume() 만 요청 ·
+ *    40ms 쿨다운 · 680Hz → 440Hz 짧은 피치 드롭(~70ms · 피크 0.10)의 미니멀한 "톡" 소리.
  */
 
 import { ensureAudioRunning, getAudioContext, requestAudioResume } from './audioGate';
@@ -244,6 +247,77 @@ export function triggerTypingPulse(faceStage: HTMLElement | null): boolean {
   playScaleTone();
   triggerFaceReaction(faceStage);
   return true;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * PR #172: 하단 5탭 바 터치 톡음 — 탭 전환마다 짧은 미니멀 "톡" 피드백
+ *  · 공용 AudioContext 1개(`audioGate.ts`)를 그대로 재사용한다(별도 new AudioContext() 금지).
+ *  · `tld_typing_fx_v1 === '0'`(✨ 효과음 · 리액션 꺼짐) 이면 완전 무음.
+ *  · `state !== 'running'` 이면 노드를 예약하지 않고 `requestAudioResume()` 만 요청하고 조용히 돌아간다.
+ *  · 40ms 쿨다운으로 중복 발화를 막고, 어떤 환경에서도 throw 하지 않는다.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** 하단 탭 톡음 길이(ms) — 5ms attack + 65ms exponential decay */
+export const TAB_TAP_SOUND_MS = 70;
+/** 하단 탭 톡음 중복 발화 방지 쿨다운(ms) */
+export const TAB_TAP_COOLDOWN_MS = 40;
+/** 하단 탭 톡음 피크 게인 — 다른 효과음(계이름 0.13)보다 은은하게 */
+export const TAB_TAP_PEAK_GAIN = 0.1;
+
+let lastTabTapAt = 0;
+
+/** ✨ 효과음 · 리액션 설정 — `tld_typing_fx_v1 === '0'` 일 때만 꺼짐(기본 켜짐) */
+export function isTypingFxEnabled(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(TYPING_FX_STORAGE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/** 680Hz → 440Hz 짧은 피치 드롭의 부드러운 triangle "톡" 한 번 (노드 예약만 · 실행 전제: running) */
+function scheduleTabTapTone(ctx: AudioContext): void {
+  try {
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(680, t0);
+    osc.frequency.exponentialRampToValueAtTime(440, t0 + 0.06);
+
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(TAB_TAP_PEAK_GAIN, t0 + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + TAB_TAP_SOUND_MS / 1000 + 0.005);
+  } catch {
+    /* 음소거·미지원 환경 — 조용히 넘어간다 */
+  }
+}
+
+/**
+ * PR #172: 하단 5탭 바 터치 톡음 — 탭 버튼 onClick(제스처 안)에서 호출한다.
+ *  · 꺼짐(`tld_typing_fx_v1 === '0'`) 이면 무음
+ *  · running 이 아니면 노드를 예약하지 않고 resume() 만 요청
+ *  · 40ms 쿨다운 안의 중복 호출은 건너뛴다 · throw 금지
+ */
+export function playTabTapSound(): void {
+  if (!isTypingFxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state !== 'running') {
+    requestAudioResume(ctx);
+    return;
+  }
+  const now = Date.now();
+  if (now - lastTabTapAt < TAB_TAP_COOLDOWN_MS) return;
+  lastTabTapAt = now;
+  scheduleTabTapTone(ctx);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

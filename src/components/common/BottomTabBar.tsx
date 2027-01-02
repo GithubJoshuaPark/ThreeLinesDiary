@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp, type AppView } from '../../context/AppContext';
+import { playTabTapSound } from '../../lib/typingPulse';
 import '../../styles/bottom-tab-bar.css';
 
 /**
@@ -18,6 +19,10 @@ import '../../styles/bottom-tab-bar.css';
  *  · 접근성: nav aria-label · 활성 탭 aria-current="page" · 상단 인디케이터
  *    바(색상 단독 의존 방지) · 최소 터치 높이 50px(모바일)/46px(데스크톱) · focus-visible 링 ·
  *    prefers-reduced-motion 존중 · data-fs-lock 으로 글자 크기 +0~+6px 에서도 줄바꿈/넘침 없음.
+ *  · PR #172: 탭 터치 효과 — `typingFxEnabled`(✨ 효과음 · 리액션 · `tld_typing_fx_v1`) 가 켜져 있을 때만
+ *    탭 버튼 onClick 마다 `playTabTapSound()`(짧은 "톡") + 민트 리플(`.btb-ripple`) + 아이콘 팝(`.btb-ico.is-fx-pop`)을
+ *    한 번 트리거한다(활성 `타임시트` 탭 재탭 같은 no-op 도 1회 반응 · 끄면 소리·모션 모두 0).
+ *    `<nav data-fx-enabled="1|0">` 로 상태를 노출한다.
  */
 
 /** 하단 탭 바를 보여 줄 뷰 — 몰입 편집(`write` · `bucket-edit`)에서는 숨긴다. */
@@ -35,6 +40,15 @@ export function shouldShowBottomNav(view: AppView): boolean {
 }
 
 type TabKey = 'diary' | 'timesheet' | 'blog' | 'bucket' | 'more';
+
+/** 탭 터치 리액션(리플·아이콘 팝) 지속 시간(ms) — CSS `btb-icon-pop`/`btb-ripple-out` 과 맞춘다 */
+const TAB_FX_BURST_MS = 340;
+
+interface TabFxBurst {
+  tab: TabKey;
+  /** 재클릭마다 새 DOM(key)으로 리플·팝 애니메이션을 확실히 다시 시작한다 */
+  id: number;
+}
 
 interface IconProps {
   children: ReactNode;
@@ -118,9 +132,35 @@ function MoreIcon() {
 }
 
 export default function BottomTabBar() {
-  const { view, activeDiaryDateKey, goMore, goDiary, goTimesheet, goBlogList, goBucket, t } = useApp();
+  const { view, activeDiaryDateKey, typingFxEnabled, goMore, goDiary, goTimesheet, goBlogList, goBucket, t } = useApp();
+
+  /* ── PR #172: 탭 터치 효과 상태 — typingFxEnabled 가 켜져 있을 때만 한 탭에 짧게 발화한다 ── */
+  const [fxBurst, setFxBurst] = useState<TabFxBurst | null>(null);
+  const fxSeq = useRef(0);
+
+  useEffect(() => {
+    if (!typingFxEnabled) {
+      if (fxBurst) setFxBurst(null);
+      return undefined;
+    }
+    if (!fxBurst) return undefined;
+    const timer = window.setTimeout(() => {
+      setFxBurst((cur) => (cur && cur.id === fxBurst.id ? null : cur));
+    }, TAB_FX_BURST_MS);
+    return () => window.clearTimeout(timer);
+  }, [fxBurst, typingFxEnabled]);
 
   if (!shouldShowBottomNav(view)) return null;
+
+  /** 탭 클릭 공통 — 꺼짐이면 소리·리플·바운스 모두 실행하지 않는다 */
+  const handleTabClick = (key: TabKey, action: () => void) => {
+    if (typingFxEnabled) {
+      playTabTapSound();
+      fxSeq.current += 1;
+      setFxBurst({ tab: key, id: fxSeq.current });
+    }
+    action();
+  };
 
   /* ── PR #115: `타임시트` 탭 날짜 연동 ──
    *  · `세 줄`(view === 'diary')에서는 지금 보고 있는 날짜(activeDiaryDateKey)로 그 날짜의 타임시트를 연다.
@@ -207,28 +247,40 @@ export default function BottomTabBar() {
       data-menu-bold="1"
       data-font-scale-lock="true"
       data-testid="bottom-tab-bar"
+      data-fx-enabled={typingFxEnabled ? '1' : '0'}
     >
       <div className="btb-inner">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            className="btb-btn"
-            data-tab={tab.key}
-            data-testid={`tab-${tab.key}`}
-            data-active={tab.active ? '1' : '0'}
-            aria-current={tab.active ? 'page' : undefined}
-            onClick={tab.onClick}
-          >
-            <span className="btb-ind" aria-hidden="true" />
-            <span className="btb-ico" aria-hidden="true">
-              {tab.icon}
-            </span>
-            <span className="btb-label" data-fs-lock="1">
-              {tab.label}
-            </span>
-          </button>
-        ))}
+        {tabs.map((tab) => {
+          const bursting = fxBurst?.tab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              className={`btb-btn${bursting ? ' is-fx-burst' : ''}`}
+              data-tab={tab.key}
+              data-testid={`tab-${tab.key}`}
+              data-active={tab.active ? '1' : '0'}
+              data-fx-burst={bursting && fxBurst ? String(fxBurst.id) : undefined}
+              aria-current={tab.active ? 'page' : undefined}
+              onClick={() => handleTabClick(tab.key, tab.onClick)}
+            >
+              <span className="btb-ind" aria-hidden="true" />
+              {bursting && fxBurst ? (
+                <span key={fxBurst.id} className="btb-ripple" aria-hidden="true" />
+              ) : null}
+              <span
+                key={bursting && fxBurst ? `fx-${fxBurst.id}` : 'static'}
+                className={`btb-ico${bursting ? ' is-fx-pop' : ''}`}
+                aria-hidden="true"
+              >
+                {tab.icon}
+              </span>
+              <span className="btb-label" data-fs-lock="1">
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </nav>
   );
