@@ -41,6 +41,11 @@ const BucketEditView = lazy(() => import('./views/BucketEditView'));
  *  · 메인 번들(DiaryView·BlogView·WriteView)에 Personal BSC 코드가 섞이지 않는다.
  */
 const BscView = lazy(() => import('./views/BscView'));
+/**
+ * 월간 · 연간 회고 독립 페이지(`?view=annual` · `/annual.html`)도 React.lazy() 별도 청크로만 내려받는다.
+ *  · `AnnualReviewView`(→ `reviewStats` · `reviewCard`)가 메인 번들에 정적으로 섞이지 않는다.
+ */
+const AnnualReviewView = lazy(() => import('./views/AnnualReviewView'));
 
 /**
  * 현재 라우트(일기 · 지난 일기 · 여백의 기록 · 글쓰기 · 타임시트)에 맞는 뷰를 고른다.
@@ -117,6 +122,20 @@ function AppViewSwitch() {
         }
       >
         <BscView />
+      </Suspense>
+    );
+  }
+  /* 월간 · 연간 회고 독립 페이지(`?view=annual`) — 시트 오버레이가 아니라 페이지다 */
+  if (view === 'annual') {
+    return (
+      <Suspense
+        fallback={
+          <p className="load-status" role="status" data-testid="annual-suspense">
+            {loadingText}
+          </p>
+        }
+      >
+        <AnnualReviewView />
       </Suspense>
     );
   }

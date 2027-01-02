@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import AnnualReviewSheet from '../components/diary/AnnualReviewSheet';
 import FlipSoundRow from '../components/common/FlipSoundRow';
 import FontSizeToggle from '../components/common/FontSizeToggle';
 import { LANG_LABEL, UI_LANGS, useApp } from '../context/AppContext';
@@ -53,6 +52,7 @@ export default function MorePageView() {
     goTimesheetManage,
     goBucket,
     goBsc,
+    goAnnual,
     openExport,
     goBlogList,
     openPwaInstall,
@@ -67,7 +67,6 @@ export default function MorePageView() {
   const font = useFontContext();
   /* PR #107 — 테두리 라이트링 전역 ON/OFF (`tld_border_beam_enabled` · 모든 `<SaveBorderBeam>` 즉시 반영) */
   const borderBeam = useBorderBeamSetting();
-  const [annualOpen, setAnnualOpen] = useState(false);
   const isDark = theme === 'dark';
   const user = auth.user;
   const signedIn = !!user;
@@ -218,7 +217,7 @@ export default function MorePageView() {
               type="button"
               className="app-more-item"
               data-testid="more-annual"
-              onClick={() => setAnnualOpen(true)}
+              onClick={() => goAnnual()}
             >
               <span className="app-more-label">{t('moreAnnual') || '📊 월간 · 연간 회고'}</span>
               <span className="app-more-chev" aria-hidden="true">
@@ -390,9 +389,6 @@ export default function MorePageView() {
           </div>
         </section>
       </div>
-
-      {/* 📊 월간 · 연간 회고 시트 — 더보기 페이지에서 연다 (시트 자체는 AppLayout 공통 슬롯이 아니라 여기 1곳) */}
-      <AnnualReviewSheet open={annualOpen} onClose={() => setAnnualOpen(false)} />
     </section>
   );
 }
